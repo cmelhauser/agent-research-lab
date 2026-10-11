@@ -7,3 +7,11 @@ class LabError(Exception):
 
 class IntegrityError(LabError):
     """The eval suite changed since it was locked, or was never locked."""
+
+
+class DataError(LabError):
+    """A data source failed, returned something unexpected, or failed verification."""
+
+
+class LookAheadError(DataError):
+    """A feature would be used before it was available."""

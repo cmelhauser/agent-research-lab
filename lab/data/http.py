@@ -1,0 +1,79 @@
+"""Small HTTP client with retries, backoff, throttling, and secret-safe errors."""
+
+from __future__ import annotations
+
+import json
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
+
+from lab.errors import DataError
+
+RETRY_STATUS = {429, 500, 502, 503, 504}
+
+
+@dataclass
+class HttpClient:
+    """GET with retries on 429/5xx and network errors.
+
+    Error messages name the URL without its query string, so API keys passed
+    as parameters never end up in logs.
+    """
+
+    opener: Callable = urlopen
+    sleep: Callable[[float], None] = time.sleep
+    clock: Callable[[], float] = time.monotonic
+    retries: int = 4
+    backoff_s: float = 1.0
+    timeout_s: float = 30.0
+    min_interval_s: float = 0.0
+    user_agent: str = "agent-research-lab/0.1"
+    _last_request: float | None = field(default=None, init=False, repr=False)
+
+    def _throttle(self) -> None:
+        if self._last_request is not None and self.min_interval_s > 0:
+            wait = self.min_interval_s - (self.clock() - self._last_request)
+            if wait > 0:
+                self.sleep(wait)
+        self._last_request = self.clock()
+
+    def get(self, url: str, params: dict | None = None, headers: dict | None = None) -> bytes:
+        """Fetch a URL and return the body, retrying transient failures."""
+        full = f"{url}?{urlencode(params)}" if params else url
+        request = Request(full, headers={"User-Agent": self.user_agent, **(headers or {})})
+        attempt = 0
+        while True:
+            self._throttle()
+            try:
+                with self.opener(request, timeout=self.timeout_s) as response:
+                    return response.read()
+            except (URLError, TimeoutError) as e:  # HTTPError is a URLError
+                delay = self._retry_delay(e, attempt)
+                if delay is None:
+                    detail = f"HTTP {e.code}" if isinstance(e, HTTPError) else str(e)
+                    raise DataError(f"GET {url}: {detail}") from e
+            self.sleep(delay)
+            attempt += 1
+
+    def _retry_delay(self, error: Exception, attempt: int) -> float | None:
+        """Seconds to wait before retrying, or None if the error is final."""
+        if attempt >= self.retries:
+            return None
+        if isinstance(error, HTTPError):
+            if error.code not in RETRY_STATUS:
+                return None
+            retry_after = error.headers.get("Retry-After", "") if error.headers else ""
+            if retry_after.isdigit():
+                return float(retry_after)
+        return self.backoff_s * 2**attempt
+
+    def get_json(self, url: str, params: dict | None = None, headers: dict | None = None):
+        """Fetch and decode a JSON body."""
+        body = self.get(url, params, headers)
+        try:
+            return json.loads(body)
+        except json.JSONDecodeError as e:
+            raise DataError(f"GET {url}: response is not JSON") from e

@@ -17,6 +17,7 @@ from pathlib import Path
 import yaml
 
 from lab.budget import Budget
+from lab.data.cli import register as register_data
 from lab.errors import LabError
 from lab.evals import git_sha, run_eval, write_scorecard
 from lab.integrity import hash_evals
@@ -259,6 +260,7 @@ def build_parser() -> argparse.ArgumentParser:
         p.set_defaults(func=func)
         p.add_argument("agent")
     p.add_argument("--reason", required=True, help="why training stopped")
+    register_data(sub)
     return parser
 
 

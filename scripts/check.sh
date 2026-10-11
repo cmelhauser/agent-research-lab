@@ -7,6 +7,9 @@ cd "$(dirname "$0")/.."
 while IFS= read -r var; do unset "$var"; done < <(env | sed -n 's/^\(GIT_[A-Z_]*\)=.*/\1/p')
 if [[ -x .venv/bin/python ]]; then PY=.venv/bin/python; else PY=python; fi
 
+echo "==> source files tracked"
+ignored=$(git ls-files --others --ignored --exclude-standard -- lab tests agents scripts | grep -vE '(__pycache__|\.pyc$)' || true)
+if [[ -n "$ignored" ]]; then echo "source files are gitignored and would not be committed:"; echo "$ignored"; exit 1; fi
 echo "==> ruff lint";   "$PY" -m ruff check .
 echo "==> ruff format"; "$PY" -m ruff format --check .
 echo "==> pylint";      "$PY" -m pylint lab

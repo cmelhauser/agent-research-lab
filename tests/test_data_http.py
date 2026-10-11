@@ -1,0 +1,79 @@
+"""HTTP client: retries, backoff, throttling, and secret-safe errors."""
+
+from urllib.error import HTTPError, URLError
+
+import pytest
+from fakes import FakeOpener
+
+from lab.data.http import HttpClient
+from lab.errors import DataError
+
+
+def client(opener, **kwargs):
+    sleeps = []
+    c = HttpClient(opener=opener, sleep=sleeps.append, **kwargs)
+    return c, sleeps
+
+
+def http_error(code, headers=None):
+    return HTTPError("https://x.test/p", code, "err", headers, None)
+
+
+def test_get_builds_request():
+    opener = FakeOpener(b"ok")
+    c, sleeps = client(opener, timeout_s=5)
+    assert c.get("https://x.test/p", {"a": 1}, {"X-Key": "v"}) == b"ok"
+    request, timeout = opener.requests[0]
+    assert request.full_url == "https://x.test/p?a=1"
+    assert request.get_header("X-key") == "v"
+    assert request.get_header("User-agent").startswith("agent-research-lab")
+    assert timeout == 5
+    assert not sleeps
+
+
+def test_client_error_is_not_retried_and_hides_query():
+    c, _ = client(FakeOpener(http_error(400)))
+    with pytest.raises(DataError) as exc:
+        c.get("https://x.test/p", {"api_key": "secret"})
+    assert "HTTP 400" in str(exc.value)
+    assert "secret" not in str(exc.value)
+
+
+def test_retries_with_backoff_and_retry_after():
+    opener = FakeOpener(http_error(503), http_error(429, {"Retry-After": "7"}), http_error(500), b"ok")
+    c, sleeps = client(opener, backoff_s=1.0)
+    assert c.get("https://x.test/p") == b"ok"
+    assert sleeps == [1.0, 7.0, 4.0]
+
+
+def test_gives_up_after_retries():
+    c, sleeps = client(FakeOpener(*[http_error(502)] * 3), retries=2)
+    with pytest.raises(DataError, match="HTTP 502"):
+        c.get("https://x.test/p")
+    assert len(sleeps) == 2
+
+
+def test_network_errors_retry_then_fail():
+    c, sleeps = client(FakeOpener(URLError("down"), TimeoutError("slow"), b"ok"), backoff_s=0.5)
+    assert c.get("https://x.test/p") == b"ok"
+    assert sleeps == [0.5, 1.0]
+    c, _ = client(FakeOpener(URLError("down")), retries=0)
+    with pytest.raises(DataError, match="down"):
+        c.get("https://x.test/p")
+
+
+def test_throttle():
+    # Clock reads: request 1 sets; request 2 checks then sets; request 3 checks then sets.
+    times = iter([0.0, 0.05, 0.2, 1.0, 1.0])
+    c, sleeps = client(FakeOpener(b"a", b"b", b"c"), min_interval_s=0.2, clock=lambda: next(times))
+    c.get("https://x.test/1")  # first request: no wait
+    c.get("https://x.test/2")  # 0.05s later: waits the remaining 0.15s
+    c.get("https://x.test/3")  # long after: no wait
+    assert sleeps == [pytest.approx(0.15)]
+
+
+def test_get_json():
+    c, _ = client(FakeOpener(b'{"a": 1}', b"<html>"))
+    assert c.get_json("https://x.test/p") == {"a": 1}
+    with pytest.raises(DataError, match="not JSON"):
+        c.get_json("https://x.test/p")

@@ -79,6 +79,20 @@ def test_changed_paths_and_violations(git_lab):
     assert "agents/hello-agent/tools/cases.json" not in violations
 
 
+def test_lab_records_are_not_builder_violations(git_lab):
+    """A run appends to the ledger before `check-diff` audits the round."""
+    agent = git_lab / "agents" / "hello-agent"
+    (agent / "ledger.jsonl").write_text('{"type": "train_started"}\n')
+    (agent / "runs").mkdir(exist_ok=True)
+    (agent / "runs" / "scorecard.json").write_text("{}\n")
+    assert diff_violations(git_lab, "hello-agent") == []
+    # Only for the agent being trained; another agent's records are off-limits.
+    assert sorted(diff_violations(git_lab, "other-agent")) == [
+        "agents/hello-agent/ledger.jsonl",
+        "agents/hello-agent/runs/scorecard.json",
+    ]
+
+
 def test_changed_paths_outside_git(tmp_path):
     with pytest.raises(LabError, match="not a git repository"):
         changed_paths(tmp_path)

@@ -10,6 +10,7 @@ import argparse
 import json
 import shutil
 import sys
+import uuid
 from dataclasses import asdict
 from pathlib import Path
 
@@ -17,10 +18,11 @@ import yaml
 
 from lab.budget import Budget
 from lab.errors import LabError
-from lab.evals import run_eval, write_scorecard
+from lab.evals import git_sha, run_eval, write_scorecard
 from lab.integrity import hash_evals
 from lab.ledger import LEDGER, Ledger
 from lab.spec import load_spec
+from lab.training import diff_violations, train_status
 
 EXIT_OK, EXIT_NOT_PASSED, EXIT_ERROR = 0, 1, 2
 
@@ -120,6 +122,11 @@ def cmd_promote(root: Path, args: argparse.Namespace) -> int:
         raise LabError(f"{spec.name}: latest passing eval ran on uncommitted code; commit and re-run eval")
     if latest["evals_sha256"] != state.evals_sha256:
         raise LabError(f"{spec.name}: evals were re-locked after the latest eval; re-run eval")
+    review = state.reviews[-1] if state.reviews else None
+    if review is None or review["after_trial"] != latest["trial"] or review["verdict"] != "pass":
+        raise LabError(
+            f"{spec.name}: needs a passing red-team review of trial {latest['trial']} (`lab review`)"
+        )
     ledger.set_status("promoted", args.note)
     print(f"{spec.name}: promoted (eval at {latest['git_sha']})")
     return EXIT_OK
@@ -140,6 +147,8 @@ def cmd_status(root: Path, args: argparse.Namespace) -> int:
                 "budget": asdict(Budget.for_spec(spec.budget)),
                 "trials": state.trial_count,
                 "latest_eval": state.latest_eval,
+                "latest_review": state.reviews[-1] if state.reviews else None,
+                "training_run": state.train_run,
             },
             indent=2,
         )
@@ -147,14 +156,67 @@ def cmd_status(root: Path, args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
-COMMANDS = {
-    "list": cmd_list,
-    "lock-evals": cmd_lock_evals,
-    "eval": cmd_eval,
-    "clone": cmd_clone,
-    "promote": cmd_promote,
-    "status": cmd_status,
-}
+def cmd_review(root: Path, args: argparse.Namespace) -> int:
+    """Record the red-team verdict on the latest eval."""
+    spec = load_spec(_agent_dir(root, args.agent))
+    ledger = Ledger(spec.path)
+    state = ledger.state()
+    if state.latest_eval is None:
+        raise LabError(f"{spec.name}: nothing to review; run `lab eval` first")
+    ledger.append("review", verdict=args.verdict, note=args.note, after_trial=state.latest_eval["trial"])
+    print(f"{spec.name}: review recorded ({args.verdict}) for trial {state.latest_eval['trial']}")
+    return EXIT_OK
+
+
+def cmd_check_diff(root: Path, args: argparse.Namespace) -> int:
+    """Fail if uncommitted changes go beyond what a builder may touch."""
+    spec = load_spec(_agent_dir(root, args.agent))
+    violations = diff_violations(root, spec.name)
+    for path in violations:
+        print(f"not allowed for builder of {spec.name}: {path}")
+    if violations:
+        return EXIT_NOT_PASSED
+    print(f"{spec.name}: changes are within the builder's paths")
+    return EXIT_OK
+
+
+def cmd_train_start(root: Path, args: argparse.Namespace) -> int:
+    """Open a training run on committed code under a locked eval suite."""
+    spec = load_spec(_agent_dir(root, args.agent))
+    ledger = Ledger(spec.path)
+    ledger.ensure_registered()
+    state = ledger.state()
+    if state.train_run is not None:
+        raise LabError(
+            f"{spec.name}: run {state.train_run['run_id']} is still open; `lab train stop` it first"
+        )
+    if state.evals_sha256 is None:
+        raise LabError(f"{spec.name}: lock the eval suite before training (`lab lock-evals`)")
+    sha = git_sha(spec.path)
+    if sha is None or sha.endswith("-dirty"):
+        raise LabError(f"{spec.name}: commit the agent before training (git state: {sha})")
+    ledger.set_status("training", "training run started")
+    budget = asdict(Budget.for_spec(spec.budget))
+    started = ledger.append("train_started", run_id=uuid.uuid4().hex[:8], base_sha=sha, budget=budget)
+    print(json.dumps({"run_id": started["run_id"], "base_sha": sha, "budget": budget}, indent=2))
+    return EXIT_OK
+
+
+def cmd_train_status(root: Path, args: argparse.Namespace) -> int:
+    """Print progress of the open training run and whether to stop."""
+    spec = load_spec(_agent_dir(root, args.agent))
+    print(json.dumps(train_status(spec, Ledger(spec.path).state()), indent=2))
+    return EXIT_OK
+
+
+def cmd_train_stop(root: Path, args: argparse.Namespace) -> int:
+    """Close the open training run, recording why it stopped."""
+    spec = load_spec(_agent_dir(root, args.agent))
+    ledger = Ledger(spec.path)
+    status = train_status(spec, ledger.state())
+    ledger.append("train_finished", run_id=status["run_id"], reason=args.reason, rounds=status["rounds"])
+    print(f"{spec.name}: run {status['run_id']} finished after {status['rounds']} rounds ({args.reason})")
+    return EXIT_OK
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -162,21 +224,41 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="lab", description=__doc__)
     parser.add_argument("--root", type=Path, default=Path.cwd(), help="lab root (default: cwd)")
     sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("list", help="list agents, status, and trial counts")
-    p = sub.add_parser("lock-evals", help="lock the eval suite (evaluator only)")
-    p.add_argument("agent")
-    p.add_argument("--note", help="why the suite was (re)locked")
-    p = sub.add_parser("eval", help="run an agent's eval suite")
-    p.add_argument("agent")
-    p = sub.add_parser("clone", help="copy an agent under a new name")
-    p.add_argument("source")
-    p.add_argument("name")
-    p.add_argument("--goal", help="replace the goal in the clone's spec")
-    p = sub.add_parser("promote", help="promote a candidate after review")
-    p.add_argument("agent")
-    p.add_argument("--note", required=True, help="reviewer's note (required)")
-    p = sub.add_parser("status", help="show status, budget, and latest eval")
-    p.add_argument("agent")
+
+    def command(name, func, help_text, *args):
+        p = sub.add_parser(name, help=help_text)
+        p.set_defaults(func=func)
+        for arg in args:
+            p.add_argument(arg)
+        return p
+
+    command("list", cmd_list, "list agents, status, and trial counts")
+    command("lock-evals", cmd_lock_evals, "lock the eval suite (evaluator only)", "agent").add_argument(
+        "--note", help="why the suite was (re)locked"
+    )
+    command("eval", cmd_eval, "run an agent's eval suite", "agent")
+    command("clone", cmd_clone, "copy an agent under a new name", "source", "name").add_argument(
+        "--goal", help="replace the goal in the clone's spec"
+    )
+    command("promote", cmd_promote, "promote a reviewed candidate", "agent").add_argument(
+        "--note", required=True, help="reviewer's note (required)"
+    )
+    command("status", cmd_status, "show status, budget, latest eval and review", "agent")
+    p = command("review", cmd_review, "record a red-team verdict on the latest eval", "agent")
+    p.add_argument("--verdict", required=True, choices=["pass", "fail"])
+    p.add_argument("--note", required=True, help="the red-team's findings")
+    command("check-diff", cmd_check_diff, "verify uncommitted changes stay in builder paths", "agent")
+
+    train = sub.add_parser("train", help="manage a training run").add_subparsers(dest="action", required=True)
+    for name, func, help_text in (
+        ("start", cmd_train_start, "open a training run"),
+        ("status", cmd_train_status, "progress and stop decision (JSON)"),
+        ("stop", cmd_train_stop, "close the training run"),
+    ):
+        p = train.add_parser(name, help=help_text)
+        p.set_defaults(func=func)
+        p.add_argument("agent")
+    p.add_argument("--reason", required=True, help="why training stopped")
     return parser
 
 
@@ -184,7 +266,7 @@ def main(argv: list[str] | None = None) -> int:
     """Run the CLI and return an exit code."""
     args = build_parser().parse_args(argv)
     try:
-        return COMMANDS[args.command](args.root.resolve(), args)
+        return args.func(args.root.resolve(), args)
     except LabError as e:
         print(f"error: {e}", file=sys.stderr)
         return EXIT_ERROR

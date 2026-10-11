@@ -174,7 +174,7 @@ This plan builds software. It isn't investment advice. Whether to trade real mon
 | # | Milestone | Done when |
 |---|---|---|
 | M1 ✅ | Lab skeleton | `lab eval` runs a trivial agent end-to-end; ledger, eval lock, isolation, budgets; CI + 100% coverage |
-| M2 | Training loop | `train-agent` skill improves a toy agent to its criteria, with an evaluator/builder split enforced |
+| M2 ✅ | Training loop | `train-agent` skill improves a toy agent to its criteria, with an evaluator/builder split enforced |
 | M3 | Data layer | Point-in-time crypto + macro Parquet cache, with tests for look-ahead bias |
 | M4 | ICT detectors | All Phase 0 detectors implemented and unit-tested |
 | M5 | Time-series layer | Granger/VAR report on which macro signals lead crypto; regime filter |

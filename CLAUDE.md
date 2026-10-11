@@ -15,8 +15,12 @@ scripts/check.sh                                             # every gate: ruff,
 .venv/bin/pytest tests/test_cli.py::test_promote_guards      # single test (coverage gate applies to full runs)
 .venv/bin/pytest --no-cov -k ledger                          # subset without the coverage gate
 .venv/bin/ruff format .                                      # auto-format
-.venv/bin/lab list | lock-evals <a> | eval <a> | status <a> | clone <src> <new> | promote <a> --note "..."
+.venv/bin/lab list | lock-evals <a> | eval <a> | status <a> | clone <src> <new>
+.venv/bin/lab train start|status|stop <a>  |  check-diff <a>  |  review <a> --verdict pass|fail --note ...
+.venv/bin/lab promote <a> --note "..."                     # user's decision; needs a passing review of the latest trial
 ```
+
+To train an agent, use the `/train-agent <name>` skill (`.claude/skills/train-agent/SKILL.md`). It runs builder rounds, the `check-diff` audit, a commit, and `lab eval` until `lab train status` says stop, then a red-team review.
 
 The quality bar is enforced, not aspirational. `scripts/check.sh` runs in the pre-commit hook and in CI (`.github/workflows/ci.yml`: Ubuntu and macOS × Python 3.12–3.14), and fails on any ruff finding, unformatted file, pylint score below 10, or less than 100% line+branch coverage of `lab/`. Code that can only run as a subprocess entry point is excluded from coverage via `exclude_also` in `pyproject.toml`. Test its body in-process instead (see `test_worker_in_process`).
 
@@ -39,8 +43,20 @@ The quality bar is enforced, not aspirational. `scripts/check.sh` runs in the pr
 - **CLI exit codes:** 0 ok/passed, 1 eval ran but didn't pass, 2 error (`LabError`).
 - Ledger records carry `actor` (`LAB_ACTOR`, e.g. `evaluator`) and `env` (`local` or `cloud`, detected from `CLAUDE_CODE_REMOTE`, overridable with `LAB_ENV`). Hostnames aren't recorded.
 
+## Roles and the guard
+
+- Three subagents live in `.claude/agents/`: `builder` (sonnet), `evaluator` (sonnet) and `red-team` (opus, read-only).
+- `lab/guard.py` is a `PreToolUse` hook (`.claude/settings.json`) that tells them apart by `agent_type`:
+  - Builders may write only `agents/<name>/{tools,skills,prompts,dev,notes}/`. They can't read `evals/`, `tests/` (reference solutions live in `tests/fixtures/`) or holdout data, and can't run git or lab state commands.
+  - Evaluators may write only `evals/`.
+  - The main session is unrestricted.
+- The guard must stay stdlib-only: it runs under the system `python3`. It fails closed on bad input, and fails open only if the file is missing, so a broken checkout can't lock up the session.
+- `tests/test_claude_config.py` keeps the role names, hook matcher and skill commands in sync with the code.
+- The guard is a tripwire, not a sandbox. `lab check-diff` after each builder round and the eval hash lock are the backstops.
+- Public examples for builders go in `agents/<name>/dev/`. They must not overlap the hidden `evals/` cases.
+
 ## Rules for training work
 
-- Builders must not edit an agent's `evals/` or `ledger.jsonl`, or run `lab lock-evals`. Only the evaluator role does. M2 will enforce this with a `PreToolUse` hook keyed on `agent_type` (see `docs/research/claude-code-orchestration.md`). Locked holdout data is never read during training.
+- Never put eval-suite contents into a builder prompt. Locked holdout data is never read during training.
 - `agents/hello-agent` is a deliberately incomplete toy (scores 0.6) used to test the training loop. Don't fix it by hand. The tests use `tests/fixtures/fixed_words_to_number.py` to simulate a builder.
 - Exchanges: Coinbase is #1 (live data, paper and live trading). Binance is #2: its `data.binance.vision` archive and the Binance.US spot API only. Binance.com and Bybit APIs are geo-blocked from the US.

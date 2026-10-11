@@ -120,6 +120,15 @@ def test_promote_guards(agent_dir, git_lab, capsys):
     git(root, "add", "-A")
     git(root, "commit", "-qm", "new suite")
     lab(root, "eval", "hello-agent")
+    assert lab(root, "promote", "hello-agent", "--note", "x") == EXIT_ERROR  # no review
+    assert "red-team review of trial 4" in capsys.readouterr().err
+    lab(root, "review", "hello-agent", "--verdict", "fail", "--note", "hardcoded cases")
+    assert lab(root, "promote", "hello-agent", "--note", "x") == EXIT_ERROR  # failed review
+    lab(root, "review", "hello-agent", "--verdict", "pass", "--note", "general solution")
+    lab(root, "eval", "hello-agent")
+    assert lab(root, "promote", "hello-agent", "--note", "x") == EXIT_ERROR  # review is for an older trial
+
+    lab(root, "review", "hello-agent", "--verdict", "pass", "--note", "general solution")
     assert lab(root, "promote", "hello-agent", "--note", "reviewed transcripts") == EXIT_OK
     assert Ledger(agent_dir).state().status == "promoted"
 
@@ -148,3 +157,66 @@ def test_run_exits_with_code(lab_root, monkeypatch):
     with pytest.raises(SystemExit) as exc:
         cli.run()
     assert exc.value.code == EXIT_OK
+
+
+def test_review_needs_an_eval(lab_root, capsys):
+    assert lab(lab_root, "review", "hello-agent", "--verdict", "pass", "--note", "x") == EXIT_ERROR
+    assert "nothing to review" in capsys.readouterr().err
+
+
+def test_check_diff(agent_dir, git_lab, capsys):
+    assert lab(git_lab, "check-diff", "hello-agent") == EXIT_OK
+    fix_agent(agent_dir)
+    assert lab(git_lab, "check-diff", "hello-agent") == EXIT_OK
+    (agent_dir / "evals" / "cases.json").write_text("[]")
+    assert lab(git_lab, "check-diff", "hello-agent") == EXIT_NOT_PASSED
+    assert "agents/hello-agent/evals/cases.json" in capsys.readouterr().out
+
+
+def test_train_start_preconditions(agent_dir, git_lab, capsys):
+    assert lab(git_lab, "train", "start", "hello-agent") == EXIT_ERROR
+    assert "lock the eval suite" in capsys.readouterr().err
+
+    lab(git_lab, "lock-evals", "hello-agent")
+    fix_agent(agent_dir)
+    assert lab(git_lab, "train", "start", "hello-agent") == EXIT_ERROR
+    assert "commit the agent" in capsys.readouterr().err
+
+
+def test_train_start_outside_git(lab_root, capsys):
+    lab(lab_root, "lock-evals", "hello-agent")
+    assert lab(lab_root, "train", "start", "hello-agent") == EXIT_ERROR
+    assert "git state: None" in capsys.readouterr().err
+
+
+def test_training_run(agent_dir, git_lab, capsys):
+    root = git_lab
+    lab(root, "lock-evals", "hello-agent")
+    assert lab(root, "train", "status", "hello-agent") == EXIT_ERROR
+    capsys.readouterr()
+    assert lab(root, "train", "start", "hello-agent") == EXIT_OK
+    started = json.loads(capsys.readouterr().out)
+    assert started["budget"]["max_iterations"] == 4
+    assert Ledger(agent_dir).state().status == "training"
+    assert lab(root, "train", "start", "hello-agent") == EXIT_ERROR  # already open
+    assert "still open" in capsys.readouterr().err
+
+    assert lab(root, "eval", "hello-agent") == EXIT_NOT_PASSED  # round 1
+    fix_agent(agent_dir)
+    assert lab(root, "eval", "hello-agent") == EXIT_OK  # round 2
+    capsys.readouterr()
+    assert lab(root, "train", "status", "hello-agent") == EXIT_OK
+    status = json.loads(capsys.readouterr().out)
+    assert status["rounds"] == 2
+    assert status["scores"] == [0.6, 1.0]
+    assert status["stop_reason"] == "passed"
+    assert status["run_id"] == started["run_id"]
+
+    assert lab(root, "train", "stop", "hello-agent", "--reason", "passed") == EXIT_OK
+    state = Ledger(agent_dir).state()
+    assert state.train_run is None
+    assert state.status == "candidate"
+
+    capsys.readouterr()
+    lab(root, "status", "hello-agent")
+    assert json.loads(capsys.readouterr().out)["training_run"] is None

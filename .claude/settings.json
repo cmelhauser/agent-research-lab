@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit|Read|Grep|Glob|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"${CLAUDE_PROJECT_DIR:-$PWD}/lab/guard.py\"; if [ -f \"$f\" ]; then exec python3 \"$f\"; fi"
+          }
+        ]
+      }
+    ]
+  }
+}

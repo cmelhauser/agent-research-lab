@@ -50,3 +50,7 @@ max-line-length = 110
 [tool.pylint."messages control"]
 # Formatting and import order are enforced by ruff.
 disable = ["wrong-import-order", "line-too-long"]
+
+[tool.pylint.design]
+# AgentState is a plain record of replayed ledger state.
+max-attributes = 10

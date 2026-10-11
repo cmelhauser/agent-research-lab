@@ -1,0 +1,197 @@
+# Agent Research Lab: Plan
+
+## 1. What "training" means here
+
+We don't change model weights. Claude models can't be fine-tuned with a Claude subscription. An agent "learns" by improving the files that define it:
+
+- **Instructions:** system prompts and Claude Code skills (`SKILL.md`)
+- **Tools:** Python code the agent calls (data loaders, detectors, backtesters)
+- **Parameters:** strategy configs, thresholds, model orders
+- **Memory:** notes on what was tried and why it failed
+
+A training loop has an agent propose changes to these files. An independent evaluator scores the result against fixed acceptance criteria. The loop repeats until the criteria pass or the budget runs out. Each iteration is a git commit, so you can diff, roll back, and audit every step.
+
+## 2. Compute model (using your Anthropic plan)
+
+| Work | Runs on | Billed to |
+|---|---|---|
+| Reasoning: research, design, code writing, critique | Claude Code (interactive, headless `claude -p`, cloud sessions, scheduled routines, workflows) | Your Claude subscription usage |
+| Number crunching: data download, feature computation, backtests, ARIMA/VAR/GARCH fits | Python, locally or inside a cloud session's sandbox | Free (your machine) or the cloud session |
+| Direct API calls with an `ANTHROPIC_API_KEY` | Anthropic API | Billed separately per token, not to the subscription |
+
+Design rules that follow from this:
+
+- **Keep heavy numeric work deterministic, in Python.** The LLM decides what to test. Python does the testing. This saves usage and makes results reproducible.
+- **Every training run has a budget:** max iterations, max parallel agents, and a stop-on-plateau rule. Subscription usage resets on rolling windows with weekly caps, so long jobs should checkpoint and resume, not run in one marathon.
+- **Use scheduled cloud routines for overnight iterations** and interactive sessions for review.
+
+### Pro plan budget defaults
+
+Pro has the smallest usage allowance, so `lab/budget.py` defaults to:
+
+- **At most 5 agents running at once.** This applies to swarms and parallel subagents.
+- **At most 8 training rounds per run.** The run stops early after 2 rounds without improvement.
+- **Smaller, cheaper models for mechanical roles:** running the evaluator's scripts and fetching data. The larger model is kept for research, design, and red-team review.
+- **Mac vs. cloud:**
+  - Mac: interactive design and review, plus heavy backtest and model-fitting jobs that need the local data cache.
+  - Cloud sessions: scheduled training rounds and paper-trading monitors, which pull data fresh or from a compact cached snapshot.
+
+## 3. Lab architecture
+
+```
+agent-research-lab/
+├── lab/                      # Core harness (Python package)
+│   ├── registry.py           # Agent versions, scores, lineage (SQLite)
+│   ├── evals.py              # Run an agent's eval suite → scorecard JSON
+│   ├── budget.py             # Iteration, parallelism, plateau limits
+│   └── cli.py                # `lab train|eval|clone|promote|deploy <agent>`
+├── agents/
+│   └── <agent-name>/
+│       ├── spec.yaml         # Goal, acceptance criteria, budget, deploy target
+│       ├── skills/           # SKILL.md files the agent uses
+│       ├── tools/            # Python tools specific to this agent
+│       ├── evals/            # Test cases + scorers (evaluator-owned, see §4)
+│       └── runs/             # Per-iteration scorecards + critique notes
+├── .claude/
+│   ├── skills/train-agent/   # The training loop as a Claude Code skill
+│   └── agents/               # Subagent roles: researcher, builder, evaluator, red-team
+└── data/                     # Parquet cache (gitignored)
+```
+
+### Roles (Claude Code subagents)
+
+- **Researcher:** gathers and condenses domain knowledge into precise, testable specs.
+- **Builder:** edits skills, tools, and configs to improve the scorecard.
+- **Evaluator:** runs the eval suite and reports scores. It can't edit the agent.
+- **Red-team:** looks for leakage, overfitting, look-ahead bias, and reward hacking. It can veto promotion.
+
+### Lifecycle
+
+`draft → training → candidate (passed the criteria) → promoted (passed the red-team and your review) → deployed`
+
+### Clone, swarm, recurse
+
+- **Clone:** copy an agent package with a new `spec.yaml`, for example the same bot pointed at ETH or a different timeframe. The registry records lineage.
+- **Swarm:** a workflow trains N variants in parallel, each with a different hypothesis. It keeps the top-k by score, mutates them, and repeats (population-based search). The swarm size comes from the budget.
+- **Recursion:** the `train-agent` loop is itself an agent package with its own evals ("how many iterations and how much usage did it take to get agent X to its criteria?"). The lab can improve its own trainer. Depth is capped at 1 meta-level until the base loop is proven.
+
+## 4. Guardrails that make the "training" honest
+
+These matter more than anything else. An agent iterating against a backtest will overfit it.
+
+1. **Locked holdout:** the last segment of data (for example, the most recent 12 months) is unreadable to the builder. Only the evaluator touches it, and only at promotion time.
+2. **Evaluator-owned evals:** builders can't edit `evals/` or scorers. This is enforced with Claude Code permission rules and a pre-commit check.
+3. **Trial counting:** every backtest variant gets logged. Promotion uses the **Deflated Sharpe Ratio** and **Probability of Backtest Overfitting** (CSCV), which penalize the number of things tried.
+4. **Walk-forward validation:** criteria must hold on most folds, not just on average.
+5. **"No edge" is a valid result.** The loop can end with "this hypothesis doesn't work", and that gets recorded as a finding.
+
+## 5. First workflow: ICT crypto trading bot
+
+### Phase 0: Turn ICT into code (Researcher)
+
+ICT concepts are usually applied by eye. Every concept needs a deterministic, parameterized detector before anything can be tested:
+
+| Concept | Testable definition (to be refined) |
+|---|---|
+| Liquidity pools | Clusters of equal highs/lows within tolerance ε; prior day/week/session highs and lows |
+| Liquidity sweep | Price trades through a pool, then closes back inside within k bars |
+| Market structure shift / break of structure | Swing-point break after a sweep, with a displacement candle ≥ m·ATR |
+| Fair value gap | 3-candle imbalance: high[t-2] < low[t] (bullish), or the reverse |
+| Order block | Last opposite candle before displacement |
+| Optimal trade entry | Retracement into the 62–79% Fibonacci zone of the displacement leg |
+| Premium/discount | Price relative to the 50% level of the dealing range |
+| Killzones | London/NY session windows. Crypto trades 24/7, so test whether they matter at all |
+
+Deliverable: `tools/ict/` detectors with unit tests on hand-labeled chart examples.
+
+### Scope
+
+- **Traded asset:** Bitcoin only. Both spot (BTC-USD on Coinbase) and BTC perpetual futures (Coinbase for trading; Binance BTCUSDT perpetual history as a signal source).
+- **Indicator-only assets:** ETH, SOL, and other majors, plus total market cap, BTC dominance, and stablecoin supply. They are inputs to the model, never traded.
+- **Perpetual-only signals:**
+  - Funding rate
+  - Open interest
+  - Basis: the gap between the perpetual and spot price
+  - Long/short ratios
+
+### Phase 1: Data layer (free sources only)
+
+| Source | Data | Notes |
+|---|---|---|
+| **#1 Coinbase** | Spot BTC-USD candles from 2015-07-20. Nano BTC perpetual (`BIP-20DEC30-CDE`) candles from 2025-07-18 only. | Primary venue. **There is no public history of perpetual funding rates**, so a recorder must save the current rate every hour starting now. Coinbase International's BTC-PERP funding history (from 2023-04) is a signal-only stand-in. |
+| **#2 Binance** | Archive: spot from 2017-08; perpetual candles, funding, and premium/mark/index prices from 2020-01; open interest and long/short ratios from 2020-09. Binance.US spot candles from 2019-09. | This is the deepest free perpetual-futures history, used for signals only. The loader must detect header rows and handle spot timestamps switching from ms to µs in 2025-01. |
+| CoinMetrics Community + DefiLlama | BTC market cap; total stablecoin supply (from 2017-11) | No key needed. CoinGecko's free tier has **no full history of BTC dominance or total market cap**, so backtests use a proxy built from these two sources, and we record CoinGecko's `/global` snapshot daily from now on. |
+| FRED / ALFRED | Broad dollar index, fed funds, 2- and 10-year yields, M2, CPI, financial conditions, VIX, Nasdaq | **Needs a free API key that you create yourself.** Use ALFRED vintages so the model never sees macro data before it was published. FRED's SP500 series covers only the last 10 years, so use Nasdaq or yfinance for longer history. |
+
+Source details and gotchas: `docs/research/data-sources.md`.
+
+Everything is cached as Parquet with point-in-time timestamps.
+
+### Phase 2: Time-series and macro analysis
+
+- Stationarity checks (ADF/KPSS), returns vs. levels
+- **ARIMA/SARIMAX** on crypto index returns, with macro inputs as exogenous variables
+- **VAR** + **Granger causality** across BTC, total market cap, DXY, yields, and SPX to find which signals actually lead
+- **GARCH** for volatility regimes, used for position sizing and as a "don't trade" filter
+- Optional later: regime classification with a Hidden Markov Model (HMM)
+
+**Picking the timeframe.** You asked for "the timeframe with the strongest signal". The lab treats that as an experiment, not a guess:
+
+- **Candidates:** {5m, 15m, 1h, 4h, 1D} for entries, each paired with a higher timeframe for directional bias.
+- **Data used:** training data only. The locked holdout is never touched.
+- **How each is measured:** the same fixed method for every candidate. Score each detector and signal by its information coefficient (how well it predicts returns over the next N bars), and score the strategy by its walk-forward Sharpe after costs.
+- **Overfitting guard:** every timeframe tried counts toward the trial total in §4. Picking the best of 5 is itself a form of overfitting that the Deflated Sharpe must pay for.
+
+Libraries: `statsmodels`, `arch`, `pandas`, `numpy`.
+
+### Phase 3: Strategy composition
+
+- **Macro/time-series layer → regime bias:** long-only, short-only, or flat, plus a risk multiplier
+- **ICT layer → entry trigger:** a sweep, then a market structure shift, then entry on a fair value gap or optimal-trade-entry retracement in the direction of the bias
+- **Risk:** stop beyond the swept liquidity, targets at the opposing liquidity pool, volatility-scaled sizing
+
+### Phase 4: Backtest and acceptance criteria
+
+Event-driven backtester (or `vectorbt` for fast parameter sweeps) with fees, slippage, and funding costs.
+
+Draft acceptance criteria, recorded in `agents/ict-crypto-bot/spec.yaml` (you set the final numbers):
+
+- Out-of-sample Deflated Sharpe > 0.95 probability
+- Max drawdown < 20%; ≥ 100 trades out of sample
+- Beats BTC buy-and-hold on risk-adjusted return across ≥ 70% of walk-forward folds
+- Probability of Backtest Overfitting < 0.2
+- Ablation: removing the ICT layer *or* the macro layer must make results worse (proves each layer matters)
+
+### Phase 5: Deployment
+
+1. **Paper trading** with the lab's simulated broker on live US-venue prices for ≥ 4–8 weeks. A scheduled routine logs live vs. backtest drift.
+2. **Live trading only after your explicit approval.** API keys are kept in your secret store, never in the repo. Hard position and notional limits, plus a kill switch.
+
+This plan builds software. It isn't investment advice. Whether to trade real money is your decision.
+
+## 6. Milestones
+
+| # | Milestone | Done when |
+|---|---|---|
+| M1 ✅ | Lab skeleton | `lab eval` runs a trivial agent end-to-end; ledger, eval lock, isolation, budgets; CI + 100% coverage |
+| M2 | Training loop | `train-agent` skill improves a toy agent to its criteria, with an evaluator/builder split enforced |
+| M3 | Data layer | Point-in-time crypto + macro Parquet cache, with tests for look-ahead bias |
+| M4 | ICT detectors | All Phase 0 detectors implemented and unit-tested |
+| M5 | Time-series layer | Granger/VAR report on which macro signals lead crypto; regime filter |
+| M6 | Backtest + criteria | Walk-forward harness, Deflated Sharpe/Probability of Backtest Overfitting, locked holdout |
+| M7 | Train the bot | Training loop + swarm run against the criteria; findings report |
+| M8 | Paper deploy | Simulated-broker bot running on a schedule with drift monitoring |
+| M9 | Clone/swarm generalization | Second agent (e.g., research companion) trained with the same lab |
+
+## 7. Decisions
+
+| Decision | Choice |
+|---|---|
+| Claude plan | Pro: at most 5 agents at once, conservative training budgets (§2) |
+| Traded instruments | BTC only, spot and perpetual futures; other coins used only as model inputs |
+| Timeframe | Chosen by the timeframe scan in Phase 2, using training data only |
+| Data | Free sources only (Binance public archive, exchange APIs via `ccxt`, CoinGecko, FRED/ALFRED, yfinance) |
+| Compute | Mac for interactive work and heavy backtests; cloud sessions for scheduled training and paper-trading monitoring |
+| Location | US. Binance/Bybit/OKX can't be used for trading or live APIs. Binance's archive is used for history only. |
+| Paper trading | The lab's own simulated broker on live Coinbase prices. Doesn't depend on any exchange test account. |
+| Exchanges | **#1 Coinbase**: live data, paper trading, live trading (spot + CFTC-regulated perpetual-style futures; verify products and funding rules at M8). **#2 Binance**: historical archive + Binance.US spot data. |

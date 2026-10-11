@@ -1,2 +1,5 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# Append-only ledgers: keep both sides on merge; replay sorts by timestamp.
+agents/*/ledger.jsonl merge=union

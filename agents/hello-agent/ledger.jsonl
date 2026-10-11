@@ -1,0 +1,3 @@
+{"actor": "evaluator", "env": "local", "parent": null, "ts": "2026-10-11T15:10:19.980825+00:00", "type": "registered"}
+{"actor": "evaluator", "env": "local", "note": "initial suite", "previous": null, "sha256": "6496b1a6a7f0fc5fa966eb2e01a3b9aaf4f4ab364129277fba5ebd37ffbc88ea", "ts": "2026-10-11T15:10:19.986165+00:00", "type": "evals_locked"}
+{"actor": "user", "env": "local", "evals_sha256": "6496b1a6a7f0fc5fa966eb2e01a3b9aaf4f4ab364129277fba5ebd37ffbc88ea", "git_sha": "ef343a5-dirty", "passed": false, "primary": 0.6, "scorecard": "runs/2026-10-11T151020Z-fc202d88-eval.json", "trial": 1, "ts": "2026-10-11T15:10:20.170056+00:00", "type": "eval"}

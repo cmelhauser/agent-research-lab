@@ -1,0 +1,13 @@
+name: hello-agent
+goal: >
+  Toy agent for testing the lab. Convert English number words from 0 to 999
+  (e.g. "three hundred forty-two") into integers.
+primary_metric: accuracy
+acceptance:
+  - metric: accuracy
+    op: ">="
+    threshold: 1.0
+budget:
+  max_parallel: 1
+  max_iterations: 4
+  plateau_patience: 2

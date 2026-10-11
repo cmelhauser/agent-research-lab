@@ -1,0 +1,70 @@
+"""Shared fixtures: a throwaway lab root containing a copy of hello-agent."""
+
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from lab.cli import main
+
+REPO = Path(__file__).resolve().parents[1]
+FIXTURES = Path(__file__).parent / "fixtures"
+
+
+@pytest.fixture(autouse=True)
+def _clean_env(monkeypatch):
+    for var in ("LAB_PLAN", "LAB_ENV", "LAB_ACTOR", "CLAUDE_CODE_REMOTE"):
+        monkeypatch.delenv(var, raising=False)
+
+
+@pytest.fixture
+def lab_root(tmp_path):
+    shutil.copytree(
+        REPO / "agents" / "hello-agent",
+        tmp_path / "agents" / "hello-agent",
+        ignore=shutil.ignore_patterns("runs", "__pycache__", "ledger.jsonl"),
+    )
+    return tmp_path
+
+
+@pytest.fixture
+def agent_dir(lab_root):
+    return lab_root / "agents" / "hello-agent"
+
+
+def git(cwd, *args):
+    """Run git with a fixed identity and no signing, so tests work anywhere."""
+    subprocess.run(
+        [
+            "git",
+            "-c",
+            "user.name=Lab Test",
+            "-c",
+            "user.email=lab@example.invalid",
+            "-c",
+            "commit.gpgsign=false",
+            *args,
+        ],
+        cwd=cwd,
+        check=True,
+        capture_output=True,
+    )
+
+
+@pytest.fixture
+def git_lab(lab_root):
+    """lab_root as a git repository with everything committed."""
+    git(lab_root, "init", "-q")
+    git(lab_root, "add", "-A")
+    git(lab_root, "commit", "-q", "-m", "init")
+    return lab_root
+
+
+def fix_agent(agent_dir):
+    """Stand in for a builder: replace the toy tool with a correct one."""
+    shutil.copy(FIXTURES / "fixed_words_to_number.py", agent_dir / "tools" / "words_to_number.py")
+
+
+def lab(root, *args):
+    return main(["--root", str(root), *args])

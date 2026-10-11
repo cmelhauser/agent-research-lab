@@ -1,5 +1,6 @@
 """Shared fixtures: a throwaway lab root containing a copy of hello-agent."""
 
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -16,6 +17,11 @@ FIXTURES = Path(__file__).parent / "fixtures"
 def _clean_env(monkeypatch):
     for var in ("LAB_PLAN", "LAB_ENV", "LAB_ACTOR", "CLAUDE_CODE_REMOTE"):
         monkeypatch.delenv(var, raising=False)
+    # Git hooks export GIT_INDEX_FILE, GIT_DIR, etc. (`git commit -a` points
+    # GIT_INDEX_FILE at a temporary index). If the scratch repos in these tests
+    # inherited them, they would rewrite the real repository's index.
+    for var in [v for v in os.environ if v.startswith("GIT_")]:
+        monkeypatch.delenv(var)
 
 
 @pytest.fixture

@@ -1,6 +1,7 @@
 """Isolated eval execution, metric validation, and git SHAs."""
 
 import json
+import os
 import sys
 
 import pytest
@@ -99,3 +100,8 @@ def test_git_sha_ignores_run_records(git_lab):
     assert git_sha(agent_dir) == f"{clean}-dirty"
     git(git_lab, "commit", "-qam", "change")
     assert not git_sha(agent_dir).endswith("-dirty")
+
+
+def test_tests_never_see_git_hook_environment():
+    # Regression: a pre-commit run once let scratch repos write the real index.
+    assert not [v for v in os.environ if v.startswith("GIT_")]

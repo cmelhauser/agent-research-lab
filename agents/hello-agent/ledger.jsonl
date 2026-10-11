@@ -4,3 +4,5 @@
 {"actor": "user", "detail": "training run started", "env": "local", "status": "training", "ts": "2026-10-11T15:23:18.190740+00:00", "type": "status"}
 {"actor": "user", "base_sha": "23ad526", "budget": {"max_iterations": 4, "max_parallel": 1, "min_delta": 1e-09, "plateau_patience": 2}, "env": "local", "run_id": "6093f50a", "ts": "2026-10-11T15:23:18.191451+00:00", "type": "train_started"}
 {"actor": "user", "env": "local", "reason": "aborted: builder subagent not loaded in the session that created it", "rounds": 0, "run_id": "6093f50a", "ts": "2026-10-11T15:23:39.563940+00:00", "type": "train_finished"}
+{"actor": "user", "detail": "training run started", "env": "local", "status": "training", "ts": "2026-10-11T15:33:17.286131+00:00", "type": "status"}
+{"actor": "user", "base_sha": "6285e95", "budget": {"max_iterations": 4, "max_parallel": 1, "min_delta": 1e-09, "plateau_patience": 2}, "env": "local", "run_id": "dcf42999", "ts": "2026-10-11T15:33:17.286590+00:00", "type": "train_started"}

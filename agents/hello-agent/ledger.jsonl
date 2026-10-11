@@ -12,3 +12,4 @@
 {"actor": "user", "base_sha": "d82d465", "budget": {"max_iterations": 4, "max_parallel": 1, "min_delta": 1e-09, "plateau_patience": 2}, "env": "local", "run_id": "5b45f89e", "ts": "2026-10-11T15:38:57.151219+00:00", "type": "train_started"}
 {"actor": "evaluator", "env": "local", "evals_sha256": "6496b1a6a7f0fc5fa966eb2e01a3b9aaf4f4ab364129277fba5ebd37ffbc88ea", "git_sha": "bc9e14d", "passed": true, "primary": 1.0, "scorecard": "runs/2026-10-11T154740Z-634849a7-eval.json", "trial": 3, "ts": "2026-10-11T15:47:40.867550+00:00", "type": "eval"}
 {"actor": "evaluator", "detail": "acceptance criteria passed", "env": "local", "status": "candidate", "ts": "2026-10-11T15:47:40.872420+00:00", "type": "status"}
+{"actor": "user", "env": "local", "reason": "passed", "rounds": 1, "run_id": "5b45f89e", "ts": "2026-10-11T15:48:05.545464+00:00", "type": "train_finished"}

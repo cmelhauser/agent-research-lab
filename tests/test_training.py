@@ -65,7 +65,7 @@ def test_changed_paths_and_violations(git_lab):
     agent = git_lab / "agents" / "hello-agent"
     assert not changed_paths(git_lab)
     (agent / "tools" / "words_to_number.py").write_text("x = 1\n")
-    (agent / "notes").mkdir()
+    (agent / "notes").mkdir(exist_ok=True)
     (agent / "notes" / "plan.md").write_text("idea\n")
     assert diff_violations(git_lab, "hello-agent") == []
     assert sorted(diff_violations(git_lab, "other-agent")) == [

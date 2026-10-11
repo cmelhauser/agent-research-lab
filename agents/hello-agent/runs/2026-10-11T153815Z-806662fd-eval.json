@@ -1,0 +1,22 @@
+{
+  "agent": "hello-agent",
+  "trial": 2,
+  "timestamp": "2026-10-11T15:38:15+00:00",
+  "git_sha": "470a993",
+  "evals_sha256": "6496b1a6a7f0fc5fa966eb2e01a3b9aaf4f4ab364129277fba5ebd37ffbc88ea",
+  "python": "3.14.7",
+  "duration_s": 0.109,
+  "primary_metric": "accuracy",
+  "metrics": {
+    "accuracy": 0.6,
+    "cases": 10.0
+  },
+  "criteria": [
+    {
+      "criterion": "accuracy >= 1.0",
+      "value": 0.6,
+      "passed": false
+    }
+  ],
+  "passed": false
+}

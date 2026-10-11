@@ -6,3 +6,5 @@
 {"actor": "user", "env": "local", "reason": "aborted: builder subagent not loaded in the session that created it", "rounds": 0, "run_id": "6093f50a", "ts": "2026-10-11T15:23:39.563940+00:00", "type": "train_finished"}
 {"actor": "user", "detail": "training run started", "env": "local", "status": "training", "ts": "2026-10-11T15:33:17.286131+00:00", "type": "status"}
 {"actor": "user", "base_sha": "6285e95", "budget": {"max_iterations": 4, "max_parallel": 1, "min_delta": 1e-09, "plateau_patience": 2}, "env": "local", "run_id": "dcf42999", "ts": "2026-10-11T15:33:17.286590+00:00", "type": "train_started"}
+{"actor": "user", "env": "local", "reason": "pre-commit gate failing: lab test suite hard-codes hello-agent at accuracy 0.6", "rounds": 0, "run_id": "dcf42999", "ts": "2026-10-11T15:36:17.187274+00:00", "type": "train_finished"}
+{"actor": "user", "env": "local", "evals_sha256": "6496b1a6a7f0fc5fa966eb2e01a3b9aaf4f4ab364129277fba5ebd37ffbc88ea", "git_sha": "470a993", "passed": false, "primary": 0.6, "scorecard": "runs/2026-10-11T153815Z-806662fd-eval.json", "trial": 2, "ts": "2026-10-11T15:38:15.756815+00:00", "type": "eval"}

@@ -1,4 +1,4 @@
-"""Shared fixtures: a throwaway lab root containing a copy of hello-agent."""
+"""Shared fixtures: a throwaway lab root containing a frozen copy of the hello-agent toy."""
 
 import os
 import shutil
@@ -9,7 +9,6 @@ import pytest
 
 from lab.cli import main
 
-REPO = Path(__file__).resolve().parents[1]
 FIXTURES = Path(__file__).parent / "fixtures"
 
 
@@ -26,10 +25,12 @@ def _clean_env(monkeypatch):
 
 @pytest.fixture
 def lab_root(tmp_path):
+    # The frozen fixture, not the live agents/hello-agent: training the live
+    # agent must never change what these tests expect.
     shutil.copytree(
-        REPO / "agents" / "hello-agent",
+        FIXTURES / "hello-agent",
         tmp_path / "agents" / "hello-agent",
-        ignore=shutil.ignore_patterns("runs", "__pycache__", "ledger.jsonl"),
+        ignore=shutil.ignore_patterns("__pycache__", "README.md"),
     )
     return tmp_path
 

@@ -275,3 +275,72 @@ direction regardless of regime) rather than a fold-specific fit, which
 is the best robustness argument available without reading validation
 data. If 2023-2024 was itself unusually choppy at the macro-swing scale
 this targets, the benefit may be smaller than on development data.
+
+## Round 6
+
+Hypothesis: before touching the strategy, worked out `dsr`'s exact
+mechanics from `lab/backtest/acceptance.py` and `metrics.py`, since the
+scorecard's "50-80% more Sharpe" framing is an approximation. The trial
+variance that sets the deflated-Sharpe bar is `var(history + [this
+round's Sharpe])`, so a single much-larger attempt inflates its own
+denominator almost 1-for-1 (verified numerically: holding the five prior
+rounds' Sharpes fixed and solving for the Sharpe needed this round, the
+gap between "achieved" and "required" never closes, even at absurd
+Sharpe levels, because the new value dominates its own variance
+estimate). The practical implication is that no single round can clear
+`dsr` by raw Sharpe alone when the trial history is this short and
+low-variance; the right target is the largest *genuine, broadly robust*
+per-period Sharpe improvement, same direction as every prior round, not
+a number chosen to hit 0.95.
+
+Looked for that improvement in what hasn't been tried: order-block
+mitigation as an early exit (no effect -- breaches of the active same-
+direction order block are rare, ~20 bars out of 11,724 on dev, and the
+0.2 rebalance band absorbs most of that anyway), adding active FVGs as
+an alternate OTE-style entry-quality zone (negligible, FVGs and OTE
+zones overlap too much to add information), and a liquidity-sweep-
+confirmation size boost per round 3's note (made every variant worse on
+dev this time, discarded). The lever that worked: the existing BOS/MSS
+trend read is purely local (flips on the nearest `STRUCTURE_SWING`-bar
+swing), so a correction inside a much larger trend can trip a local MSS
+and flip the position against months of higher-timeframe direction --
+exactly the 2020-04/2021-08 fold that has lagged the benchmark for two
+rounds straight. `tools/strategy.py` adds `_macro_trend_multiplier`: a
+long-run EMA of price (`MACRO_TREND_SPAN` bars) gives a higher-timeframe
+bias, and whenever the local trend disagrees with it, size is damped to
+`MACRO_TREND_DAMP` -- the position-sizing analogue of ICT's top-down
+read (check the higher timeframe before trusting a lower-timeframe
+break), applied as one more multiplier so it discounts, never overrides,
+local structure.
+
+Checked on `dev/check_strategy.py` and a scratch sweep (removed after):
+swept `MACRO_TREND_SPAN` over 500-2000 bars x `MACRO_TREND_DAMP` over
+0.1-0.4 -- every combination in that whole range improved `sharpe_annual`
+over the round-5 baseline (1.53), and every one also lifted
+`fold_win_share` from 0.75 to a clean 1.00 (all four dev folds now beat
+the always-long benchmark, including the 2020-2021 fold that has failed
+since round 3). This is a genuinely broad plateau in both parameters at
+once, not a single peak -- picked `MACRO_TREND_SPAN = 1000`,
+`MACRO_TREND_DAMP = 0.2` near the middle (`sharpe_annual = 1.615`,
+`max_drawdown = 0.0084`, down from 0.0126, `trades = 270`, down from 274
+-- comfortably above the 100 floor and barely changed, since this only
+scales size, not direction). Caught and fixed a NaN-handling bug during
+the sweep (`np.sign(nan) != 0` is `True` in numpy, which would have
+misfired the gate during the `MACRO_TREND_SPAN`-bar warmup); re-ran the
+sweep after the fix and the plateau held, so the result isn't an
+artifact of that bug. `assert_causal` passes (the EMA and the comparison
+use only the current and past closes). Re-checked all prior parameters
+(`TARGET_VOL`, `REBALANCE_BAND`, `OTE_ENTRY_SCALE/TIMEOUT`,
+`VOL_REGIME_QUANTILE/DAMP`, `STRUCTURE_SWING`) with the macro gate in
+place; none moved enough to justify changing them.
+
+Risk: `MACRO_TREND_SPAN = 1000` bars is about 5.5 months of 4h data --
+long enough to need real history before it engages (NaN, so `1.0`
+multiplier, until then), and the dev period's folds are multi-year, so
+the gate has limited opportunities to prove itself independently in
+each one. The mechanism is symmetric and direction-agnostic (it only
+ever discounts disagreement, long or short, never adds a new entry
+signal), which is the best robustness argument available without
+reading validation data, but a validation/holdout period with faster
+regime changes than development's multi-year trends could see this gate
+engage less often or more often than intended.

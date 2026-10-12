@@ -9,6 +9,8 @@ arguments: [agent]
 
 You (the main session) orchestrate. The **builder** subagent changes the agent. `lab` runs the hidden evals and keeps the ledger. The **red-team** subagent reviews the result. Never edit the agent's files yourself, and never read its `evals/` into a builder prompt. Run every command from the repo root.
 
+Never change the harness during a run: that means `lab/`, `tests/`, `scripts/`, `.claude/`, `pyproject.toml`, the agent's spec or evals. If the harness itself blocks progress (a check misfires, the gate fails on code the builder can't touch), stop the run with a reason that names the problem, and report it to the user with a proposed fix. Fixing the harness is a separate, reviewed change, never part of a training run.
+
 ## 0. Preflight
 
 1. `git branch --show-current`. If it's `main`, create `git checkout -b train/$agent` first. Training commits every round.
@@ -16,6 +18,7 @@ You (the main session) orchestrate. The **builder** subagent changes the agent. 
    - `evals_locked` must be set. If not, stop and ask the user whether to have the **evaluator** subagent build and lock a suite.
    - `training_run` must be null. If a run is open, report its status and ask the user whether to resume it or stop it.
 3. `.venv/bin/lab train start $agent`. Note `run_id`, `base_sha` and `budget.max_iterations` from the JSON.
+4. Commit lab's records straight away: `git add agents/$agent/ledger.jsonl && git commit -m "train($agent): start run <run_id>"`. Every builder round must start with the ledger and `runs/` committed, because `check-diff` treats any uncommitted change to them as a possible forged result.
 
 ## 1. Round loop
 

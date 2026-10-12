@@ -79,17 +79,15 @@ def test_changed_paths_and_violations(git_lab):
     assert "agents/hello-agent/tools/cases.json" not in violations
 
 
-def test_lab_records_are_not_builder_violations(git_lab):
-    """A run appends to the ledger before `check-diff` audits the round."""
+def test_uncommitted_lab_records_are_violations(git_lab):
+    """During a builder round the ledger and scorecards must match the last commit."""
     agent = git_lab / "agents" / "hello-agent"
-    (agent / "ledger.jsonl").write_text('{"type": "train_started"}\n')
+    (agent / "ledger.jsonl").write_text('{"type": "eval", "passed": true}\n')
     (agent / "runs").mkdir(exist_ok=True)
-    (agent / "runs" / "scorecard.json").write_text("{}\n")
-    assert diff_violations(git_lab, "hello-agent") == []
-    # Only for the agent being trained; another agent's records are off-limits.
-    assert sorted(diff_violations(git_lab, "other-agent")) == [
+    (agent / "runs" / "forged-eval.json").write_text("{}\n")
+    assert sorted(diff_violations(git_lab, "hello-agent")) == [
         "agents/hello-agent/ledger.jsonl",
-        "agents/hello-agent/runs/scorecard.json",
+        "agents/hello-agent/runs/forged-eval.json",
     ]
 
 

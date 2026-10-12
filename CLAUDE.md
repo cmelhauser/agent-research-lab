@@ -58,5 +58,7 @@ The quality bar is enforced, not aspirational. `scripts/check.sh` runs in the pr
 ## Rules for training work
 
 - Never put eval-suite contents into a builder prompt. Locked holdout data is never read during training.
-- `agents/hello-agent` is a deliberately incomplete toy (scores 0.6) used to test the training loop. Don't fix it by hand. The tests use `tests/fixtures/fixed_words_to_number.py` to simulate a builder.
+- `agents/hello-agent` is the toy agent for exercising the training loop. Improving it through `/train-agent` is exactly what a builder is for. What's off-limits is the main session hand-editing its `tools/` outside a training run, which would bypass the ledger and review.
+- The lab's own tests never use the live agent. `tests/fixtures/hello-agent/` is a frozen copy of the original 0.6 toy, and `tests/fixtures/fixed_words_to_number.py` simulates a successful builder. Training the live agent can't change what the tests expect. To re-run the loop from the 0.6 baseline, copy the fixture to a new agent name.
+- During a training run the orchestrating session must not change the harness. If the harness blocks a run, stop the run and propose the fix as a separate change (see the train-agent skill).
 - Exchanges: Coinbase is #1 (live data, paper and live trading). Binance is #2: its `data.binance.vision` archive and the Binance.US spot API only. Binance.com and Bybit APIs are geo-blocked from the US.

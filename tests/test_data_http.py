@@ -3,7 +3,7 @@
 from urllib.error import HTTPError, URLError
 
 import pytest
-from fakes import FakeOpener
+from fakes import Body, FakeOpener
 
 from lab.data.http import HttpClient
 from lab.errors import DataError
@@ -37,6 +37,23 @@ def test_client_error_is_not_retried_and_hides_query():
         c.get("https://x.test/p", {"api_key": "secret"})
     assert "HTTP 400" in str(exc.value)
     assert "secret" not in str(exc.value)
+
+
+def test_error_body_is_shown_with_params_redacted():
+    echo = b'{"error_message": "Bad Request. api_key=s3cr3tkey1 is not registered", "id": 7}'
+    error = HTTPError("https://x.test/p", 400, "err", None, Body(echo))
+    c, _ = client(FakeOpener(error))
+    with pytest.raises(DataError) as exc:
+        c.get("https://x.test/p", {"api_key": "s3cr3tkey1", "n": 7})
+    message = str(exc.value)
+    assert "is not registered" in message
+    assert "s3cr3tkey1" not in message
+    assert "<redacted>" in message
+    assert '"id": 7' in message  # values shorter than 4 chars aren't redacted
+
+    c, _ = client(FakeOpener(HTTPError("https://x.test/p", 404, "err", None, Body())))
+    with pytest.raises(DataError, match=r"HTTP 404$"):
+        c.get("https://x.test/p")
 
 
 def test_retries_with_backoff_and_retry_after():

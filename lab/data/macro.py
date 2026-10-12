@@ -19,32 +19,67 @@ from lab.data.store import AVAILABLE_AT, EVENT_TIME, utc
 from lab.errors import DataError
 
 FRED_API = "https://api.stlouisfed.org/fred/series/observations"
+VINTAGES_API = "https://api.stlouisfed.org/fred/series/vintagedates"
+MAX_VINTAGES = 2000  # FRED's per-request limit for JSON
+VINTAGE_PAGE = 10000
 RELEASE_LAG = pd.Timedelta(days=1)
 FRED_KEY = ["series", EVENT_TIME]
 # Default set from docs/research/data-sources.md.
 DEFAULT_SERIES = ("DTWEXBGS", "DGS2", "DGS10", "EFFR", "M2SL", "CPIAUCSL", "NFCI", "VIXCLS", "NASDAQCOM")
 
 
+def _get(client: HttpClient, url: str, series: str, params: dict, field: str) -> dict:
+    data = client.get_json(url, params)
+    if not isinstance(data, dict) or field not in data:
+        message = data.get("error_message", "") if isinstance(data, dict) else ""
+        raise DataError(f"FRED {series}: unexpected response {message or str(data)[:200]}")
+    return data
+
+
+def vintage_dates(client: HttpClient, series: str, api_key: str) -> list[str]:
+    """Every date on which FRED published a new version (vintage) of the series."""
+    dates: list[str] = []
+    while True:
+        params = {"series_id": series, "api_key": api_key, "file_type": "json", "offset": len(dates)}
+        page = _get(client, VINTAGES_API, series, {**params, "limit": VINTAGE_PAGE}, "vintage_dates")
+        dates.extend(page["vintage_dates"])
+        if not page["vintage_dates"] or len(dates) >= int(page.get("count", len(dates))):
+            return dates
+
+
 def fred_series(client: HttpClient, series: str, api_key: str, start: str = "2010-01-01") -> pd.DataFrame:
-    """First-release observations of one FRED series from `start`."""
+    """First-release observations of one FRED series from `start`.
+
+    FRED allows at most MAX_VINTAGES vintages per request, and daily series
+    have thousands, so the real-time period is split into windows of that
+    many vintages. `output_type=4` returns only observations first released
+    inside each window; the earliest release per date is kept regardless.
+    """
+    api_key = api_key.strip()
     if not api_key:
         raise DataError("FRED needs an API key: create one at fred.stlouisfed.org and set FRED_API_KEY")
-    data = client.get_json(
-        FRED_API,
-        {
+    vintages = vintage_dates(client, series, api_key)
+    if not vintages:
+        raise DataError(f"FRED {series}: no vintage dates; is the series ID right?")
+    first_release: dict[str, dict] = {}
+    for i in range(0, len(vintages), MAX_VINTAGES):
+        window = vintages[i : i + MAX_VINTAGES]
+        params = {
             "series_id": series,
             "api_key": api_key,
             "file_type": "json",
             "observation_start": start,
-            "realtime_start": "1776-07-04",
-            "realtime_end": "9999-12-31",
+            "realtime_start": window[0],
+            "realtime_end": window[-1],
             "output_type": 4,
-        },
+        }
+        for obs in _get(client, FRED_API, series, params, "observations")["observations"]:
+            seen = first_release.get(obs["date"])
+            if seen is None or obs["realtime_start"] < seen["realtime_start"]:
+                first_release[obs["date"]] = obs
+    rows = sorted(
+        (o for o in first_release.values() if o.get("value") not in (".", "", None)), key=lambda o: o["date"]
     )
-    if not isinstance(data, dict) or "observations" not in data:
-        message = data.get("error_message", "") if isinstance(data, dict) else ""
-        raise DataError(f"FRED {series}: unexpected response {message or str(data)[:200]}")
-    rows = [o for o in data["observations"] if o.get("value") not in (".", "", None)]
     return pd.DataFrame(
         {
             EVENT_TIME: utc([o["date"] for o in rows]),

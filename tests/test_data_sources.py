@@ -148,27 +148,69 @@ def test_coingecko_global():
         market.coingecko_global(FakeClient(lambda u, p: {"status": "rate limited"}), NOW)
 
 
+def fred_route(vintages, observations_for):
+    """Fake FRED: paged vintage dates, and observations per real-time window."""
+
+    def route(url, params):
+        if url == macro.VINTAGES_API:
+            offset, limit = params["offset"], params["limit"]
+            return {"count": len(vintages), "vintage_dates": vintages[offset : offset + limit]}
+        return {"observations": observations_for(params["realtime_start"], params["realtime_end"])}
+
+    return route
+
+
 def test_fred_first_releases():
-    body = {
-        "observations": [
+    def observations(_start, _end):
+        return [
             {"date": "2026-08-01", "realtime_start": "2026-09-11", "value": "321.5"},
             {"date": "2026-09-01", "realtime_start": "2026-10-10", "value": "."},
         ]
-    }
-    client = FakeClient(lambda u, p: body)
-    frame = macro.fred_series(client, "CPIAUCSL", "k3y")
+
+    client = FakeClient(fred_route(["2026-09-11", "2026-10-10"], observations))
+    frame = macro.fred_series(client, "CPIAUCSL", " k3y \n")  # stray whitespace from pasting is stripped
     assert len(frame) == 1
     assert frame[AVAILABLE_AT].iloc[0] == pd.Timestamp("2026-09-12", tz="UTC")
     assert frame[EVENT_TIME].iloc[0] == pd.Timestamp("2026-08-01", tz="UTC")
-    params = client.calls[0][1]
+    params = client.calls[-1][1]
     assert params["output_type"] == 4
     assert params["api_key"] == "k3y"
+    assert (params["realtime_start"], params["realtime_end"]) == ("2026-09-11", "2026-10-10")
     validate(frame, macro.FRED_KEY)
+
+
+def test_fred_windows_vintages_and_keeps_earliest_release(monkeypatch):
+    monkeypatch.setattr(macro, "MAX_VINTAGES", 2)
+    monkeypatch.setattr(macro, "VINTAGE_PAGE", 3)
+    vintages = ["2026-01-02", "2026-01-05", "2026-01-06", "2026-01-07", "2026-01-08"]
+    windows = []
+
+    def observations(start, end):
+        windows.append((start, end))
+        # The 01-02 value is first released in window 1; a revision shows up again later.
+        if start == "2026-01-02":
+            return [{"date": "2026-01-02", "realtime_start": "2026-01-02", "value": "1.0"}]
+        return [
+            {"date": "2026-01-02", "realtime_start": "2026-01-06", "value": "9.9"},
+            {"date": start, "realtime_start": start, "value": "2.0"},
+        ]
+
+    client = FakeClient(fred_route(vintages, observations))
+    frame = macro.fred_series(client, "DGS10", "k")
+    assert windows == [
+        ("2026-01-02", "2026-01-05"),
+        ("2026-01-06", "2026-01-07"),
+        ("2026-01-08", "2026-01-08"),
+    ]
+    assert len([c for c in client.calls if c[0] == macro.VINTAGES_API]) == 2  # 5 dates in pages of 3
+    first = frame[frame[EVENT_TIME] == pd.Timestamp("2026-01-02", tz="UTC")].iloc[0]
+    assert first["value"] == 1.0
+    assert frame[EVENT_TIME].is_monotonic_increasing
 
 
 def test_fred_errors():
     with pytest.raises(DataError, match="needs an API key"):
-        macro.fred_series(FakeClient(lambda u, p: {}), "DGS10", "")
+        macro.fred_series(FakeClient(lambda u, p: {}), "DGS10", "  ")
     bad_key = {
         "error_code": 400,
         "error_message": "Bad Request. The value for variable api_key is not registered.",
@@ -177,3 +219,5 @@ def test_fred_errors():
         macro.fred_series(FakeClient(lambda u, p: bad_key), "DGS10", "k")
     with pytest.raises(DataError, match="unexpected response"):
         macro.fred_series(FakeClient(lambda u, p: ["x"]), "DGS10", "k")
+    with pytest.raises(DataError, match="no vintage dates"):
+        macro.fred_series(FakeClient(fred_route([], lambda s, e: [])), "NOPE", "k")

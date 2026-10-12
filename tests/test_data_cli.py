@@ -95,7 +95,11 @@ GLOBAL = {
         "updated_at": 1767398400,
     }
 }
-FRED_BODY = {"observations": [{"date": "2025-12-01", "realtime_start": "2026-01-01", "value": "4.2"}]}
+FRED_BODY = {
+    "count": 1,
+    "vintage_dates": ["2026-01-01"],
+    "observations": [{"date": "2025-12-01", "realtime_start": "2026-01-01", "value": "4.2"}],
+}
 
 
 def test_context_sources(tmp_path, offline, capsys):

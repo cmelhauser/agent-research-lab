@@ -25,6 +25,21 @@ class FakeResponse:
         return self.body
 
 
+class Body:
+    """An HTTP error body; with no data, reading it fails like a dropped connection."""
+
+    def __init__(self, data=None):
+        self.data = data
+
+    def read(self, *_args):
+        if self.data is None:
+            raise OSError("connection reset")
+        return self.data
+
+    def close(self):
+        """HTTPError closes its body when garbage-collected."""
+
+
 class FakeOpener:
     """Replays outcomes in order: bytes are returned, exceptions are raised."""
 

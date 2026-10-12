@@ -13,6 +13,25 @@ from urllib.request import Request, urlopen
 from lab.errors import DataError
 
 RETRY_STATUS = {429, 500, 502, 503, 504}
+ERROR_BODY_CHARS = 300
+
+
+def _describe(error: Exception, params: dict | None) -> str:
+    """Error summary including the start of an HTTP error body (APIs explain 4xx there).
+
+    Every query-parameter value is redacted from the body, since some APIs echo
+    the request (and so an API key) back in their errors.
+    """
+    if not isinstance(error, HTTPError):
+        return str(error)
+    try:
+        body = error.read().decode("utf-8", "replace")[:ERROR_BODY_CHARS]
+    except (OSError, AttributeError):
+        body = ""
+    for value in (params or {}).values():
+        if len(str(value)) >= 4:
+            body = body.replace(str(value), "<redacted>")
+    return f"HTTP {error.code}" + (f": {body.strip()}" if body.strip() else "")
 
 
 @dataclass
@@ -53,8 +72,7 @@ class HttpClient:
             except (URLError, TimeoutError) as e:  # HTTPError is a URLError
                 delay = self._retry_delay(e, attempt)
                 if delay is None:
-                    detail = f"HTTP {e.code}" if isinstance(e, HTTPError) else str(e)
-                    raise DataError(f"GET {url}: {detail}") from e
+                    raise DataError(f"GET {url}: {_describe(e, params)}") from e
             self.sleep(delay)
             attempt += 1
 

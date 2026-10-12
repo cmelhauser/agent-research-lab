@@ -87,3 +87,64 @@ sample size -- turnover reduction alone (this round) narrows the gap
 but likely won't close it; the next round should look for genuine
 additional edge (entry timing from FVG/order-block/OTE confluence)
 rather than further sizing or turnover tweaks.
+
+## Round 3
+
+Hypothesis: the scorecard tied the two failures together -- `dsr`
+(0.0957) needs more Sharpe, not more sizing polish, and `fold_win_share`
+(0.25) is stuck because exposure is ~1.0 (always in the market), so the
+strategy just tracks whatever the market did in each fold instead of an
+edge of its own. It also flagged that round 2's binary sweep-confirmation
+gate hurt because it only ever *subtracted* exposure; a gate needs the
+rest of the sizing to adapt around it. The untried lever is real
+selectivity in entry timing, which the goal names explicitly: ICT's
+"optimal trade entry" (OTE) warns against chasing a fresh break of
+structure at the worst price of the move.
+
+Change: `tools/strategy.py` now takes the full vol-targeted size on a new
+trend only once price has pulled back into that trend's 62-79% OTE
+retracement zone (`ote_bull/bear_top/bottom` from `ict_features`) --
+otherwise it holds a small placeholder size (`OTE_ENTRY_SCALE = 0.2`) so
+a trend that never pulls back isn't missed outright. The placeholder
+expires after `OTE_ENTRY_TIMEOUT = 10` bars, after which the full size is
+taken regardless (a stale entry-quality signal shouldn't keep de-risking
+a trend indefinitely). Unlike round 2's sweep gate, this never zeroes
+exposure -- it only delays commitment to the best available price,
+exactly the "adapt around the gate" framing from the scorecard. Tried a
+continuous premium/discount size multiplier (reward longs in discount,
+shorts in premium, scaled by distance from the swing range's midpoint)
+first; it hurt sharply even at modest strength (`sharpe_annual` from 1.08
+to -1.8 as strength rose from 0 to 1.0 on development data), apparently
+because BTC trends spend most of their life in premium/discount
+extremes, so it mostly de-risks trends rather than timing entries. Also
+tried a continuous liquidity-sweep-confirmation size boost (decaying
+multiplier added on top of the base size after a confirming sweep); it
+was neutral-to-slightly-positive (`sharpe_annual` 1.08 to 1.10 at
+best) but too small to matter next to the OTE change, so left out to
+keep this round to one change.
+
+Checked on `dev/check_strategy.py` (development bars, pre-2023): swept
+`OTE_ENTRY_SCALE` over 0.0-0.3 and `OTE_ENTRY_TIMEOUT` over 6-15 bars in a
+scratch script. The combination is a broad plateau, not a knife-edge --
+every `OTE_ENTRY_SCALE` in [0.18, 0.25] crossed with every timeout in
+[8, 14] scored `sharpe_annual` 1.0-1.4, versus the round-2 baseline's
+1.08 -- and picked `OTE_ENTRY_SCALE = 0.2`, `OTE_ENTRY_TIMEOUT = 10` near
+the middle of that region (`sharpe_annual = 1.40`, up from 1.08).
+`max_drawdown` fell from 0.091 to 0.019 (still comfortably under the 0.20
+cap), `trades` stayed at 539 (vs. 529), and `fold_win_share` stayed 0.75,
+so this reads as a general reduction in whipsaw losses from bad-priced
+entries rather than a fold-specific fit. Re-checked `TARGET_VOL` and
+`REBALANCE_BAND` against their round-1/2 values with the OTE ramp in
+place -- both are still locally best at their current settings, so left
+unchanged. `assert_causal` still passes (the OTE zone and the
+bars-since-flip count both use only the current and past bars).
+
+Risk: `fold_win_share` is still only checked at 0.75 on development data,
+same as round 2 -- this round targeted the Sharpe side of the gap more
+than the fold-consistency side directly, on the reasoning that fewer
+badly-timed entries should generalize into fewer bad folds, but that's
+an inference, not something verified directly against fold_win_share
+moving on held-out data. If the validation/holdout period has few clean
+pullbacks (e.g., it gaps through moves more than development data did),
+`OTE_ENTRY_TIMEOUT` will be hit often and this degrades toward round 2's
+behavior rather than helping.

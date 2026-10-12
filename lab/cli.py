@@ -16,6 +16,7 @@ from pathlib import Path
 
 import yaml
 
+from lab.backtest.cli import register as register_backtest
 from lab.budget import Budget
 from lab.data.cli import register as register_data
 from lab.errors import LabError
@@ -263,6 +264,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--reason", required=True, help="why training stopped")
     register_data(sub)
     register_research(sub)
+    register_backtest(sub)
     return parser
 
 

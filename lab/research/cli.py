@@ -12,7 +12,7 @@ import pandas as pd
 from lab.data.cli import store_for
 from lab.data.store import Store
 from lab.research import forecast, leads, regime, timeframe
-from lab.research.report import markdown_table
+from lab.research.report import markdown_table, write_report
 from lab.research.split import HOLDOUT_START, training
 from lab.research.stats import ALPHA, stationarity
 
@@ -200,10 +200,7 @@ def cmd_report(root: Path, args: argparse.Namespace) -> int:
     store = store_for(root, args)
     text = REPORTS[args.report](store, args).rstrip() + "\n"
     out = Path(args.out) if args.out else root / RESULTS / f"{NAMES[args.report]}.md"
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(text, encoding="utf-8")
-    print(text)
-    print(f"wrote {out}")
+    write_report(out, text)
     return EXIT_OK
 
 

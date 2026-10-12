@@ -43,3 +43,47 @@ upside, so this is a one-way levered-down decision. Turnover is high
 correctly by the backtester, but a future round could consider
 discretizing it if that turns out to add robustness on development
 data.
+
+## Round 2
+
+Hypothesis: the eval confirmed round 1's own prediction -- drawdown
+(0.0955) and trades (4385) now pass, but `dsr` (0.0139) and
+`fold_win_share` (0.25) still fail. The scorecard note also pointed out
+that trades=4385 is one position change per observation: the
+ATR-inverse size recomputes every bar as ATR drifts, so the strategy
+pays 10bps/side cost on a resize nearly every bar even on bars where the
+trend hasn't changed and the size barely moved -- a pure drag on
+risk-adjusted return (`dsr`) with no offsetting signal. The trend read
+itself only changes at genuine market-structure shifts (confirmed on
+dev: `trend` flips account for a small fraction of the 4385 trades), so
+the churn is coming from continuous resizing, not from the ICT signal.
+
+Change: `tools/strategy.py` now rebalances only when the ATR-vol target
+differs from the held position by `REBALANCE_BAND = 0.2` (20% of full
+exposure) -- a genuine regime shift, not bar-to-bar ATR noise -- or
+whenever market structure flips direction (acted on immediately
+regardless of band size, so trend changes are never missed). This is a
+standard no-trade-band technique for cutting turnover, not a new signal;
+tried `sweep_down`/`sweep_up` liquidity-sweep confirmation as an entry
+gate on top, as a step toward real signal selectivity, but it cut
+exposure and hurt both Sharpe and fold-win-share on development data, so
+left out.
+
+Checked on `dev/check_strategy.py` (development bars, pre-2023): swept
+`REBALANCE_BAND` over 0.0-1.0 in a scratch script. Trades drop from
+11,710 to 529 (a ~95% cut) once the band reaches ~0.1-0.2, and
+`sharpe_annual` rises from 0.68 to 1.08 over the same range (plateauing
+by 0.2 and unchanged through 1.0, so 0.2 isn't a fragile, knife-edge
+pick), `max_drawdown` stays ~0.091 (still well under the 0.20 cap), and
+`fold_win_share` is unchanged at 0.75. `assert_causal` still passes.
+
+Risk: the plateau beyond band=0.2 means the strategy is close to "resize
+only at trend flips, otherwise hold size fixed" -- if volatility spikes
+sharply mid-trend in the validation/holdout period, a 20%-of-exposure
+band still lets it derisk, but more slowly than continuous resizing
+would. Per the round-1 back-of-envelope, the per-period Sharpe needed to
+clear `dsr`'s trial-adjusted bar is roughly annualized ~3 at this
+sample size -- turnover reduction alone (this round) narrows the gap
+but likely won't close it; the next round should look for genuine
+additional edge (entry timing from FVG/order-block/OTE confluence)
+rather than further sizing or turnover tweaks.

@@ -91,5 +91,5 @@ Base URL: `https://data.binance.vision/data/`. Every `.zip` has a matching `.zip
 ### Crypto-wide data
 
 - **CoinGecko's free tier has no full history** for total market cap or BTC dominance. Its history endpoints are limited to 365 days, and `/global/market_cap_chart` is Pro-only.
-  - **Decision:** record a `/global` snapshot every day from now on. For backtests, use a proxy: BTC market cap from CoinMetrics Community (`CapMrktCurUSD`, no key needed) ÷ (BTC + ETH + total stablecoin supply).
+  - **Decision:** record a `/global` snapshot every hour from now on (`lab data record`). For backtests, use a proxy: BTC market cap from CoinMetrics Community (`CapMrktCurUSD`, no key needed) ÷ (BTC + ETH + total stablecoin supply).
 - **DefiLlama stablecoin supply** (no key): `stablecoins.llama.fi/stablecoincharts/all` has daily rows from 2017-11-29.

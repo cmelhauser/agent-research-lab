@@ -165,10 +165,17 @@ def test_fred_first_releases():
         return [
             {"date": "2026-08-01", "realtime_start": "2026-09-11", "value": "321.5"},
             {"date": "2026-09-01", "realtime_start": "2026-10-10", "value": "."},
+            # A holiday placeholder published the business day before its date.
+            {"date": "2026-09-07", "realtime_start": "2026-09-04", "value": "20.1"},
         ]
 
     client = FakeClient(fred_route(["2026-09-11", "2026-10-10"], observations))
     frame = macro.fred_series(client, "CPIAUCSL", " k3y \n")  # stray whitespace from pasting is stripped
+    holiday = frame[frame[EVENT_TIME] == pd.Timestamp("2026-09-07", tz="UTC")].iloc[0]
+    assert holiday[AVAILABLE_AT] == pd.Timestamp(
+        "2026-09-08", tz="UTC"
+    )  # its own date + 1, not the release + 1
+    frame = frame[frame[EVENT_TIME] != pd.Timestamp("2026-09-07", tz="UTC")].reset_index(drop=True)
     assert len(frame) == 1
     assert frame[AVAILABLE_AT].iloc[0] == pd.Timestamp("2026-09-12", tz="UTC")
     assert frame[EVENT_TIME].iloc[0] == pd.Timestamp("2026-08-01", tz="UTC")

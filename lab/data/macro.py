@@ -80,10 +80,15 @@ def fred_series(client: HttpClient, series: str, api_key: str, start: str = "201
     rows = sorted(
         (o for o in first_release.values() if o.get("value") not in (".", "", None)), key=lambda o: o["date"]
     )
+    event = utc([o["date"] for o in rows])
+    released = utc([o["realtime_start"] for o in rows])
     return pd.DataFrame(
         {
-            EVENT_TIME: utc([o["date"] for o in rows]),
-            AVAILABLE_AT: utc([o["realtime_start"] for o in rows]) + RELEASE_LAG,
+            EVENT_TIME: event,
+            # Some daily series (e.g. VIXCLS) publish a holiday's placeholder value
+            # in the release before the holiday; a date's value is never usable
+            # before that date.
+            AVAILABLE_AT: released.where(released >= event, event) + RELEASE_LAG,
             "series": series,
             "value": [float(o["value"]) for o in rows],
         }

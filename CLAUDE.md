@@ -4,7 +4,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Purpose
 
-A testbed for training agents by iteration: improving their prompts, skills, tools and configs against fixed acceptance criteria. No model weights are trained. The first real agent will be an ICT-strategy Bitcoin trading bot. Design and milestones are in `docs/PLAN.md`. Research notes that later milestones depend on are in `docs/research/` (Claude Code orchestration, data sources, quant validation formulas). Read the relevant note before building M2, M3 or M6.
+A testbed for training agents by iteration: improving their prompts, skills, tools and configs against fixed acceptance criteria. No model weights are trained. The first real agent will be an ICT-strategy Bitcoin trading bot. Design and milestones are in `docs/PLAN.md`. Research notes that later milestones depend on are in `docs/research/`:
+- `claude-code-orchestration.md`
+- `data-sources.md`
+- `quant-validation.md`: overfitting formulas and look-ahead guardrails.
+- `ict-definitions.md`: the exact detector rules.
+
+Read the relevant note before extending that area.
 
 ## Commands
 
@@ -55,9 +61,18 @@ The quality bar is enforced, not aspirational. `scripts/check.sh` runs in the pr
   - `coinbase.py`: #1 venue.
   - `binance.py`: #2, the archive only. It verifies checksums and handles ms/µs timestamps and missing headers.
   - `market.py`: DefiLlama, CoinMetrics, CoinGecko.
-  - `macro.py`: FRED first releases. Needs `FRED_API_KEY`, which the user creates; never commit it.
+  - `macro.py`: FRED first releases. It fetches vintage dates and requests them in windows of 2,000, which is FRED's per-request limit. Availability is never before the observation's own date, because holiday placeholders are published early.
+    - Needs `FRED_API_KEY`, which the user keeps in the macOS Keychain (service `FRED_API_KEY`). Load it for one command with `FRED_API_KEY="$(security find-generic-password -s FRED_API_KEY -w)"`. Never print or commit it.
 - Coinbase perp funding and CoinGecko dominance have **no free history**: `lab data record` must run hourly (`scripts/install-recorder.sh`). Gaps in that record can't be repaired later.
 - Tests never touch the network. Fetchers take an `HttpClient`, the tests pass `tests/fakes.py` doubles, and `lab.data.cli.make_client`/`now` are monkeypatched. Check new fetchers against live endpoints with a scratch `--data-dir` before trusting them.
+
+## Features (`lab/features/`)
+
+- **Detectors live in the protected harness**, not in agent packages, so builders can tune `IctParams` but can't redefine a concept to peek at the future. Exact rules are in `docs/research/ict-definitions.md`.
+- **Causal contract:** each detector returns one row per bar, and row *i* uses only bars 0..*i*. Patterns that need later bars (swings) appear on the bar that confirms them.
+  - `tests/test_features_causality.py` enforces this by truncation invariance and a future-rewrite canary for every detector. Any new detector must be added to its `detectors()` table.
+- **Bearish logic is the bullish helper on `Chart.mirror()`** (negated prices, highs and lows swapped). Don't write separate bear code.
+- **Behaviour check after refactors:** the detector counts on the full Coinbase hourly history are recorded in `docs/research/ict-definitions.md`. Re-run them and confirm they're unchanged.
 
 ## Roles and the guard
 

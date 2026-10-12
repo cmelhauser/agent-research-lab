@@ -120,7 +120,7 @@ Deliverable: `tools/ict/` detectors with unit tests on hand-labeled chart exampl
 |---|---|---|
 | **#1 Coinbase** | Spot BTC-USD candles from 2015-07-20. Nano BTC perpetual (`BIP-20DEC30-CDE`) candles from 2025-07-18 only. | Primary venue. **There is no public history of perpetual funding rates**, so a recorder must save the current rate every hour starting now. Coinbase International's BTC-PERP funding history (from 2023-04) is a signal-only stand-in. |
 | **#2 Binance** | Archive: spot from 2017-08; perpetual candles, funding, and premium/mark/index prices from 2020-01; open interest and long/short ratios from 2020-09. Binance.US spot candles from 2019-09. | This is the deepest free perpetual-futures history, used for signals only. The loader must detect header rows and handle spot timestamps switching from ms to µs in 2025-01. |
-| CoinMetrics Community + DefiLlama | BTC market cap; total stablecoin supply (from 2017-11) | No key needed. CoinGecko's free tier has **no full history of BTC dominance or total market cap**, so backtests use a proxy built from these two sources, and we record CoinGecko's `/global` snapshot daily from now on. |
+| CoinMetrics Community + DefiLlama | BTC market cap; total stablecoin supply (from 2017-11) | No key needed. CoinGecko's free tier has **no full history of BTC dominance or total market cap**, so backtests use a proxy built from these two sources, and we record CoinGecko's `/global` snapshot hourly from now on. |
 | FRED / ALFRED | Broad dollar index, fed funds, 2- and 10-year yields, M2, CPI, financial conditions, VIX, Nasdaq | **Needs a free API key that you create yourself.** Use ALFRED vintages so the model never sees macro data before it was published. FRED's SP500 series covers only the last 10 years, so use Nasdaq or yfinance for longer history. |
 
 Source details and gotchas: `docs/research/data-sources.md`.
@@ -175,8 +175,8 @@ This plan builds software. It isn't investment advice. Whether to trade real mon
 |---|---|---|
 | M1 ✅ | Lab skeleton | `lab eval` runs a trivial agent end-to-end; ledger, eval lock, isolation, budgets; CI + 100% coverage |
 | M2 ✅ | Training loop | `train-agent` skill improves a toy agent to its criteria, with an evaluator/builder split enforced. Passed 2026-10-11: hello-agent went 0.6 → 1.0 in one round, and the red-team passed it. |
-| M3 ✅ (FRED live check pending a key) | Data layer | Point-in-time crypto + macro Parquet cache, with tests for look-ahead bias. Hourly recorder for the series that can't be backfilled. |
-| M4 | ICT detectors | All Phase 0 detectors implemented and unit-tested |
+| M3 ✅ | Data layer | Point-in-time crypto + macro Parquet cache, with tests for look-ahead bias. Hourly recorder for the series that can't be backfilled. |
+| M4 ✅ | ICT detectors | All Phase 0 detectors implemented, unit-tested, and proven causal (truncation invariance); rules in `docs/research/ict-definitions.md` |
 | M5 | Time-series layer | Granger/VAR report on which macro signals lead crypto; regime filter |
 | M6 | Backtest + criteria | Walk-forward harness, Deflated Sharpe/Probability of Backtest Overfitting, locked holdout |
 | M7 | Train the bot | Training loop + swarm run against the criteria; findings report |

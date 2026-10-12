@@ -185,8 +185,8 @@ This plan builds software. It isn't investment advice. Whether to trade real mon
 | M3 ✅ | Data layer | Point-in-time crypto + macro Parquet cache, with tests for look-ahead bias. Hourly recorder for the series that can't be backfilled. |
 | M4 ✅ | ICT detectors | All Phase 0 detectors implemented, unit-tested, and proven causal (truncation invariance); rules in `docs/research/ict-definitions.md` |
 | M5 ✅ | Time-series layer | Training-data reports in `docs/research/results/`: timeframe scan, macro leads (F-tests), causal GARCH regime filter, walk-forward ARIMA. Findings below. |
-| M6 | Backtest + criteria | Walk-forward harness, Deflated Sharpe/Probability of Backtest Overfitting, locked holdout |
-| M7 | Train the bot | Training loop + swarm run against the criteria; findings report |
+| M6 ✅ | Backtest + criteria | Bar engine with costs and a causality check, PSR/DSR/MinTRL, CSCV PBO, purged CV/CPCV, development/validation/holdout split. Baseline in `docs/research/results/baseline-backtest.md`. |
+| M7 ◐ | Train the bot | Training loop against the criteria; findings report. First run done (8 trials, DSR 0.44 vs 0.95 required, not promoted): `docs/research/results/ict-bot-training.md`. Open: holdout run, PBO across trials, ablation, swarm of clones. |
 | M8 | Paper deploy | Simulated-broker bot running on a schedule with drift monitoring |
 | M9 | Clone/swarm generalization | Second agent (e.g., research companion) trained with the same lab |
 

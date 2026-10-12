@@ -24,6 +24,7 @@ The first real agent will be a Bitcoin trading bot built on ICT ("Inner Circle T
   - Coinbase is the primary venue, the Binance public archive is secondary, plus DefiLlama, CoinMetrics, CoinGecko and FRED.
   - An hourly recorder captures the series that have no free history.
 - **Research** (`lab/research/`) runs the training-data analyses: which timeframe carries a signal, which macro series lead BTC, a causal GARCH volatility filter and ARIMA skill. Each writes a report to `docs/research/results/`. Data from 2025-01-01 on is a locked holdout that these never read.
+- **Backtests** (`lab/backtest/`) run strategies bar by bar with fees, slippage and funding, and score them with the Deflated Sharpe Ratio, the probability of backtest overfitting and purged cross-validation. Trading agents are scored on a validation period; the final holdout is run once.
 - **Features** (`lab/features/`) are causal ICT detectors: swings, market structure, liquidity sweeps, fair value gaps, order blocks, optimal trade entry, premium/discount, killzones and prior-day levels. Each is proven by truncation-invariance tests to never look ahead.
 
 ## Status
@@ -35,8 +36,9 @@ The first real agent will be a Bitcoin trading bot built on ICT ("Inner Circle T
 | M3 Data layer | ✅ (12 crypto datasets since 2015, 9 FRED series, hourly recorder) |
 | M4 ICT detectors | ✅ |
 | M5 Time-series / macro layer, timeframe scan | ✅ (reports in `docs/research/results/`) |
-| M6 Backtest and overfitting controls | next |
-| M7–M9 Bot training, paper trading, more agents | planned |
+| M6 Backtest and overfitting controls | ✅ |
+| M7 Bot training | first run done, criteria not met (Deflated Sharpe 0.44 vs 0.95); see `docs/research/results/ict-bot-training.md` |
+| M8–M9 Paper trading, more agents | planned |
 
 ## Setup
 
@@ -66,6 +68,7 @@ FRED needs a free API key. Keep it in the macOS Keychain and export it as `FRED_
 .venv/bin/lab promote <agent> --note "..."
 .venv/bin/lab data <source> --help
 .venv/bin/lab research scan|leads|regime|forecast    # training-data reports
+.venv/bin/lab backtest baseline                      # baseline ICT strategies, deflated by the search
 ```
 
 More detail for contributors (and for Claude Code) is in [CLAUDE.md](CLAUDE.md). Research notes are in [docs/research/](docs/research/).

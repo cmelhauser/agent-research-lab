@@ -8,7 +8,8 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 LAST_MONTH="$(date -u -v-1m +%Y-%m 2>/dev/null || date -u -d 'last month' +%Y-%m)"
-YESTERDAY="$(date -u -v-1d +%Y-%m-%d 2>/dev/null || date -u -d yesterday +%Y-%m-%d)"
+# Daily archives appear a day or more after the day ends; stop two days back.
+LAST_DAY="$(date -u -v-2d +%Y-%m-%d 2>/dev/null || date -u -d '2 days ago' +%Y-%m-%d)"
 failed=0
 run() { echo "== lab data $*"; .venv/bin/lab data "$@" || { failed=$((failed + 1)); echo "!! failed: $*"; }; }
 
@@ -19,7 +20,7 @@ run binance-klines BTCUSDT --market spot --interval 1h --from 2017-08 --to "$LAS
 run binance-klines ETHUSDT --market spot --interval 1h --from 2017-08 --to "$LAST_MONTH"
 run binance-klines BTCUSDT --market um --interval 1h --from 2020-01 --to "$LAST_MONTH"
 run binance-funding BTCUSDT --from 2020-01 --to "$LAST_MONTH"
-run binance-metrics BTCUSDT --from 2020-09-01 --to "$YESTERDAY"
+run binance-metrics BTCUSDT --from 2020-09-01 --to "$LAST_DAY"
 run defillama-stablecoins
 run coinmetrics-mcap --assets btc,eth --start 2015-01-01
 if [[ -n "${FRED_API_KEY:-}" ]]; then run fred; else echo "== skipping FRED (set FRED_API_KEY)"; fi

@@ -1,4 +1,4 @@
-"""Deliberately incomplete starting point: handles 0-99 but not hundreds."""
+"""Convert English number words (0-999) into integers."""
 
 UNITS = {
     "zero": 0,
@@ -35,13 +35,23 @@ TENS = {
 
 
 def words_to_number(text: str) -> int:
-    """Convert English number words to an integer."""
-    total = 0
+    """Convert English number words (0-999) to an integer.
+
+    Supports the standard construction for this range: an optional
+    tens/units/teens term, an optional "hundred" multiplier, and an
+    optional trailing "and" plus a tens/units/teens remainder (e.g.
+    "three hundred and forty-two", "seven hundred twelve", "eighty").
+    """
+    current = 0
     for word in text.lower().replace("-", " ").split():
+        if word == "and":
+            continue
         if word in UNITS:
-            total += UNITS[word]
+            current += UNITS[word]
         elif word in TENS:
-            total += TENS[word]
+            current += TENS[word]
+        elif word == "hundred":
+            current = (current or 1) * 100
         else:
             raise ValueError(f"unknown word: {word}")
-    return total
+    return current

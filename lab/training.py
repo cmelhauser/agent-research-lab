@@ -7,9 +7,13 @@ from pathlib import Path, PurePosixPath
 
 from lab.budget import Budget, BudgetTracker
 from lab.errors import LabError
-from lab.guard import builder_may_write
-from lab.ledger import AgentState
+from lab.guard import agent_part, builder_may_write
+from lab.ledger import LEDGER, AgentState
 from lab.spec import AgentSpec
+
+# Written by `lab` itself, not by the builder: `lab train start` and `lab eval`
+# append to these mid-run, and the guard keeps builders out of them.
+LAB_OWNED = ("runs", LEDGER)
 
 
 def higher_is_better(spec: AgentSpec) -> bool:
@@ -69,10 +73,20 @@ def changed_paths(root: Path) -> list[str]:
     return paths
 
 
+def lab_owned(rel: PurePosixPath, agent: str) -> bool:
+    """One of `lab`'s own records for `agent` (its runs/ or ledger.jsonl)."""
+    return agent_part(rel) in LAB_OWNED and rel.parts[1] == agent
+
+
 def diff_violations(root: Path, agent: str) -> list[str]:
-    """Changed paths a builder working on `agent` was not allowed to touch."""
+    """Changed paths a builder working on `agent` was not allowed to touch.
+
+    The agent's own lab-written records don't count, the same way `git_sha`
+    ignores them: a run appends to the ledger before the round is audited.
+    """
     return [
         p
         for p in changed_paths(root)
-        if not (builder_may_write(PurePosixPath(p)) and PurePosixPath(p).parts[1] == agent)
+        if not lab_owned(PurePosixPath(p), agent)
+        and not (builder_may_write(PurePosixPath(p)) and PurePosixPath(p).parts[1] == agent)
     ]

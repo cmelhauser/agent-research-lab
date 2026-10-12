@@ -344,3 +344,54 @@ signal), which is the best robustness argument available without
 reading validation data, but a validation/holdout period with faster
 regime changes than development's multi-year trends could see this gate
 engage less often or more often than intended.
+
+**Round 6 held-out result (do not repeat this approach):** the macro
+EMA gate raised dev `fold_win_share` to 1.00 and dev `sharpe_annual` to
+1.615, but on the actual scoring data it collapsed `dsr` from 0.4391
+(round 5) to 0.0096, `sharpe_annual` from 1.827 to 0.263, and
+`fold_win_share` from 0.75 (PASS) to 0.25 (FAIL); `trades` also dropped
+from 102 to 97 (FAIL). The broad dev plateau across
+`MACRO_TREND_SPAN`/`MACRO_TREND_DAMP` did not protect against this --
+the lesson is that a single long-span EMA regime filter, however broad
+its plateau looks on development history, is still fit to the specific
+shape of the development-era rally (one long, smooth bull run) and does
+not generalize to a differently-shaped validation/holdout period. A
+"broad plateau on dev" is necessary but not sufficient evidence of
+robustness for a *regime-level* overlay the way it was for round 5's
+swing-pivot de-noising, which is a property of the detector mechanics
+themselves rather than a filter calibrated against one long price path.
+
+## Round 7
+
+Hypothesis: round 6 regressed badly on held-out data (`dsr` 0.4391 ->
+0.0096, `fold_win_share` 0.75 PASS -> 0.25 FAIL) despite a broad
+development-data plateau, because `_macro_trend_multiplier` is a
+slow, regime-level filter calibrated against the shape of one long
+development-era rally, not a general improvement to how the ICT
+detectors themselves work (unlike round 5's swing-pivot de-noising,
+which held up).
+
+Change: removed `_macro_trend_multiplier`, `MACRO_TREND_SPAN`, and
+`MACRO_TREND_DAMP` entirely from `tools/strategy.py`, returning
+`positions()` to round 5's `trend * scale * ramp * regime` (no macro
+term), and trimmed the module docstring paragraph describing the macro
+gate. This is a pure revert to round 5's best-measured configuration;
+no new lever was added. Looked for a further improvement in the same
+spirit as round 5 (detector mechanics rather than a price-history-fit
+overlay) but did not find one with a robustness argument independent of
+development-period price action, per this round's instructions, so
+submitted the revert alone rather than risk a second regression.
+
+Checked on `dev/check_strategy.py`: `assert_causal` passes, and
+metrics are back to exactly round 5's recorded values --
+`sharpe_annual=1.532, max_drawdown=0.0126, trades=274,
+fold_win_share=0.75, exposure=0.997`. Ran `ruff check` and
+`pylint --recursive=y` on `agents/ict-crypto-bot`: both clean
+(ruff: no findings; pylint: 10.00/10).
+
+Risk: this is a known-good configuration (round 5 scored `dsr=0.4391`,
+passing drawdown/trades/fold_win_share, failing only `dsr` itself by a
+wide margin that prior rounds' trial-variance analysis suggests needs a
+genuinely new, general source of edge rather than another sizing
+overlay) -- the risk is only in not finding that edge this round, not in
+the revert itself.

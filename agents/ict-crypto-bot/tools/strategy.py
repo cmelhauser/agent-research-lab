@@ -53,21 +53,6 @@ threshold calibrated to a different period) and damps size to
 `VOL_REGIME_DAMP` whenever vol sits in the top `VOL_REGIME_QUANTILE` of
 everything seen so far -- a relative, self-calibrating risk-off, not a
 full flatten (which gave up too much of the trend on development data).
-
-The BOS/MSS trend read is deliberately local -- it flips as soon as the
-nearest `STRUCTURE_SWING`-bar swing is broken, which is what lets it
-react quickly to a genuine reversal, but it has no sense of the bigger
-picture: a correction inside a much larger trend can trip a local MSS
-and flip the position against months of higher-timeframe direction. A
-macro trend-regime gate compares price to its own long-run exponential
-average (`MACRO_TREND_SPAN` bars, long enough to span many local
-swings) and damps size to `MACRO_TREND_DAMP` whenever the local trend
-read disagrees with that long-run direction -- the position-sizing
-analogue of an ICT top-down read (take the higher-timeframe bias before
-trusting a lower-timeframe break), applied here as one more size
-multiplier rather than a new entry signal, so it never overrides local
-structure, only discounts a local reversal that runs against the
-long-run trend until structure and the macro bias agree again.
 """
 
 import numpy as np
@@ -84,8 +69,6 @@ OTE_ENTRY_TIMEOUT = 10  # bars to wait for that pullback before taking full size
 VOL_REGIME_QUANTILE = 0.7  # damp size once vol is above this share of its own trailing history
 VOL_REGIME_DAMP = 0.3  # size multiplier applied in that high-vol regime
 VOL_REGIME_MIN_PERIODS = 250  # bars of history before the regime gate turns on
-MACRO_TREND_SPAN = 1000  # bars in the long-run EMA that sets the higher-timeframe bias
-MACRO_TREND_DAMP = 0.2  # size multiplier when local structure disagrees with that bias
 
 
 def _apply_rebalance_band(target: np.ndarray, band: float) -> np.ndarray:
@@ -140,19 +123,6 @@ def _vol_regime_multiplier(vol: pd.Series) -> np.ndarray:
     return np.where(high_vol.to_numpy(), VOL_REGIME_DAMP, 1.0)
 
 
-def _macro_trend_multiplier(bars: pd.DataFrame, trend: np.ndarray) -> np.ndarray:
-    """1.0, except `MACRO_TREND_DAMP` where the local BOS/MSS trend disagrees with
-    price's side of its own long-run EMA -- a higher-timeframe bias check that
-    discounts (never overrides) a local reversal running against the macro trend.
-    """
-    macro_ema = bars["close"].ewm(span=MACRO_TREND_SPAN, min_periods=MACRO_TREND_SPAN).mean()
-    diff = (bars["close"] - macro_ema).to_numpy()
-    macro_bias = np.sign(diff)
-    known = ~np.isnan(diff)
-    disagree = known & (macro_bias != 0) & (trend != 0) & (macro_bias != np.sign(trend))
-    return np.where(disagree, MACRO_TREND_DAMP, 1.0)
-
-
 def positions(bars: pd.DataFrame) -> pd.Series:
     """Target position per bar in [-1, 1], decided at each bar's close."""
     features = ict_features(bars, STRUCTURE_PARAMS)
@@ -161,6 +131,5 @@ def positions(bars: pd.DataFrame) -> pd.Series:
     scale = (TARGET_VOL / vol).clip(upper=1.0).fillna(0.0).to_numpy(dtype=float)
     ramp = _entry_ramp(bars, features, trend)
     regime = _vol_regime_multiplier(vol)
-    macro = _macro_trend_multiplier(bars, trend)
-    target = np.clip(trend * scale * ramp * regime * macro, -1.0, 1.0)
+    target = np.clip(trend * scale * ramp * regime, -1.0, 1.0)
     return pd.Series(_apply_rebalance_band(target, REBALANCE_BAND), index=bars.index, dtype=float)

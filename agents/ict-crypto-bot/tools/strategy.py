@@ -25,6 +25,21 @@ placeholder size in the meantime so a trend that never pulls back still
 isn't missed entirely. The placeholder expires after `OTE_ENTRY_TIMEOUT`
 bars -- a trend that's run that long without a pullback gets full size
 regardless, since the entry-quality signal has gone stale by then.
+
+`TARGET_VOL` targets an absolute level of ATR-as-fraction-of-price, so
+it only de-risks once volatility is high in absolute terms -- it stays
+near full size through a calm regime even if that calm regime's own
+volatility has just spiked relative to itself, which is exactly the kind
+of early turbulence (sharp corrections, failed breakouts) that a
+market-structure flip is too slow to catch, since a swing has to form
+and get traded through before the trend read changes. A volatility
+*regime* gate on top (the gate the goal names explicitly) compares each
+bar's vol to its own trailing distribution (an expanding quantile, so it
+adapts to whatever regime the market is in rather than one fixed
+threshold calibrated to a different period) and damps size to
+`VOL_REGIME_DAMP` whenever vol sits in the top `VOL_REGIME_QUANTILE` of
+everything seen so far -- a relative, self-calibrating risk-off, not a
+full flatten (which gave up too much of the trend on development data).
 """
 
 import numpy as np
@@ -36,6 +51,9 @@ TARGET_VOL = 0.0015  # ATR-as-fraction-of-price behind one unit of exposure
 REBALANCE_BAND = 0.2  # minimum change in target exposure before re-trading
 OTE_ENTRY_SCALE = 0.2  # size held on a new trend until it pulls back into its OTE zone
 OTE_ENTRY_TIMEOUT = 10  # bars to wait for that pullback before taking full size anyway
+VOL_REGIME_QUANTILE = 0.7  # damp size once vol is above this share of its own trailing history
+VOL_REGIME_DAMP = 0.3  # size multiplier applied in that high-vol regime
+VOL_REGIME_MIN_PERIODS = 250  # bars of history before the regime gate turns on
 
 
 def _apply_rebalance_band(target: np.ndarray, band: float) -> np.ndarray:
@@ -79,6 +97,17 @@ def _entry_ramp(bars: pd.DataFrame, features: pd.DataFrame, trend: np.ndarray) -
     return np.where(in_ote | timed_out, 1.0, OTE_ENTRY_SCALE)
 
 
+def _vol_regime_multiplier(vol: pd.Series) -> np.ndarray:
+    """1.0, except `VOL_REGIME_DAMP` where vol is in the top `VOL_REGIME_QUANTILE`
+    of its own expanding history -- a relative, self-calibrating risk-off that
+    reacts to a volatility spike immediately, rather than waiting for a swing to
+    confirm a trend change.
+    """
+    threshold = vol.expanding(min_periods=VOL_REGIME_MIN_PERIODS).quantile(VOL_REGIME_QUANTILE)
+    high_vol = (vol >= threshold) & threshold.notna()
+    return np.where(high_vol.to_numpy(), VOL_REGIME_DAMP, 1.0)
+
+
 def positions(bars: pd.DataFrame) -> pd.Series:
     """Target position per bar in [-1, 1], decided at each bar's close."""
     features = ict_features(bars)
@@ -86,5 +115,6 @@ def positions(bars: pd.DataFrame) -> pd.Series:
     vol = features["atr"] / bars["close"]
     scale = (TARGET_VOL / vol).clip(upper=1.0).fillna(0.0).to_numpy(dtype=float)
     ramp = _entry_ramp(bars, features, trend)
-    target = np.clip(trend * scale * ramp, -1.0, 1.0)
+    regime = _vol_regime_multiplier(vol)
+    target = np.clip(trend * scale * ramp * regime, -1.0, 1.0)
     return pd.Series(_apply_rebalance_band(target, REBALANCE_BAND), index=bars.index, dtype=float)

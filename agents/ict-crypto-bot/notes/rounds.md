@@ -148,3 +148,63 @@ moving on held-out data. If the validation/holdout period has few clean
 pullbacks (e.g., it gaps through moves more than development data did),
 `OTE_ENTRY_TIMEOUT` will be hit often and this degrades toward round 2's
 behavior rather than helping.
+
+## Round 4
+
+Hypothesis: read `lab/backtest/acceptance.py` and `engine.py` before
+changing anything, per the scorecard's pointer. `fold_win_share` is a
+comparison against a *zero-cost, always-fully-long* benchmark
+(`backtest(bars, 1.0, Costs(0,0))`), not an absolute win rate, and
+exposure has been ~0.999 (nonzero on almost every bar) for three rounds
+straight. That means the strategy has been tracking the benchmark's
+full long exposure almost everywhere and only ever beating it where
+market structure actually flips to flat/short -- i.e. it wins the one
+fold with a real reversal and loses every fold that's a smooth,
+sustained trend, because matching exposure while paying cost can only
+lose to a free benchmark there. `TARGET_VOL` is an *absolute*
+ATR-fraction target, calibrated on development data (2015-2022,
+volatile), so in a calmer validation regime it rarely cuts size at all
+-- it can't tell "unusually turbulent for right now" from "turbulent in
+general," and a swing-confirmed market-structure flip is too slow to
+catch a sharp intra-trend correction before most of it has happened.
+This is exactly the "optionally gated by volatility regimes" lever in
+the goal, which no prior round had implemented.
+
+Change: `tools/strategy.py` adds `_vol_regime_multiplier`: an expanding
+(causal, self-calibrating) quantile of ATR-as-fraction-of-price, damping
+size to `VOL_REGIME_DAMP = 0.3` whenever vol sits above its own trailing
+`VOL_REGIME_QUANTILE = 0.7`, applied as one more multiplier on top of the
+existing trend/vol-target/OTE sizing (never a full flatten -- tried that
+in the sweep below and it gave back fold-win-share on development data).
+This reacts to a relative volatility spike immediately, instead of
+waiting for a structure break to confirm the trend has actually changed.
+
+Checked on `dev/check_strategy.py` (development bars, pre-2023): swept
+`VOL_REGIME_QUANTILE` in [0.5, 0.9] x `VOL_REGIME_DAMP` in [0.0, 0.5] in a
+scratch script (removed after). `sharpe_annual` improves from the round-3
+baseline (1.40) across essentially the whole damp in [0.2, 0.5] region
+for every quantile in [0.6, 0.8] -- a broad plateau, best at
+quantile=0.7/damp=0.3 (`sharpe_annual=1.49`), which is what's picked. A
+full flatten (`damp=0.0`) is worse and knocks `fold_win_share` down to
+0.5 at several quantiles, confirming the round-3 finding that subtracting
+exposure outright (rather than damping it) hurts. `max_drawdown` improves
+too (0.019 to 0.015), `trades` is unchanged at 539 (the gate changes
+*size*, not *direction*, so it rarely crosses the existing 0.2 rebalance
+band on its own), and `fold_win_share` is unchanged at 0.75 (already
+passing on dev, so this round can't move it further there -- the real
+test is whether it generalizes to the validation regime's different
+volatility distribution). Also swept `VOL_REGIME_MIN_PERIODS` in
+[100, 500]: sharpe is flat at ~1.49-1.51 throughout, so the window isn't
+a fragile pick either. `assert_causal` still passes (expanding quantile
+only uses the current and past bars).
+
+Risk: this is a genuinely new lever (not another sizing/turnover polish),
+but it's still calibrated entirely on development data, which is a
+different volatility regime than 2023-2024; if validation volatility is
+more uniformly low, the gate may rarely fire and this degrades toward
+round 3's behavior. `fold_win_share` is the metric most at risk of not
+moving, since the mechanism here (faster de-risking in a spike) should
+help most in folds containing a correction, and least in folds that
+trend smoothly with low realized vol throughout -- which, per the
+scorecard's own framing, may simply be unbeatable by a cost-paying
+strategy against a free full-exposure benchmark.

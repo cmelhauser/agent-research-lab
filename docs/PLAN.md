@@ -130,10 +130,10 @@ Everything is cached as Parquet with point-in-time timestamps.
 ### Phase 2: Time-series and macro analysis
 
 - Stationarity checks (ADF/KPSS), returns vs. levels
-- **ARIMA/SARIMAX** on crypto index returns, with macro inputs as exogenous variables
-- **VAR** + **Granger causality** across BTC, total market cap, DXY, yields, and SPX to find which signals actually lead
-- **GARCH** for volatility regimes, used for position sizing and as a "don't trade" filter
-- Optional later: regime classification with a Hidden Markov Model (HMM)
+- **ARIMA/SARIMAX** on BTC daily returns, with lagged macro inputs as exogenous variables (`lab research forecast`)
+- **Lead tests**: the BTC equation of a VAR, as F-tests that each series (dollar, Nasdaq, VIX, 2y/10y yields, stablecoin supply) adds predictive power, with false-discovery correction (`lab research leads`)
+- **GARCH** for volatility regimes, used for position sizing and as a "don't trade" filter (`lab research regime`)
+- A hidden Markov model was dropped: hmmlearn has no Python 3.14 wheels, and GARCH volatility covers the risk-gate need.
 
 **Picking the timeframe.** You asked for "the timeframe with the strongest signal". The lab treats that as an experiment, not a guess:
 
@@ -142,7 +142,14 @@ Everything is cached as Parquet with point-in-time timestamps.
 - **How each is measured:** the same fixed method for every candidate. Score each detector and signal by its information coefficient (how well it predicts returns over the next N bars), and score the strategy by its walk-forward Sharpe after costs.
 - **Overfitting guard:** every timeframe tried counts toward the trial total in §4. Picking the best of 5 is itself a form of overfitting that the Deflated Sharpe must pay for.
 
-Libraries: `statsmodels`, `arch`, `pandas`, `numpy`.
+Libraries: `statsmodels`, `arch`, `scipy`, `pandas`, `numpy`.
+
+**Findings (training data, 2015-2024; full tables in `docs/research/results/`):**
+
+- **Timeframe:** ICT signals are statistically detectable on 5m to 1h bars, but their gross edge is under 3 bps per trade against an assumed 20 bps round-trip cost, so nothing on those timeframes survives costs. Slower timeframes have few events and little significance. 4h is the only timeframe with a significant signal that clears costs on paper (displacement, new fair value gaps); treat it as a lead for M6 to test with walk-forward and Deflated Sharpe, not as a result.
+- **Macro leads:** no series leads BTC daily returns after correcting for the search (2y yields are the closest, q = 0.26).
+- **Volatility:** a causal GARCH forecast ranks next-day absolute returns (rank correlation 0.23), so it is usable as a risk gate and for sizing, but not for direction.
+- **ARIMA:** no skill over a zero forecast, with or without macro inputs.
 
 ### Phase 3: Strategy composition
 
@@ -177,7 +184,7 @@ This plan builds software. It isn't investment advice. Whether to trade real mon
 | M2 ✅ | Training loop | `train-agent` skill improves a toy agent to its criteria, with an evaluator/builder split enforced. Passed 2026-10-11: hello-agent went 0.6 → 1.0 in one round, and the red-team passed it. |
 | M3 ✅ | Data layer | Point-in-time crypto + macro Parquet cache, with tests for look-ahead bias. Hourly recorder for the series that can't be backfilled. |
 | M4 ✅ | ICT detectors | All Phase 0 detectors implemented, unit-tested, and proven causal (truncation invariance); rules in `docs/research/ict-definitions.md` |
-| M5 | Time-series layer | Granger/VAR report on which macro signals lead crypto; regime filter |
+| M5 ✅ | Time-series layer | Training-data reports in `docs/research/results/`: timeframe scan, macro leads (F-tests), causal GARCH regime filter, walk-forward ARIMA. Findings below. |
 | M6 | Backtest + criteria | Walk-forward harness, Deflated Sharpe/Probability of Backtest Overfitting, locked holdout |
 | M7 | Train the bot | Training loop + swarm run against the criteria; findings report |
 | M8 | Paper deploy | Simulated-broker bot running on a schedule with drift monitoring |

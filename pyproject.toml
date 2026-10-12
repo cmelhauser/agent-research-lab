@@ -7,7 +7,7 @@ name = "agent-research-lab"
 version = "0.1.0"
 description = "Testbed for training, evaluating, and deploying agents"
 requires-python = ">=3.12"
-dependencies = ["pyyaml>=6", "pandas>=2.2", "pyarrow>=17"]
+dependencies = ["pyyaml>=6", "pandas>=2.2", "pyarrow>=17", "scipy>=1.13", "statsmodels>=0.14.4", "arch>=7.0"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "pytest-cov>=5", "ruff>=0.6", "pylint>=3.3"]

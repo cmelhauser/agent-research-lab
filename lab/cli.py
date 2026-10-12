@@ -22,6 +22,7 @@ from lab.errors import LabError
 from lab.evals import git_sha, run_eval, write_scorecard
 from lab.integrity import hash_evals
 from lab.ledger import LEDGER, Ledger
+from lab.research.cli import register as register_research
 from lab.spec import load_spec
 from lab.training import diff_violations, train_status
 
@@ -261,6 +262,7 @@ def build_parser() -> argparse.ArgumentParser:
         p.add_argument("agent")
     p.add_argument("--reason", required=True, help="why training stopped")
     register_data(sub)
+    register_research(sub)
     return parser
 
 

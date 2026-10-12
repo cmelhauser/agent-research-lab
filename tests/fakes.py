@@ -1,4 +1,4 @@
-"""Offline stand-ins for HTTP, used by the data-layer tests."""
+"""Offline stand-ins for HTTP and synthetic market data, used by the data, feature and research tests."""
 
 # Test doubles mimic just the interface they replace.
 # pylint: disable=too-few-public-methods
@@ -7,6 +7,11 @@ import hashlib
 import io
 import json
 import zipfile
+
+import numpy as np
+import pandas as pd
+
+from lab.data.store import AVAILABLE_AT, EVENT_TIME, utc
 
 
 class FakeResponse:
@@ -91,3 +96,25 @@ def archive_routes(files: dict):
         raise AssertionError(f"unexpected url {url}")
 
     return route
+
+
+def random_bars(n=1500, seed=7, start="2026-03-01T00:00Z", freq="1h"):
+    """Trending, volatile bars with gaps, so every detector fires many times."""
+    rng = np.random.default_rng(seed)
+    steps = rng.standard_t(df=3, size=n) * 0.8 + np.sin(np.arange(n) / 90) * 0.3
+    close = 100 + np.cumsum(steps)
+    open_ = np.concatenate(([100.0], close[:-1])) + rng.normal(0, 0.3, n)
+    high = np.maximum(open_, close) + rng.exponential(0.6, n)
+    low = np.minimum(open_, close) - rng.exponential(0.6, n)
+    event = utc(pd.date_range(start, periods=n, freq=freq))
+    return pd.DataFrame(
+        {
+            EVENT_TIME: event,
+            AVAILABLE_AT: event + pd.Timedelta(freq),
+            "open": open_,
+            "high": high,
+            "low": low,
+            "close": close,
+            "volume": rng.uniform(1, 5, n),
+        }
+    )

@@ -5,39 +5,16 @@ full-history output for those rows exactly, at many cut points. And changing
 everything after a cut must not change anything before it.
 """
 
-import numpy as np
-import pandas as pd
 import pytest
+from fakes import random_bars
 from pandas.testing import assert_frame_equal
 
-from lab.data.store import AVAILABLE_AT, EVENT_TIME, utc
 from lab.features import ict
 
 PARAMS = ict.IctParams(swing_left=2, swing_right=3, atr_n=10, ob_lookback=8)
 
 
-def random_walk(n=1500, seed=7):
-    """Trending, volatile bars with gaps, so every detector fires many times."""
-    rng = np.random.default_rng(seed)
-    steps = rng.standard_t(df=3, size=n) * 0.8 + np.sin(np.arange(n) / 90) * 0.3
-    close = 100 + np.cumsum(steps)
-    open_ = np.concatenate(([100.0], close[:-1])) + rng.normal(0, 0.3, n)
-    high = np.maximum(open_, close) + rng.exponential(0.6, n)
-    low = np.minimum(open_, close) - rng.exponential(0.6, n)
-    event = utc(pd.date_range("2026-03-01T00:00Z", periods=n, freq="1h"))  # spans the March DST change
-    return pd.DataFrame(
-        {
-            EVENT_TIME: event,
-            AVAILABLE_AT: event + pd.Timedelta(hours=1),
-            "open": open_,
-            "high": high,
-            "low": low,
-            "close": close,
-        }
-    )
-
-
-BARS = random_walk()
+BARS = random_bars()
 
 
 def detectors():

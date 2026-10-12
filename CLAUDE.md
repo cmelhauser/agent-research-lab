@@ -25,6 +25,7 @@ scripts/check.sh                                             # every gate: ruff,
 .venv/bin/lab train start|status|stop <a>  |  check-diff <a>  |  review <a> --verdict pass|fail --note ...
 .venv/bin/lab promote <a> --note "..."                     # user's decision; needs a passing review of the latest trial
 .venv/bin/lab data status                                  # datasets in data/ with rows, ranges, hashes
+.venv/bin/lab research scan|leads|regime|forecast         # training-data reports -> docs/research/results/
 .venv/bin/lab data <source> --help                         # coinbase-candles, coinbase-perp, coinbase-intx-funding, binance-{klines,funding,metrics}, defillama-stablecoins, coinmetrics-mcap, coingecko-global, fred, record
 scripts/backfill.sh                                        # full historical backfill (slow; safe to re-run)
 scripts/install-recorder.sh [--uninstall]                  # hourly launchd recorder for snapshots that can't be backfilled
@@ -73,6 +74,14 @@ The quality bar is enforced, not aspirational. `scripts/check.sh` runs in the pr
   - `tests/test_features_causality.py` enforces this by truncation invariance and a future-rewrite canary for every detector. Any new detector must be added to its `detectors()` table.
 - **Bearish logic is the bullish helper on `Chart.mirror()`** (negated prices, highs and lows swapped). Don't write separate bear code.
 - **Behaviour check after refactors:** the detector counts on the full Coinbase hourly history are recorded in `docs/research/ict-definitions.md`. Re-run them and confirm they're unchanged.
+
+## Research (`lab/research/`)
+
+- **The holdout.** `split.HOLDOUT_START` (2025-01-01) divides research from the locked final test. Every analysis starts with `split.training(...)`, which cuts on `available_at`, and computes forward returns only afterwards, so no label reaches into the holdout. Tests prove that rewriting holdout rows doesn't change results. Never read data after that date before M6.
+- **Every search is counted.** Reports state how many tests were run and report false-discovery-adjusted `q` values. "Best" results are only drawn from tests that survive correction.
+- **Causal models.** GARCH (`regime.py`) and ARIMA (`forecast.py`) refit on expanding windows and hold parameters fixed between refits; tests check truncation invariance.
+- **Reports are regenerated, not hand-edited.** `lab research <report>` rewrites `docs/research/results/*.md` with the input data hashes. Re-run and commit them when the data or method changes. `scan` takes about four minutes.
+- Timeframe scan data is Binance spot (5m, 15m, 1h native; 4h and 1d resampled from 1h) so the five timeframes are measured identically. `scripts/backfill.sh` fetches it.
 
 ## Roles and the guard
 

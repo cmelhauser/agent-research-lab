@@ -208,3 +208,70 @@ help most in folds containing a correction, and least in folds that
 trend smoothly with low realized vol throughout -- which, per the
 scorecard's own framing, may simply be unbeatable by a cost-paying
 strategy against a free full-exposure benchmark.
+
+## Round 5
+
+Hypothesis: the scorecard's own diagnosis -- `fold_win_share` is pinned
+at 0.25 for four straight rounds because every lever tried so far
+(`TARGET_VOL`, `VOL_REGIME_DAMP`, `OTE_ENTRY_SCALE`) is multiplicative
+and applied almost uniformly in time, so it barely perturbs the
+strategy's own Sharpe relative to the always-long benchmark's. Decomposed
+each dev fold directly (`backtest` with zero cost vs. the benchmark):
+even cost-free, the strategy's Sharpe trails the benchmark's badly in the
+strongest bull fold (2020-04 to 2021-08, BTC +527%), and mean position
+there is tiny and roughly balanced between long and short (+0.0037) --
+i.e. market structure built on the detector's default 2-bar swing pivots
+flips sign dozens of times during that single trend on minor pullbacks,
+so the strategy spends real time wrong-footed (short or flat) inside a
+historic rally that a buy-and-hold benchmark rides untouched. That's a
+direction/timing problem, exactly what the scorecard pointed at, not a
+sizing one.
+
+Change: `tools/strategy.py` now builds the BOS/MSS trend (and everything
+downstream that depends on the same swing points -- OTE zone, order
+blocks, premium/discount) from `STRUCTURE_PARAMS`, a 5-bar-either-side
+swing instead of the detector's 2-bar default, via `lab.features.ict`'s
+own `IctParams` (a parameter builders are explicitly meant to tune, not a
+new detector). A 2-bar fractal is barely a swing at all, so the trend
+read whipsaws on noise; requiring 5 bars of agreement on both sides before
+a pivot counts means only pivots that actually held demote the prior
+break, cutting false reversals during a strong trend without touching
+the BOS/MSS mechanism itself or adding a new signal to misuse. Tried a
+second, independent lever first -- a "decisive break" filter requiring
+the breaking close to clear the broken level by a tunable ATR multiple
+before counting as a flip (screening a feeble poke-through, which ICT
+treats as closer to a liquidity grab than a real break, from a genuine
+one) -- it helped similarly but the swing-length change alone matched or
+beat it at every setting tried, so kept this round to the one, simpler
+change. Also tried a stateful "flatten on counter-trend sweep, resume on
+reconfirming BOS" gate (a direct stab at "genuinely flat"); it roughly
+doubled turnover (539 to 1286 trades) by toggling sign on common,
+bar-level sweep/BOS noise and made every metric worse (`sharpe_annual`
+1.49 to 0.20, `fold_win_share` 0.75 to 0.5) -- discarded.
+
+Checked on `dev/check_strategy.py` and a scratch probe (removed after):
+swept swing length 3-12 (both sides) with the rest of the pipeline
+unchanged. Every value from 3 to 10 gives `fold_win_share = 0.75` (vs.
+the 2-bar default's 0.75 that only holds up to swing length ~2-3 before
+the default's own fold pattern starts moving around -- a much broader
+plateau than the single point previously relied on), with
+`sharpe_annual` 0.63-1.53 and `max_drawdown` 0.013-0.028 throughout, so
+5 (picked near the middle, `sharpe_annual = 1.53`, the best in the
+range) isn't a knife-edge choice. Re-checked `TARGET_VOL`,
+`REBALANCE_BAND`, `OTE_ENTRY_SCALE/TIMEOUT`, `VOL_REGIME_QUANTILE/DAMP`
+against their existing values with the 5-bar structure in place (zeroing
+the OTE ramp or the regime damp each independently still hurts
+`fold_win_share` back to 0.5), so left all of them unchanged.
+`assert_causal` passes -- the new trend read is a pointwise function of
+already-causal detector columns (`bos_up/down`, and now swings computed
+with the larger window, which `tests/test_features_causality.py` already
+covers generally for any `IctParams`).
+
+Risk: the broad plateau is still measured on only 4 dev folds, the same
+small sample every round has had to reason from, and the single fold
+that fails on dev (the 2020-2021 rally) may or may not resemble any fold
+in 2023-2024; a larger swing window is a general de-noising move (same
+direction regardless of regime) rather than a fold-specific fit, which
+is the best robustness argument available without reading validation
+data. If 2023-2024 was itself unusually choppy at the macro-swing scale
+this targets, the benefit may be smaller than on development data.

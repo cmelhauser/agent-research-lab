@@ -26,6 +26,19 @@ isn't missed entirely. The placeholder expires after `OTE_ENTRY_TIMEOUT`
 bars -- a trend that's run that long without a pullback gets full size
 regardless, since the entry-quality signal has gone stale by then.
 
+Market structure built on the smallest fractal swings (2 bars either
+side of the pivot, the detector default) flags a fresh break on almost
+every minor pullback, since a 2-bar pivot is barely a swing at all --
+the trend sign then whips between +1 and -1 on noise instead of marking
+real reversals, and a strategy that follows that sign pays the cost of
+chasing every whipsaw. `STRUCTURE_PARAMS` instead builds the BOS/MSS
+trend read (and everything downstream of it -- the OTE zone, order
+blocks, premium/discount) on swings that need `STRUCTURE_SWING` bars of
+confirmation on both sides, so only a pivot that actually held for a
+while counts as structure. This is the same BOS/MSS mechanism, just
+demanding more agreement from the chart before trusting a reversal --
+genuine confluence instead of the first poke through a trivial fractal.
+
 `TARGET_VOL` targets an absolute level of ATR-as-fraction-of-price, so
 it only de-risks once volatility is high in absolute terms -- it stays
 near full size through a calm regime even if that calm regime's own
@@ -45,8 +58,10 @@ full flatten (which gave up too much of the trend on development data).
 import numpy as np
 import pandas as pd
 
-from lab.features.ict import ict_features
+from lab.features.ict import IctParams, ict_features
 
+STRUCTURE_SWING = 5  # bars of confirmation required on each side of a swing pivot
+STRUCTURE_PARAMS = IctParams(swing_left=STRUCTURE_SWING, swing_right=STRUCTURE_SWING)
 TARGET_VOL = 0.0015  # ATR-as-fraction-of-price behind one unit of exposure
 REBALANCE_BAND = 0.2  # minimum change in target exposure before re-trading
 OTE_ENTRY_SCALE = 0.2  # size held on a new trend until it pulls back into its OTE zone
@@ -110,7 +125,7 @@ def _vol_regime_multiplier(vol: pd.Series) -> np.ndarray:
 
 def positions(bars: pd.DataFrame) -> pd.Series:
     """Target position per bar in [-1, 1], decided at each bar's close."""
-    features = ict_features(bars)
+    features = ict_features(bars, STRUCTURE_PARAMS)
     trend = features["trend"].replace(0, np.nan).ffill().fillna(0.0).to_numpy(dtype=float)
     vol = features["atr"] / bars["close"]
     scale = (TARGET_VOL / vol).clip(upper=1.0).fillna(0.0).to_numpy(dtype=float)

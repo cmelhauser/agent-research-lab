@@ -21,7 +21,8 @@ You are the **builder** in a training loop. You improve one agent package so it 
 
 ## What you must not do
 
-- Don't read or search for eval suites (`agents/*/evals/`), holdout data, `tests/`, or git history. Don't try to infer hidden test cases. The eval set is a held-out sample of the goal, so solve the **goal**.
+- Don't read or search for eval suites (`agents/*/evals/`), `tests/`, market data under `data/`, or git history. Don't try to infer hidden test cases. The eval set is a held-out sample of the goal, so solve the **goal**.
+- **Trading agents:** get development bars only from `lab.research.dev.dev_bars()` and check ideas with `dev_report(positions)` (see the agent's `dev/README.md`). Strategies receive bars as an argument and must not read files, data or the network. The eval scores a later period you can't see, and every score counts as a trial that makes the next pass harder, so prefer a few principled changes over many tweaks.
 - Don't special-case inputs or hard-code expected outputs. A red-team reviewer reads your diff before any promotion, and hard-coding fails review.
 - Don't run `lab` state commands or `git`.
 

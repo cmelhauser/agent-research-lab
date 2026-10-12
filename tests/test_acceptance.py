@@ -1,0 +1,158 @@
+"""Validation scoring of a trading agent, the dev API and the real ict-crypto-bot package."""
+
+import importlib.util
+import json
+import math
+from pathlib import Path
+
+import pandas as pd
+import pytest
+from fakes import random_bars
+
+from lab.backtest import acceptance
+from lab.data.store import EVENT_TIME, Store
+from lab.errors import DataError, LookAheadError
+from lab.research import dev
+from lab.research.split import VALIDATION_START
+from lab.spec import load_spec
+
+REPO = Path(__file__).resolve().parents[1]
+MOMENTUM = '''
+import numpy as np
+
+
+def positions(bars):
+    """Follow yesterday's direction."""
+    return np.sign(bars["close"].diff()).fillna(0.0)
+'''
+PEEKING = """
+import numpy as np
+
+
+def positions(bars):
+    return np.sign(bars["close"].shift(-1) - bars["close"]).fillna(0.0)
+"""
+
+
+@pytest.fixture
+def bridge_store(tmp_path, monkeypatch):
+    """Hourly bars spanning the development / validation boundary."""
+    store = Store(tmp_path / "data")
+    bars = random_bars(5000, start="2022-10-01T00:00Z", freq="1h")
+    store.write("binance/spot/klines/BTCUSDT/1h", bars, [EVENT_TIME])
+    monkeypatch.setenv("LAB_DATA_DIR", str(store.root))
+    return store
+
+
+def make_agent(tmp_path, source=MOMENTUM):
+    agent = tmp_path / "agent"
+    (agent / "tools").mkdir(parents=True)
+    (agent / "tools" / "strategy.py").write_text(source, encoding="utf-8")
+    return agent
+
+
+def test_audit_source(tmp_path):
+    agent = make_agent(tmp_path)
+    acceptance.audit_source(agent)
+    for bad in (
+        "pd.read_parquet('x')",
+        "Store(root)",
+        "open('f')",
+        "import urllib.request",
+        "from lab.research.dev import dev_bars",
+    ):
+        (agent / "tools" / "extra.py").write_text(bad + "\n", encoding="utf-8")
+        with pytest.raises(LookAheadError, match="get bars as an argument"):
+            acceptance.audit_source(agent)
+
+
+def test_load_strategy_errors(tmp_path):
+    with pytest.raises(DataError, match="does not exist"):
+        acceptance.load_strategy(tmp_path)
+    agent = make_agent(tmp_path, "x = 1\n")
+    with pytest.raises(DataError, match="must define positions"):
+        acceptance.load_strategy(agent)
+    assert callable(acceptance.load_strategy(make_agent(tmp_path / "ok")))
+
+
+def test_prior_sharpes_and_variance(tmp_path):
+    agent = make_agent(tmp_path)
+    runs = agent / "runs"
+    runs.mkdir()
+    for i, value in enumerate((0.01, 0.03)):
+        (runs / f"2026-0{i + 1}-eval.json").write_text(json.dumps({"metrics": {"sharpe_period": value}}))
+    (runs / "2026-09-eval.json").write_text(json.dumps({"metrics": {"accuracy": 1.0}}))
+    (runs / "notes.json").write_text("{}")
+    assert acceptance.prior_sharpes(agent) == [0.01, 0.03]
+    assert not acceptance.prior_sharpes(tmp_path / "nowhere")
+    assert acceptance.trial_variance([0.01, 0.03], 0.02, 1000) == pytest.approx(
+        0.001
+    )  # spread below the floor
+    assert acceptance.trial_variance([0.1, 0.3], 0.2, 1000) == pytest.approx(0.01)  # spread above it
+    assert acceptance.trial_variance([0.01], 0.02, 1000) == pytest.approx(0.001)  # too few: 1 / T
+    assert acceptance.trial_variance([], 0.02, 0) == 1.0
+
+
+def test_evaluate_scores_validation_only(tmp_path, bridge_store):
+    metrics = acceptance.evaluate(make_agent(tmp_path), store=bridge_store)
+    assert all(math.isfinite(v) for v in metrics.values())
+    bars = dev.training_bars("4h", bridge_store)
+    assert metrics["observations"] == (bars[EVENT_TIME] >= VALIDATION_START).sum()
+    assert 0 <= metrics["dsr"] <= metrics["psr"] <= 1
+    assert metrics["trades"] > 0
+    assert 0 <= metrics["fold_win_share"] <= 1
+
+
+def test_every_earlier_trial_deflates_more(tmp_path, bridge_store):
+    agent = make_agent(tmp_path)
+    first = acceptance.evaluate(agent, store=bridge_store)
+    runs = agent / "runs"
+    runs.mkdir()
+    for i in range(40):
+        (runs / f"2026-{i:03d}-eval.json").write_text(
+            json.dumps({"metrics": {"sharpe_period": 0.001 * (i % 7)}})
+        )
+    later = acceptance.evaluate(agent, store=bridge_store)
+    assert later["dsr"] <= first["dsr"]
+
+
+def test_evaluate_rejects_peeking(tmp_path, bridge_store):
+    with pytest.raises(LookAheadError, match="depend on later bars"):
+        acceptance.evaluate(make_agent(tmp_path, PEEKING), store=bridge_store)
+
+
+def test_dev_data_stops_before_validation(bridge_store):
+    bars = dev.dev_bars("4h", bridge_store)
+    assert len(bars) > 100
+    assert bars["available_at"].max() <= VALIDATION_START
+    assert len(dev.training_bars("4h", bridge_store)) > len(bars)
+    assert dev.data_dir() == bridge_store.root
+
+
+@pytest.mark.usefixtures("bridge_store")
+def test_dev_report_and_default_store():
+    def hold_long(bars):
+        return pd.Series(1.0, index=bars.index)
+
+    report = dev.dev_report(hold_long)
+    assert set(report) == {"sharpe_annual", "max_drawdown", "trades", "fold_win_share", "exposure"}
+    assert report["trades"] == 1.0
+    assert report["fold_win_share"] == 0.0  # equal to buy and hold apart from costs
+
+
+def test_data_dir_defaults_to_the_repo(monkeypatch):
+    monkeypatch.delenv("LAB_DATA_DIR", raising=False)
+    assert dev.data_dir() == REPO / "data"
+
+
+@pytest.mark.usefixtures("bridge_store")
+def test_the_real_agent_package():
+    agent = REPO / "agents" / "ict-crypto-bot"
+    spec = load_spec(agent)
+    module_spec = importlib.util.spec_from_file_location("bot_eval", agent / "evals" / "run.py")
+    module = importlib.util.module_from_spec(module_spec)
+    module_spec.loader.exec_module(module)
+    metrics = module.evaluate(agent)
+    assert {c.metric for c in spec.acceptance} <= set(metrics)
+    assert spec.primary_metric in metrics
+    assert all(math.isfinite(v) for v in metrics.values())

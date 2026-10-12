@@ -8,8 +8,9 @@ every agent alike.
 
 Roles:
   builder    may write only its agent's tools/, skills/, prompts/, dev/, notes/;
-             may not read eval suites, holdout data, or tests/ (which hold
-             reference solutions); may not run git or lab state commands.
+             may not read eval suites, market data (data/), or tests/ (which hold
+             reference solutions; builders get development bars from
+             lab.research.dev); may not run git or lab state commands.
   evaluator  may write only agents/*/evals/; may not promote, review, or commit.
   red-team   read-only.
   other subagents may not write protected paths. The main session is
@@ -44,6 +45,10 @@ BASH_DENY = {
         (
             r"evals|holdout|ledger\.jsonl|\btests/",
             "builders may not touch evals, holdout data, ledgers, or tests",
+        ),
+        (
+            r"(?<!lab/)(?<![\w.-])data/|read_parquet",
+            "builders may not read market data directly; use lab.research.dev.dev_bars",
         ),
         (_LAB_STATE, "builders may not run lab state commands"),
     ],
@@ -83,8 +88,8 @@ def is_protected(rel: PurePosixPath) -> bool:
 
 
 def hidden_from_builder(rel: PurePosixPath) -> bool:
-    """Eval suites, holdout data, and tests (reference solutions)."""
-    return agent_part(rel) == "evals" or rel.parts[0] == "tests" or "holdout" in rel.parts
+    """Eval suites, market data, holdout data, and tests (reference solutions)."""
+    return agent_part(rel) == "evals" or rel.parts[0] in {"tests", "data"} or "holdout" in rel.parts
 
 
 def builder_may_write(rel: PurePosixPath) -> bool:
@@ -129,7 +134,7 @@ def _check_builder_read(tool: str, raw: str | None, root: str) -> str | None:
         return f"builders must pass an explicit path to {tool}" if tool == "Grep" else None
     rel = relative(raw, root)
     if rel is not None and hidden_from_builder(rel):
-        return f"{raw} is hidden from builders (eval suites, holdout data, and tests)"
+        return f"{raw} is hidden from builders (eval suites, market data, and tests)"
     return None
 
 

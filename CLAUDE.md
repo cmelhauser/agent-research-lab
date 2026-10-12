@@ -83,6 +83,14 @@ The quality bar is enforced, not aspirational. `scripts/check.sh` runs in the pr
 - **Reports are regenerated, not hand-edited.** `lab research <report>` rewrites `docs/research/results/*.md` with the input data hashes. Re-run and commit them when the data or method changes. `scan` takes about four minutes.
 - Timeframe scan data is Binance spot (5m, 15m, 1h native; 4h and 1d resampled from 1h) so the five timeframes are measured identically. `scripts/backfill.sh` fetches it.
 
+## Backtests and trading agents (`lab/backtest/`)
+
+- **Engine** (`engine.py`): a strategy returns target positions in [-1, 1] decided at each bar's close. They are filled at the next open, with fees and slippage per side and optional perpetual funding. `assert_causal` re-runs the strategy on truncated data and fails if any earlier position changes.
+- **Statistics** (`metrics.py`, `pbo.py`, `cv.py`): PSR, Deflated Sharpe, MinTRL, drawdown, CSCV Probability of Backtest Overfitting, purged k-fold and CPCV. Formulas are in `docs/research/quant-validation.md`.
+- **Three periods** (`lab/research/split.py`): development (before 2023-01-01, builders may use freely), validation (2023-2024, scored by the eval suite on every trial), and the holdout (2025-01-01 on, never read until the final acceptance run).
+- **Scoring** (`acceptance.py`): `agents/ict-crypto-bot/evals/run.py` is a thin locked wrapper over `acceptance.evaluate`. The Deflated Sharpe's trial count is 162 research trials plus every earlier scorecard in the agent's `runs/`, and its trial variance is floored at 1/T.
+- `lab backtest baseline` regenerates `docs/research/results/baseline-backtest.md`.
+
 ## Roles and the guard
 
 - Three subagents live in `.claude/agents/`: `builder` (sonnet), `evaluator` (sonnet) and `red-team` (opus, read-only).
@@ -94,6 +102,7 @@ The quality bar is enforced, not aspirational. `scripts/check.sh` runs in the pr
 - `tests/test_claude_config.py` keeps the role names, hook matcher and skill commands in sync with the code.
 - The guard is a tripwire, not a sandbox. `lab check-diff` after each builder round and the eval hash lock are the backstops.
 - Public examples for builders go in `agents/<name>/dev/`. They must not overlap the hidden `evals/` cases.
+- Builders may not read `data/` at all. Trading agents get development bars from `lab.research.dev` (data before 2023-01-01).
 
 ## Rules for training work
 

@@ -108,3 +108,51 @@ def perp_snapshot(client: HttpClient, now: datetime, product: str = BTC_PERP) ->
             "contract_size": [_number(details.get("contract_size"))],
         }
     )
+
+
+INTX_API = "https://api.international.coinbase.com/api/v1"
+INTX_PAGE = 500
+INTX_KEY = ["instrument", EVENT_TIME]
+
+
+def _intx_pages(client: HttpClient, instrument: str, since: pd.Timestamp | None) -> list:
+    rows: list = []
+    offset = 0
+    while True:
+        page = client.get_json(
+            f"{INTX_API}/instruments/{instrument}/funding",
+            {"result_limit": INTX_PAGE, "result_offset": offset},
+        )
+        results = page.get("results") if isinstance(page, dict) else None
+        if results is None:
+            raise DataError(f"coinbase intx {instrument}: unexpected response {str(page)[:200]}")
+        rows.extend(results)
+        if len(results) < INTX_PAGE:
+            return rows
+        if since is not None and utc([results[-1]["event_time"]])[0] <= since:
+            return rows
+        offset += INTX_PAGE
+
+
+def intx_funding(
+    client: HttpClient, instrument: str = "BTC-PERP", since: datetime | None = None
+) -> pd.DataFrame:
+    """Hourly funding history of a Coinbase International perpetual (signal only; not US-tradable).
+
+    Pages newest first and stops once it reaches `since`, so refreshes stay cheap.
+    """
+    cutoff = pd.Timestamp(since) if since is not None else None
+    rows = _intx_pages(client, instrument, cutoff)
+    settled = utc([r["event_time"] for r in rows])
+    frame = pd.DataFrame(
+        {
+            EVENT_TIME: settled,
+            AVAILABLE_AT: settled,
+            "instrument": instrument,
+            "funding_rate": [float(r["funding_rate"]) for r in rows],
+            "mark_price": [_number(r.get("mark_price")) for r in rows],
+        }
+    )
+    if cutoff is not None:
+        frame = frame[frame[EVENT_TIME] >= cutoff]
+    return frame.sort_values(EVENT_TIME).reset_index(drop=True)

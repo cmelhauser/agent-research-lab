@@ -23,8 +23,18 @@ MANIFEST = "manifest.json"
 
 
 def utc(values, unit: str | None = None) -> pd.Series:
-    """Convert to tz-aware UTC timestamps at microsecond resolution."""
-    return pd.Series(pd.to_datetime(values, unit=unit, utc=True)).astype(TIME_DTYPE)
+    """Convert to tz-aware UTC timestamps at microsecond resolution.
+
+    Strings may mix ISO 8601 forms (with or without fractional seconds, "T" or
+    a space); without format="ISO8601", pandas would guess one format from the
+    first value and fail on the rest.
+    """
+    parsed = (
+        pd.to_datetime(values, unit=unit, utc=True)
+        if unit
+        else pd.to_datetime(values, utc=True, format="ISO8601")
+    )
+    return pd.Series(parsed).astype(TIME_DTYPE)
 
 
 def validate(frame: pd.DataFrame, key: list[str]) -> None:

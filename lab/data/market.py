@@ -1,0 +1,94 @@
+"""Crypto-wide context: stablecoin supply, market caps, and a global snapshot.
+
+Free sources have no full history of BTC dominance or total market cap
+(docs/research/data-sources.md). Backtests use a proxy built from CoinMetrics
+market caps and DefiLlama stablecoin supply; `coingecko_global` records the
+real figures from now on.
+
+Daily values are treated as available one day after their timestamp. That is
+conservative: it can only delay a feature, never leak one early.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+
+import pandas as pd
+
+from lab.data.http import HttpClient
+from lab.data.store import AVAILABLE_AT, EVENT_TIME, utc
+from lab.errors import DataError
+
+DEFILLAMA_API = "https://stablecoins.llama.fi"
+COINMETRICS_API = "https://community-api.coinmetrics.io/v4"
+COINGECKO_API = "https://api.coingecko.com/api/v3"
+DAILY_LAG = pd.Timedelta(days=1)
+STABLECOIN_KEY = [EVENT_TIME]
+MARKET_CAP_KEY = ["asset", EVENT_TIME]
+GLOBAL_KEY = [EVENT_TIME]
+
+
+def stablecoin_supply(client: HttpClient) -> pd.DataFrame:
+    """Total stablecoin supply in USD per day, summed across all pegs."""
+    data = client.get_json(f"{DEFILLAMA_API}/stablecoincharts/all")
+    if not isinstance(data, list):
+        raise DataError(f"defillama: unexpected response {str(data)[:200]}")
+    event = utc([int(row["date"]) for row in data], unit="s")
+    return pd.DataFrame(
+        {
+            EVENT_TIME: event,
+            AVAILABLE_AT: event + DAILY_LAG,
+            "supply_usd": [float(sum((row.get("totalCirculatingUSD") or {}).values())) for row in data],
+        }
+    )
+
+
+def market_caps(client: HttpClient, assets: list[str], start: str) -> pd.DataFrame:
+    """Daily market cap in USD per asset (CoinMetrics community API, no key)."""
+    url: str | None = f"{COINMETRICS_API}/timeseries/asset-metrics"
+    params: dict | None = {
+        "assets": ",".join(assets),
+        "metrics": "CapMrktCurUSD",
+        "frequency": "1d",
+        "start_time": start,
+        "paging_from": "start",
+        "page_size": 10000,
+    }
+    rows: list = []
+    while url:
+        page = client.get_json(url, params)
+        if not isinstance(page, dict) or "data" not in page:
+            raise DataError(f"coinmetrics: unexpected response {str(page)[:200]}")
+        rows.extend(page["data"])
+        url, params = page.get("next_page_url"), None  # the next-page URL carries its own query
+    rows = [r for r in rows if r.get("CapMrktCurUSD") not in (None, "")]
+    event = utc([r["time"] for r in rows])
+    return pd.DataFrame(
+        {
+            EVENT_TIME: event,
+            AVAILABLE_AT: event + DAILY_LAG,
+            "asset": [r["asset"] for r in rows],
+            "market_cap_usd": [float(r["CapMrktCurUSD"]) for r in rows],
+        }
+    )
+
+
+def coingecko_global(client: HttpClient, now: datetime) -> pd.DataFrame:
+    """One snapshot of total market cap, volume, and BTC/ETH dominance (record hourly)."""
+    body = client.get_json(f"{COINGECKO_API}/global")
+    data = body.get("data") if isinstance(body, dict) else None
+    if not data:
+        raise DataError(f"coingecko: unexpected response {str(body)[:200]}")
+    observed = utc([now])
+    shares = data.get("market_cap_percentage") or {}
+    return pd.DataFrame(
+        {
+            EVENT_TIME: observed,
+            AVAILABLE_AT: observed,
+            "total_market_cap_usd": [float(data["total_market_cap"]["usd"])],
+            "total_volume_usd": [float(data["total_volume"]["usd"])],
+            "btc_dominance_pct": [float(shares.get("btc", "nan"))],
+            "eth_dominance_pct": [float(shares.get("eth", "nan"))],
+            "source_updated_at": utc([data.get("updated_at")], unit="s"),
+        }
+    )

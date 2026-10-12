@@ -5,17 +5,18 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
 import pandas as pd
 
-from lab.data import binance, coinbase
+from lab.data import binance, coinbase, macro, market
 from lab.data.http import HttpClient
 from lab.data.store import Store
 from lab.errors import DataError
 
-EXIT_OK = 0
+EXIT_OK, EXIT_ERROR = 0, 2
 
 
 def now() -> datetime:
@@ -41,8 +42,9 @@ def _timestamp(text: str) -> datetime:
     return (ts.tz_localize("UTC") if ts.tzinfo is None else ts.tz_convert("UTC")).to_pydatetime()
 
 
-def _report(dataset: str, fetched: int, added: int) -> int:
-    print(f"{dataset}: fetched {fetched} rows, {added} new")
+def _save(store: Store, dataset: str, frame: pd.DataFrame, key: list[str]) -> int:
+    added = store.write(dataset, frame, key) if len(frame) else 0
+    print(f"{dataset}: fetched {len(frame)} rows, {added} new")
     return EXIT_OK
 
 
@@ -58,46 +60,114 @@ def cmd_coinbase_candles(root: Path, args: argparse.Namespace) -> int:
     request = coinbase.CandleRequest(args.product, args.granularity, _timestamp(args.start), end)
     frame = coinbase.spot_candles(make_client(), request, now())
     dataset = f"coinbase/candles/{args.product}/{args.granularity}"
-    return _report(dataset, len(frame), store_for(root, args).write(dataset, frame, coinbase.CANDLE_KEY))
+    return _save(store_for(root, args), dataset, frame, coinbase.CANDLE_KEY)
 
 
 def cmd_coinbase_perp(root: Path, args: argparse.Namespace) -> int:
     """Record one perpetual-futures snapshot (run hourly)."""
     frame = coinbase.perp_snapshot(make_client(), now(), args.product)
-    dataset = f"coinbase/perp/{args.product}"
-    return _report(dataset, len(frame), store_for(root, args).write(dataset, frame, coinbase.PERP_KEY))
+    return _save(store_for(root, args), f"coinbase/perp/{args.product}", frame, coinbase.PERP_KEY)
 
 
-def _binance_months(root: Path, args: argparse.Namespace, dataset_kind: str) -> int:
+def cmd_coinbase_intx_funding(root: Path, args: argparse.Namespace) -> int:
+    """Fetch Coinbase International funding history, incrementally after the first run."""
+    store = store_for(root, args)
+    dataset = f"coinbase/intx_funding/{args.instrument}"
+    last = store.manifest().get(dataset, {}).get("last_event")
+    since = None if args.full or last is None else _timestamp(last)
+    frame = coinbase.intx_funding(make_client(), args.instrument, since)
+    return _save(store, dataset, frame, coinbase.INTX_KEY)
+
+
+def _binance_fetch(root: Path, args: argparse.Namespace, kind: str) -> int:
     client, store = make_client(), store_for(root, args)
-    fetched = added = 0
-    if dataset_kind == "klines":
+    if kind == "metrics":
+        periods, dataset = binance.days(args.first, args.last), f"binance/um/metrics/{args.symbol}"
+    elif kind == "klines":
+        periods = binance.months(args.first, args.last)
         dataset = f"binance/{args.market}/klines/{args.symbol}/{args.interval}"
     else:
-        dataset = f"binance/um/funding/{args.symbol}"
-    for month in binance.months(args.first, args.last):
-        if dataset_kind == "klines":
-            path = binance.archive_path(args.market, "klines", args.symbol, month, args.interval)
+        periods, dataset = binance.months(args.first, args.last), f"binance/um/funding/{args.symbol}"
+    fetched = added = 0
+    for period in periods:
+        if kind == "klines":
+            path = binance.archive_path(args.market, "klines", args.symbol, period, args.interval)
             raw = binance.read_csv(binance.download(client, path), binance.KLINE_COLUMNS)
-            frame = binance.parse_klines(raw, args.symbol, args.market, args.interval)
-            key = binance.KLINE_KEY
+            frame, key = binance.parse_klines(raw, args.symbol, args.market, args.interval), binance.KLINE_KEY
+        elif kind == "metrics":
+            path = binance.archive_path("um", "metrics", args.symbol, period)
+            frame = binance.parse_metrics(binance.read_csv(binance.download(client, path)), args.symbol)
+            key = binance.METRICS_KEY
         else:
-            path = binance.archive_path("um", "fundingRate", args.symbol, month)
+            path = binance.archive_path("um", "fundingRate", args.symbol, period)
             frame = binance.parse_funding(binance.read_csv(binance.download(client, path)), args.symbol)
             key = binance.FUNDING_KEY
         fetched += len(frame)
         added += store.write(dataset, frame, key)
-    return _report(dataset, fetched, added)
+    print(f"{dataset}: fetched {fetched} rows, {added} new")
+    return EXIT_OK
 
 
 def cmd_binance_klines(root: Path, args: argparse.Namespace) -> int:
     """Fetch monthly kline archives."""
-    return _binance_months(root, args, "klines")
+    return _binance_fetch(root, args, "klines")
 
 
 def cmd_binance_funding(root: Path, args: argparse.Namespace) -> int:
     """Fetch monthly USD-M funding-rate archives."""
-    return _binance_months(root, args, "funding")
+    return _binance_fetch(root, args, "funding")
+
+
+def cmd_binance_metrics(root: Path, args: argparse.Namespace) -> int:
+    """Fetch daily USD-M open interest and long/short archives."""
+    return _binance_fetch(root, args, "metrics")
+
+
+def cmd_defillama_stablecoins(root: Path, args: argparse.Namespace) -> int:
+    """Fetch total stablecoin supply history."""
+    frame = market.stablecoin_supply(make_client())
+    return _save(store_for(root, args), "defillama/stablecoins/total", frame, market.STABLECOIN_KEY)
+
+
+def cmd_coinmetrics_mcap(root: Path, args: argparse.Namespace) -> int:
+    """Fetch daily market caps."""
+    frame = market.market_caps(make_client(), args.assets.split(","), args.start)
+    return _save(store_for(root, args), "coinmetrics/market_cap", frame, market.MARKET_CAP_KEY)
+
+
+def cmd_coingecko_global(root: Path, args: argparse.Namespace) -> int:
+    """Record one global-market snapshot (run hourly)."""
+    frame = market.coingecko_global(make_client(), now())
+    return _save(store_for(root, args), "coingecko/global", frame, market.GLOBAL_KEY)
+
+
+def cmd_fred(root: Path, args: argparse.Namespace) -> int:
+    """Fetch first-release FRED observations."""
+    client, store, key = make_client(), store_for(root, args), os.environ.get("FRED_API_KEY", "")
+    for series in args.series or macro.DEFAULT_SERIES:
+        _save(store, f"fred/{series}", macro.fred_series(client, series, key, args.start), macro.FRED_KEY)
+    return EXIT_OK
+
+
+RECORDERS = (cmd_coinbase_perp, cmd_coingecko_global)
+
+
+def cmd_record(root: Path, args: argparse.Namespace) -> int:
+    """Run every snapshot recorder once. A failure in one doesn't stop the others."""
+    failed = 0
+    for recorder in RECORDERS:
+        try:
+            recorder(root, args)
+        except DataError as e:
+            failed += 1
+            print(f"error: {recorder.__name__}: {e}", file=sys.stderr)
+    return EXIT_ERROR if failed else EXIT_OK
+
+
+def _add(cmds, name: str, func, help_text: str) -> argparse.ArgumentParser:
+    p = cmds.add_parser(name, help=help_text)
+    p.set_defaults(func=func)
+    return p
 
 
 def register(sub: argparse._SubParsersAction) -> None:
@@ -106,28 +176,40 @@ def register(sub: argparse._SubParsersAction) -> None:
     data.add_argument("--data-dir", help="store location (default: $LAB_DATA_DIR or <root>/data)")
     cmds = data.add_subparsers(dest="action", required=True)
 
-    cmds.add_parser("status", help="datasets, row counts, and hashes").set_defaults(func=cmd_status)
+    _add(cmds, "status", cmd_status, "datasets, row counts, and hashes")
+    p = _add(cmds, "record", cmd_record, "record hourly snapshots (Coinbase perp, CoinGecko global)")
+    p.set_defaults(product=coinbase.BTC_PERP)
 
-    p = cmds.add_parser("coinbase-candles", help="Coinbase spot candles")
-    p.set_defaults(func=cmd_coinbase_candles)
+    p = _add(cmds, "coinbase-candles", cmd_coinbase_candles, "Coinbase spot candles")
     p.add_argument("product", help="e.g. BTC-USD")
     p.add_argument("--granularity", type=int, default=3600, choices=coinbase.GRANULARITIES)
     p.add_argument("--start", required=True, help="UTC start, e.g. 2024-01-01")
     p.add_argument("--end", help="UTC end (default: now)")
-
-    p = cmds.add_parser("coinbase-perp", help="record a perpetual snapshot (run hourly)")
-    p.set_defaults(func=cmd_coinbase_perp)
+    p = _add(cmds, "coinbase-perp", cmd_coinbase_perp, "record a perpetual snapshot (run hourly)")
     p.add_argument("--product", default=coinbase.BTC_PERP)
+    p = _add(cmds, "coinbase-intx-funding", cmd_coinbase_intx_funding, "Coinbase International funding")
+    p.add_argument("--instrument", default="BTC-PERP")
+    p.add_argument("--full", action="store_true", help="refetch all history, not just new rows")
 
     for name, func, help_text in (
-        ("binance-klines", cmd_binance_klines, "Binance archive candles"),
-        ("binance-funding", cmd_binance_funding, "Binance USD-M funding rates"),
+        ("binance-klines", cmd_binance_klines, "Binance archive candles (monthly files)"),
+        ("binance-funding", cmd_binance_funding, "Binance USD-M funding rates (monthly files)"),
+        ("binance-metrics", cmd_binance_metrics, "Binance USD-M open interest, long/short (daily files)"),
     ):
-        p = cmds.add_parser(name, help=help_text)
-        p.set_defaults(func=func)
+        p = _add(cmds, name, func, help_text)
         p.add_argument("symbol", help="e.g. BTCUSDT")
-        p.add_argument("--from", dest="first", required=True, help="first month, YYYY-MM")
-        p.add_argument("--to", dest="last", required=True, help="last month, YYYY-MM")
+        unit = "YYYY-MM-DD" if name == "binance-metrics" else "YYYY-MM"
+        p.add_argument("--from", dest="first", required=True, help=f"first period, {unit}")
+        p.add_argument("--to", dest="last", required=True, help=f"last period, {unit}")
         if name == "binance-klines":
             p.add_argument("--market", choices=sorted(binance.MARKETS), default="spot")
             p.add_argument("--interval", default="1h", help="e.g. 1m, 15m, 1h, 4h, 1d")
+
+    _add(cmds, "defillama-stablecoins", cmd_defillama_stablecoins, "total stablecoin supply (daily)")
+    p = _add(cmds, "coinmetrics-mcap", cmd_coinmetrics_mcap, "daily market caps (CoinMetrics community)")
+    p.add_argument("--assets", default="btc,eth")
+    p.add_argument("--start", default="2015-01-01")
+    _add(cmds, "coingecko-global", cmd_coingecko_global, "record a global-market snapshot (run hourly)")
+    p = _add(cmds, "fred", cmd_fred, "FRED macro series, first releases (needs FRED_API_KEY)")
+    p.add_argument("series", nargs="*", help=f"series IDs (default: {' '.join(macro.DEFAULT_SERIES)})")
+    p.add_argument("--start", default="2010-01-01")

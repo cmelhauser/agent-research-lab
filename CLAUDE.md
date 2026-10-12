@@ -18,6 +18,10 @@ scripts/check.sh                                             # every gate: ruff,
 .venv/bin/lab list | lock-evals <a> | eval <a> | status <a> | clone <src> <new>
 .venv/bin/lab train start|status|stop <a>  |  check-diff <a>  |  review <a> --verdict pass|fail --note ...
 .venv/bin/lab promote <a> --note "..."                     # user's decision; needs a passing review of the latest trial
+.venv/bin/lab data status                                  # datasets in data/ with rows, ranges, hashes
+.venv/bin/lab data <source> --help                         # coinbase-candles, coinbase-perp, coinbase-intx-funding, binance-{klines,funding,metrics}, defillama-stablecoins, coinmetrics-mcap, coingecko-global, fred, record
+scripts/backfill.sh                                        # full historical backfill (slow; safe to re-run)
+scripts/install-recorder.sh [--uninstall]                  # hourly launchd recorder for snapshots that can't be backfilled
 ```
 
 To train an agent, use the `/train-agent <name>` skill (`.claude/skills/train-agent/SKILL.md`). It runs builder rounds, the `check-diff` audit, a commit, and `lab eval` until `lab train status` says stop, then a red-team review.
@@ -42,6 +46,18 @@ The quality bar is enforced, not aspirational. `scripts/check.sh` runs in the pr
 - **Budgets** (`lab/budget.py`): spec values can only tighten `PLAN_LIMITS[LAB_PLAN]`, never loosen them. The default plan is `pro`: at most 5 parallel agents, 8 rounds, plateau patience of 2.
 - **CLI exit codes:** 0 ok/passed, 1 eval ran but didn't pass, 2 error (`LabError`).
 - Ledger records carry `actor` (`LAB_ACTOR`, e.g. `evaluator`) and `env` (`local` or `cloud`, detected from `CLAUDE_CODE_REMOTE`, overridable with `LAB_ENV`). Hostnames aren't recorded.
+
+## Data layer (`lab/data/`)
+
+- **Point in time.** Every stored row has `event_time` (the period it describes) and `available_at` (when it could first have been known), both `datetime64[us, UTC]`. Features may only join on `available_at` strictly before the decision time: use `pit.asof_join`, never a plain merge. When a source gives only a date, `available_at` is set conservatively late (daily data: +1 day; FRED: first-release date +1 day; Binance metrics: +5 min).
+- **The store** (`store.py`) holds one Parquet file per dataset under `data/` (gitignored; override with `--data-dir` or `LAB_DATA_DIR`), plus `data/manifest.json` with SHA-256 hashes. Writes keep the **first** value seen for each key, so a source revising history never rewrites what we recorded.
+- **Sources:**
+  - `coinbase.py`: #1 venue.
+  - `binance.py`: #2, the archive only. It verifies checksums and handles ms/µs timestamps and missing headers.
+  - `market.py`: DefiLlama, CoinMetrics, CoinGecko.
+  - `macro.py`: FRED first releases. Needs `FRED_API_KEY`, which the user creates; never commit it.
+- Coinbase perp funding and CoinGecko dominance have **no free history**: `lab data record` must run hourly (`scripts/install-recorder.sh`). Gaps in that record can't be repaired later.
+- Tests never touch the network. Fetchers take an `HttpClient`, the tests pass `tests/fakes.py` doubles, and `lab.data.cli.make_client`/`now` are monkeypatched. Check new fetchers against live endpoints with a scratch `--data-dir` before trusting them.
 
 ## Roles and the guard
 

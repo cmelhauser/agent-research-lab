@@ -134,3 +134,39 @@ def months(first: str, last: str) -> list[str]:
     if periods.empty:
         raise DataError(f"empty month range {first}..{last}")
     return [str(p) for p in periods]
+
+
+def days(first: str, last: str) -> list[str]:
+    """Inclusive list of YYYY-MM-DD between two days."""
+    try:
+        periods = pd.date_range(first, last, freq="D")
+    except ValueError as e:
+        raise DataError(f"invalid day range {first}..{last}") from e
+    if periods.empty:
+        raise DataError(f"empty day range {first}..{last}")
+    return [p.strftime("%Y-%m-%d") for p in periods]
+
+
+METRICS_KEY = ["symbol", EVENT_TIME]
+METRICS_COLUMNS = {
+    "sum_open_interest": "open_interest",
+    "sum_open_interest_value": "open_interest_usd",
+    "count_toptrader_long_short_ratio": "top_trader_account_ratio",
+    "sum_toptrader_long_short_ratio": "top_trader_position_ratio",
+    "count_long_short_ratio": "account_long_short_ratio",
+    "sum_taker_long_short_vol_ratio": "taker_buy_sell_ratio",
+}
+METRICS_LAG = pd.Timedelta(minutes=5)
+
+
+def parse_metrics(raw: pd.DataFrame, symbol: str) -> pd.DataFrame:
+    """5-minute open interest and long/short ratios (daily archive files only).
+
+    create_time labels each 5-minute snapshot; it's treated as available one
+    snapshot later, which is conservative.
+    """
+    event = utc(raw["create_time"])
+    frame = pd.DataFrame({EVENT_TIME: event, AVAILABLE_AT: event + METRICS_LAG, "symbol": symbol})
+    for source, name in METRICS_COLUMNS.items():
+        frame[name] = raw[source].astype("float64")
+    return frame

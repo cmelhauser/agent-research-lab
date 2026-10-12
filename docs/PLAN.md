@@ -174,8 +174,8 @@ This plan builds software. It isn't investment advice. Whether to trade real mon
 | # | Milestone | Done when |
 |---|---|---|
 | M1 ✅ | Lab skeleton | `lab eval` runs a trivial agent end-to-end; ledger, eval lock, isolation, budgets; CI + 100% coverage |
-| M2 (built; live run pending) | Training loop | `train-agent` skill improves a toy agent to its criteria, with an evaluator/builder split enforced |
-| M3 | Data layer | Point-in-time crypto + macro Parquet cache, with tests for look-ahead bias |
+| M2 ✅ | Training loop | `train-agent` skill improves a toy agent to its criteria, with an evaluator/builder split enforced. Passed 2026-10-11: hello-agent went 0.6 → 1.0 in one round, and the red-team passed it. |
+| M3 ✅ (FRED live check pending a key) | Data layer | Point-in-time crypto + macro Parquet cache, with tests for look-ahead bias. Hourly recorder for the series that can't be backfilled. |
 | M4 | ICT detectors | All Phase 0 detectors implemented and unit-tested |
 | M5 | Time-series layer | Granger/VAR report on which macro signals lead crypto; regime filter |
 | M6 | Backtest + criteria | Walk-forward harness, Deflated Sharpe/Probability of Backtest Overfitting, locked holdout |

@@ -1,0 +1,2242 @@
+[
+ {
+  "name": "no_title",
+  "text": "Just prose.\n\n| a | b |\n|---|---|\n| 1 | 2 |\n",
+  "expected": {
+   "title": null,
+   "verdict": null,
+   "tables": [
+    {
+     "columns": [
+      "a",
+      "b"
+     ],
+     "rows": [
+      [
+       1,
+       2
+      ]
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "two_tables",
+  "text": "# Two\n\n| a |\n|---|\n| 1 |\n\ntext\n\n| b | c |\n|---|---|\n| x | 2.5 |\n",
+  "expected": {
+   "title": "Two",
+   "verdict": null,
+   "tables": [
+    {
+     "columns": [
+      "a"
+     ],
+     "rows": [
+      [
+       1
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "b",
+      "c"
+     ],
+     "rows": [
+      [
+       "x",
+       2.5
+      ]
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "escaped_pipe",
+  "text": "# P\n\n| name | note |\n|---|---|\n| a\\|b | has \\| pipe |\n",
+  "expected": {
+   "title": "P",
+   "verdict": null,
+   "tables": [
+    {
+     "columns": [
+      "name",
+      "note"
+     ],
+     "rows": [
+      [
+       "a|b",
+       "has | pipe"
+      ]
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "alignment",
+  "text": "# A\n\n| l | c | r |\n|:---|:---:|---:|\n| 1 | 2 | 3 |\n",
+  "expected": {
+   "title": "A",
+   "verdict": null,
+   "tables": [
+    {
+     "columns": [
+      "l",
+      "c",
+      "r"
+     ],
+     "rows": [
+      [
+       1,
+       2,
+       3
+      ]
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "number_forms",
+  "text": "# N\n\n| v |\n|---|\n| 1e-05 |\n| -4.594e-06 |\n| +3 |\n| .5 |\n| 7. |\n| 007 |\n| -0 |\n| 12 |\n",
+  "expected": {
+   "title": "N",
+   "verdict": null,
+   "tables": [
+    {
+     "columns": [
+      "v"
+     ],
+     "rows": [
+      [
+       1e-05
+      ],
+      [
+       -4.594e-06
+      ],
+      [
+       3
+      ],
+      [
+       0.5
+      ],
+      [
+       7.0
+      ],
+      [
+       7
+      ],
+      [
+       0
+      ],
+      [
+       12
+      ]
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "missing",
+  "text": "# M\n\n| a | b | c |\n|---|---|---|\n| n/a | nan |  |\n| N/A | NaN | x |\n",
+  "expected": {
+   "title": "M",
+   "verdict": null,
+   "tables": [
+    {
+     "columns": [
+      "a",
+      "b",
+      "c"
+     ],
+     "rows": [
+      [
+       null,
+       null,
+       null
+      ],
+      [
+       null,
+       null,
+       "x"
+      ]
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "infinities",
+  "text": "# I\n\n| v |\n|---|\n| inf |\n| -inf |\n| +inf |\n| Inf |\n",
+  "expected": {
+   "title": "I",
+   "verdict": null,
+   "tables": [
+    {
+     "columns": [
+      "v"
+     ],
+     "rows": [
+      [
+       Infinity
+      ],
+      [
+       -Infinity
+      ],
+      [
+       Infinity
+      ],
+      [
+       Infinity
+      ]
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "decorated",
+  "text": "# D\n\n| **bold** | `code` |\n|---|---|\n| **b** | `c` |\n| `1.5` | **2** |\n",
+  "expected": {
+   "title": "D",
+   "verdict": null,
+   "tables": [
+    {
+     "columns": [
+      "bold",
+      "code"
+     ],
+     "rows": [
+      [
+       "b",
+       "c"
+      ],
+      [
+       1.5,
+       2
+      ]
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "ragged",
+  "text": "# R\n\n| a | b | c |\n|---|---|---|\n| 1 |\n| 1 | 2 | 3 | 4 |\n",
+  "expected": {
+   "title": "R",
+   "verdict": null,
+   "tables": [
+    {
+     "columns": [
+      "a",
+      "b",
+      "c"
+     ],
+     "rows": [
+      [
+       1,
+       null,
+       null
+      ],
+      [
+       1,
+       2,
+       3
+      ]
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "verdict_later",
+  "text": "# V\n\nSome intro without emphasis.\n\nThe result is **not significant at the 5% level**, so stop.\n\n**second bold line**\n",
+  "expected": {
+   "title": "V",
+   "verdict": "The result is not significant at the 5% level, so stop.",
+   "tables": []
+  }
+ },
+ {
+  "name": "verdict_ignored_places",
+  "text": "# V\n\n## **Bold heading**\n\n- **bullet bold**\n\n| **c** |\n|---|\n| **x** |\n\nplain\n",
+  "expected": {
+   "title": "V",
+   "verdict": null,
+   "tables": [
+    {
+     "columns": [
+      "c"
+     ],
+     "rows": [
+      [
+       "x"
+      ]
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "verdict_line_start",
+  "text": "# V\n\n**Everything passed.**\n",
+  "expected": {
+   "title": "V",
+   "verdict": "Everything passed.",
+   "tables": []
+  }
+ },
+ {
+  "name": "no_edge_pipes",
+  "text": "# E\n\na | b\n--- | ---\n1 | 2\n",
+  "expected": {
+   "title": "E",
+   "verdict": null,
+   "tables": []
+  }
+ },
+ {
+  "name": "two_h1",
+  "text": "# First\n\n## Second\n\n# Third\n",
+  "expected": {
+   "title": "First",
+   "verdict": null,
+   "tables": []
+  }
+ },
+ {
+  "name": "booleans",
+  "text": "# B\n\n| ok |\n|---|\n| True |\n| False |\n| true |\n",
+  "expected": {
+   "title": "B",
+   "verdict": null,
+   "tables": [
+    {
+     "columns": [
+      "ok"
+     ],
+     "rows": [
+      [
+       true
+      ],
+      [
+       false
+      ],
+      [
+       "true"
+      ]
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "not_numbers",
+  "text": "# S\n\n| v |\n|---|\n| 1.2.3 |\n| 12abc |\n| 0x10 |\n| 1,234 |\n| 5% |\n| e5 |\n",
+  "expected": {
+   "title": "S",
+   "verdict": null,
+   "tables": [
+    {
+     "columns": [
+      "v"
+     ],
+     "rows": [
+      [
+       "1.2.3"
+      ],
+      [
+       "12abc"
+      ],
+      [
+       "0x10"
+      ],
+      [
+       "1,234"
+      ],
+      [
+       "5%"
+      ],
+      [
+       "e5"
+      ]
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "header_only",
+  "text": "# H\n\n| a | b |\n|---|---|\n\nafter\n",
+  "expected": {
+   "title": "H",
+   "verdict": null,
+   "tables": [
+    {
+     "columns": [
+      "a",
+      "b"
+     ],
+     "rows": []
+    }
+   ]
+  }
+ },
+ {
+  "name": "adjacent_text",
+  "text": "# T\nintro line\n| a | b |\n|---|---|\n| 1 | 2 |\nnext line\n",
+  "expected": {
+   "title": "T",
+   "verdict": null,
+   "tables": [
+    {
+     "columns": [
+      "a",
+      "b"
+     ],
+     "rows": [
+      [
+       1,
+       2
+      ]
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "not_a_table",
+  "text": "# X\n\n| just a pipe line\n\nnothing else\n",
+  "expected": {
+   "title": "X",
+   "verdict": null,
+   "tables": []
+  }
+ },
+ {
+  "name": "crlf",
+  "text": "# W\r\n\r\n| a |\r\n|---|\r\n| 1 |\r\n",
+  "expected": {
+   "title": "W",
+   "verdict": null,
+   "tables": [
+    {
+     "columns": [
+      "a"
+     ],
+     "rows": [
+      [
+       1
+      ]
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "empty",
+  "text": "",
+  "expected": {
+   "title": null,
+   "verdict": null,
+   "tables": []
+  }
+ },
+ {
+  "name": "spaces",
+  "text": "#   Spaced title  \n\n|  a  |  b  |\n|  ---  |  ---  |\n|  1  |  two words  |\n",
+  "expected": {
+   "title": "Spaced title",
+   "verdict": null,
+   "tables": [
+    {
+     "columns": [
+      "a",
+      "b"
+     ],
+     "rows": [
+      [
+       1,
+       "two words"
+      ]
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "table_after_table",
+  "text": "# TT\n\n| a |\n|---|\n| 1 |\n| b |\n|---|\n| 2 |\n",
+  "expected": {
+   "title": "TT",
+   "verdict": null,
+   "tables": [
+    {
+     "columns": [
+      "a"
+     ],
+     "rows": [
+      [
+       1
+      ],
+      [
+       "b"
+      ],
+      [
+       "---"
+      ],
+      [
+       2
+      ]
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "percent_like",
+  "text": "# PL\n\n| name | share |\n|---|---|\n| x | 0.5 |\n| y | 1e3 |\n",
+  "expected": {
+   "title": "PL",
+   "verdict": null,
+   "tables": [
+    {
+     "columns": [
+      "name",
+      "share"
+     ],
+     "rows": [
+      [
+       "x",
+       0.5
+      ],
+      [
+       "y",
+       1000.0
+      ]
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "unicode",
+  "text": "# Résumé ✓\n\n| naïve | ✓ |\n|---|---|\n| café | 1 |\n",
+  "expected": {
+   "title": "Résumé ✓",
+   "verdict": null,
+   "tables": [
+    {
+     "columns": [
+      "naïve",
+      "✓"
+     ],
+     "rows": [
+      [
+       "café",
+       1
+      ]
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "real:acceptance-thresholds.md",
+  "text": "# Acceptance-bar simulations\n\nGenerated by `lab research thresholds` (600 runs per cell, seed 1). Returns are Student-t with 4 degrees of freedom; 4385 four-hour bars is the validation period (2023-2024). The 27 baseline variants have a mean pairwise correlation of 0.06, so 170 trials behave like about 160 independent ones.\n\n## True Sharpe needed to pass the Deflated Sharpe gate (DSR >= 0.95) 80% of the time\n\n| window | 1 independent trials | 10 independent trials | 102 independent trials | 170 independent trials |\n|---|---|---|---|---|\n| 2 years | 1.8 | 3 | 3.6 | 3.8 |\n| 3.75 years | 1.4 | 2.2 | 2.7 | 2.7 |\n| 7.4 years | 1 | 1.5 | 1.9 | 1.9 |\n\n## Does best-of-N luck get through? Skill-free strategies, best of 170 picked\n\n| correlation | trial count used | trials | false positives at 0.95 | cut-off for 5% |\n|---|---|---|---|---|\n| 0 | raw | 170 | 0 | 0.7341 |\n| 0 | effective | 170 | 0 | 0.7341 |\n| 0.4 | raw | 170 | 0.003333 | 0.6861 |\n| 0.4 | effective | 102.4 | 0.003333 | 0.7448 |\n| 0.9 | raw | 170 | 0 | 0.3725 |\n| 0.9 | effective | 17.9 | 0.005 | 0.7038 |\n\n## Power at the current cut-off and at the calibrated one (170 trials, 2 years)\n\n| true annual Sharpe | pass at DSR 0.95 | pass at DSR 0.72 |\n|---|---|---|\n| 1 | 0.001667 | 0.03 |\n| 1.5 | 0.01 | 0.1533 |\n| 2 | 0.07833 | 0.3583 |\n| 3 | 0.4967 | 0.8533 |\n\n## Years of data for 80% power\n\n| true annual Sharpe | independent trials | years at DSR 0.95 | years at DSR 0.72 |\n|---|---|---|---|\n| 1 | 10 | 17 | 9 |\n| 1 | 170 | 26 | 17 |\n| 1.5 | 10 | 7.5 | 4 |\n| 1.5 | 170 | 11.5 | 7.5 |\n| 2 | 10 | 4.5 | 2.5 |\n| 2 | 170 | 6.5 | 4.5 |\n\n## The fold test and alternatives (2 years, real BTC path)\n\nEach row is a simulated strategy that earns `beta` times BTC plus independent skill at 20% annual volatility.\n\n| beta | skill (Sharpe) | beats BTC in 3 of 4 folds | profitable in 3 of 4 folds | alpha t >= 2 | alpha t >= 3 |\n|---|---|---|---|---|---|\n| 0 | 0 | 0 | 0.3117 | 0.01333 | 0 |\n| 0 | 1 | 0.04 | 0.7517 | 0.305 | 0.07 |\n| 0.3 | 0 | 0.03833 | 0.9 | 0.01333 | 0 |\n| 0.3 | 1 | 0.2783 | 0.99 | 0.305 | 0.07 |\n| 1 | 0 | 0.16 | 1 | 0.01333 | 0 |\n| 1 | 1 | 0.5683 | 1 | 0.305 | 0.07 |\n",
+  "expected": {
+   "title": "Acceptance-bar simulations",
+   "verdict": null,
+   "tables": [
+    {
+     "columns": [
+      "window",
+      "1 independent trials",
+      "10 independent trials",
+      "102 independent trials",
+      "170 independent trials"
+     ],
+     "rows": [
+      [
+       "2 years",
+       1.8,
+       3,
+       3.6,
+       3.8
+      ],
+      [
+       "3.75 years",
+       1.4,
+       2.2,
+       2.7,
+       2.7
+      ],
+      [
+       "7.4 years",
+       1,
+       1.5,
+       1.9,
+       1.9
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "correlation",
+      "trial count used",
+      "trials",
+      "false positives at 0.95",
+      "cut-off for 5%"
+     ],
+     "rows": [
+      [
+       0,
+       "raw",
+       170,
+       0,
+       0.7341
+      ],
+      [
+       0,
+       "effective",
+       170,
+       0,
+       0.7341
+      ],
+      [
+       0.4,
+       "raw",
+       170,
+       0.003333,
+       0.6861
+      ],
+      [
+       0.4,
+       "effective",
+       102.4,
+       0.003333,
+       0.7448
+      ],
+      [
+       0.9,
+       "raw",
+       170,
+       0,
+       0.3725
+      ],
+      [
+       0.9,
+       "effective",
+       17.9,
+       0.005,
+       0.7038
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "true annual Sharpe",
+      "pass at DSR 0.95",
+      "pass at DSR 0.72"
+     ],
+     "rows": [
+      [
+       1,
+       0.001667,
+       0.03
+      ],
+      [
+       1.5,
+       0.01,
+       0.1533
+      ],
+      [
+       2,
+       0.07833,
+       0.3583
+      ],
+      [
+       3,
+       0.4967,
+       0.8533
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "true annual Sharpe",
+      "independent trials",
+      "years at DSR 0.95",
+      "years at DSR 0.72"
+     ],
+     "rows": [
+      [
+       1,
+       10,
+       17,
+       9
+      ],
+      [
+       1,
+       170,
+       26,
+       17
+      ],
+      [
+       1.5,
+       10,
+       7.5,
+       4
+      ],
+      [
+       1.5,
+       170,
+       11.5,
+       7.5
+      ],
+      [
+       2,
+       10,
+       4.5,
+       2.5
+      ],
+      [
+       2,
+       170,
+       6.5,
+       4.5
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "beta",
+      "skill (Sharpe)",
+      "beats BTC in 3 of 4 folds",
+      "profitable in 3 of 4 folds",
+      "alpha t >= 2",
+      "alpha t >= 3"
+     ],
+     "rows": [
+      [
+       0,
+       0,
+       0,
+       0.3117,
+       0.01333,
+       0
+      ],
+      [
+       0,
+       1,
+       0.04,
+       0.7517,
+       0.305,
+       0.07
+      ],
+      [
+       0.3,
+       0,
+       0.03833,
+       0.9,
+       0.01333,
+       0
+      ],
+      [
+       0.3,
+       1,
+       0.2783,
+       0.99,
+       0.305,
+       0.07
+      ],
+      [
+       1,
+       0,
+       0.16,
+       1,
+       0.01333,
+       0
+      ],
+      [
+       1,
+       1,
+       0.5683,
+       1,
+       0.305,
+       0.07
+      ]
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "real:arima-skill.md",
+  "text": "# Walk-forward ARIMA skill\n\nGenerated by `lab research`. Training data only: everything available on or after 2025-01-01 is the locked holdout and was not read.\n\nInputs:\n- `coinbase/candles/BTC-USD/86400`: sha256 `ec349d6313c36f70`\n- `defillama/stablecoins/total`: sha256 `0bddc59eb235a6ef`\n- `fred/DTWEXBGS`: sha256 `4b69a8092308ac15`\n- `fred/NASDAQCOM`: sha256 `f9d8cbb6609835c3`\n- `fred/VIXCLS`: sha256 `fac2d4513d33fcd1`\n- `fred/DGS2`: sha256 `5c4ee031f7138530`\n- `fred/DGS10`: sha256 `4edc1293523b25e6`\n\nOne-step forecasts of the log return of the BTC daily close, refit every 90 days on past data only, scored against always forecasting zero. Skill above zero means the model beats that baseline. 2 models were tried.\n\n| model | days | skill | hit rate |\n|---|---|---|---|\n| ARIMA(1,0,1) | 1649 | -0.004997 | 0.524 |\n| SARIMAX(1,0,1) + lagged macro | 1649 | -0.01287 | 0.5173 |\n",
+  "expected": {
+   "title": "Walk-forward ARIMA skill",
+   "verdict": null,
+   "tables": [
+    {
+     "columns": [
+      "model",
+      "days",
+      "skill",
+      "hit rate"
+     ],
+     "rows": [
+      [
+       "ARIMA(1,0,1)",
+       1649,
+       -0.004997,
+       0.524
+      ],
+      [
+       "SARIMAX(1,0,1) + lagged macro",
+       1649,
+       -0.01287,
+       0.5173
+      ]
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "real:baseline-backtest.md",
+  "text": "# Baseline backtest\n\nGenerated by `lab backtest baseline`. Training data only (before 2025-01-01); Binance spot BTCUSDT 4h bars from `binance/spot/klines/BTCUSDT/1h` (sha256 `2519bd88901ae55c`).\n\nEach signal is held for 1, 4 or 12 bars. Costs: 5 bps fee plus 5 bps slippage per side. Positions are decided at a bar's close and filled at the next open. The Deflated Sharpe counts 135 timeframe-scan tests plus the 27 variants here as trials. Sharpe ratios are annualised.\n\n**No variant has a Deflated Sharpe above 0.95**, so none can be told apart from the best of many chance results.\n\nProbability of backtest overfitting across the 27 variants: **0.02** (12870 splits). Above 0.5 means the in-sample winner usually ranks below the median out of sample.\n\n| strategy | Sharpe | PSR | DSR | max DD | trades | folds won | min track (bars) |\n|---|---|---|---|---|---|---|---|\n| buy and hold | 0.9384 | 0.9946 | 0.9946 | 0.8393 | 1 | 0 | 6698 |\n| displacement hold=4 | 0.9815 | 0.9967 | 4.594e-06 | 0.3541 | 1190 | 0.5 | 5912 |\n| fvg_new hold=4 | 0.7624 | 0.9801 | 4.47e-07 | 0.7429 | 2975 | 0.5 | 1.032e+04 |\n| fvg_new hold=12 | 0.6688 | 0.9649 | 1.066e-07 | 0.6638 | 1538 | 0.5 | 1.329e+04 |\n| displacement hold=12 | 0.5823 | 0.9416 | 3.474e-08 | 0.4797 | 945 | 0.25 | 1.772e+04 |\n| trend hold=1 | 0.2561 | 0.7563 | 1.353e-10 | 0.8404 | 728 | 0.25 | 9.038e+04 |\n| trend hold=4 | 0.2561 | 0.7563 | 1.353e-10 | 0.8404 | 728 | 0.25 | 9.038e+04 |\n| trend hold=12 | 0.2561 | 0.7563 | 1.353e-10 | 0.8404 | 728 | 0.25 | 9.038e+04 |\n| bos hold=12 | 0.0264 | 0.5285 | 1.983e-12 | 0.9074 | 1464 | 0.25 | 8.502e+06 |\n| order_block hold=12 | -0.005059 | 0.4945 | 1.08e-12 | 0.6285 | 393 | 0.25 | inf |\n| ote hold=12 | -0.07682 | 0.4175 | 2.646e-13 | 0.7984 | 528 | 0.25 | inf |\n| order_block hold=4 | -0.2142 | 0.2804 | 1.483e-14 | 0.5149 | 462 | 0.25 | inf |\n| bos hold=4 | -0.2613 | 0.2401 | 7.403e-15 | 0.8766 | 2691 | 0.125 | inf |\n| displacement hold=1 | -0.3913 | 0.1479 | 9.176e-16 | 0.4494 | 1350 | 0.5 | inf |\n| mss hold=4 | -0.4476 | 0.1158 | 2.604e-16 | 0.8104 | 1408 | 0.25 | inf |\n| ote hold=4 | -0.4247 | 0.1258 | 2.243e-16 | 0.7067 | 625 | 0.125 | inf |\n| mss hold=12 | -0.4541 | 0.1078 | 5.79e-17 | 0.9477 | 1188 | 0.25 | inf |\n| ote hold=1 | -0.5917 | 0.0592 | 2.584e-17 | 0.6369 | 876 | 0.125 | inf |\n| order_block hold=1 | -0.7228 | 0.02333 | 4.366e-20 | 0.6433 | 649 | 0 | inf |\n| sweep_down_minus_up hold=12 | -0.9166 | 0.006722 | 1.824e-21 | 0.9968 | 1408 | 0 | inf |\n| mss hold=1 | -1.407 | 0.0002106 | 7.211e-24 | 0.7725 | 1450 | 0.25 | inf |\n| fvg_new hold=1 | -1.034 | 0.001742 | 7.537e-25 | 0.9428 | 4220 | 0 | inf |\n| bos hold=1 | -1.712 | 6.355e-06 | 3.159e-28 | 0.9492 | 2974 | 0.125 | inf |\n| sweep_down_minus_up hold=4 | -1.722 | 1.014e-06 | 7.337e-33 | 0.9979 | 2469 | 0 | inf |\n| discount_minus_premium hold=1 | -1.986 | 4.306e-08 | 3.514e-35 | 1 | 2971 | 0 | inf |\n| discount_minus_premium hold=4 | -2.017 | 2.672e-08 | 1.174e-35 | 1 | 2944 | 0 | inf |\n| discount_minus_premium hold=12 | -2.02 | 2.538e-08 | 1.015e-35 | 1 | 2926 | 0 | inf |\n| sweep_down_minus_up hold=1 | -2.492 | 3.873e-12 | 1.809e-44 | 0.9862 | 3077 | 0 | inf |\n",
+  "expected": {
+   "title": "Baseline backtest",
+   "verdict": "No variant has a Deflated Sharpe above 0.95, so none can be told apart from the best of many chance results.",
+   "tables": [
+    {
+     "columns": [
+      "strategy",
+      "Sharpe",
+      "PSR",
+      "DSR",
+      "max DD",
+      "trades",
+      "folds won",
+      "min track (bars)"
+     ],
+     "rows": [
+      [
+       "buy and hold",
+       0.9384,
+       0.9946,
+       0.9946,
+       0.8393,
+       1,
+       0,
+       6698
+      ],
+      [
+       "displacement hold=4",
+       0.9815,
+       0.9967,
+       4.594e-06,
+       0.3541,
+       1190,
+       0.5,
+       5912
+      ],
+      [
+       "fvg_new hold=4",
+       0.7624,
+       0.9801,
+       4.47e-07,
+       0.7429,
+       2975,
+       0.5,
+       10320.0
+      ],
+      [
+       "fvg_new hold=12",
+       0.6688,
+       0.9649,
+       1.066e-07,
+       0.6638,
+       1538,
+       0.5,
+       13290.0
+      ],
+      [
+       "displacement hold=12",
+       0.5823,
+       0.9416,
+       3.474e-08,
+       0.4797,
+       945,
+       0.25,
+       17720.0
+      ],
+      [
+       "trend hold=1",
+       0.2561,
+       0.7563,
+       1.353e-10,
+       0.8404,
+       728,
+       0.25,
+       90380.0
+      ],
+      [
+       "trend hold=4",
+       0.2561,
+       0.7563,
+       1.353e-10,
+       0.8404,
+       728,
+       0.25,
+       90380.0
+      ],
+      [
+       "trend hold=12",
+       0.2561,
+       0.7563,
+       1.353e-10,
+       0.8404,
+       728,
+       0.25,
+       90380.0
+      ],
+      [
+       "bos hold=12",
+       0.0264,
+       0.5285,
+       1.983e-12,
+       0.9074,
+       1464,
+       0.25,
+       8502000.0
+      ],
+      [
+       "order_block hold=12",
+       -0.005059,
+       0.4945,
+       1.08e-12,
+       0.6285,
+       393,
+       0.25,
+       Infinity
+      ],
+      [
+       "ote hold=12",
+       -0.07682,
+       0.4175,
+       2.646e-13,
+       0.7984,
+       528,
+       0.25,
+       Infinity
+      ],
+      [
+       "order_block hold=4",
+       -0.2142,
+       0.2804,
+       1.483e-14,
+       0.5149,
+       462,
+       0.25,
+       Infinity
+      ],
+      [
+       "bos hold=4",
+       -0.2613,
+       0.2401,
+       7.403e-15,
+       0.8766,
+       2691,
+       0.125,
+       Infinity
+      ],
+      [
+       "displacement hold=1",
+       -0.3913,
+       0.1479,
+       9.176e-16,
+       0.4494,
+       1350,
+       0.5,
+       Infinity
+      ],
+      [
+       "mss hold=4",
+       -0.4476,
+       0.1158,
+       2.604e-16,
+       0.8104,
+       1408,
+       0.25,
+       Infinity
+      ],
+      [
+       "ote hold=4",
+       -0.4247,
+       0.1258,
+       2.243e-16,
+       0.7067,
+       625,
+       0.125,
+       Infinity
+      ],
+      [
+       "mss hold=12",
+       -0.4541,
+       0.1078,
+       5.79e-17,
+       0.9477,
+       1188,
+       0.25,
+       Infinity
+      ],
+      [
+       "ote hold=1",
+       -0.5917,
+       0.0592,
+       2.584e-17,
+       0.6369,
+       876,
+       0.125,
+       Infinity
+      ],
+      [
+       "order_block hold=1",
+       -0.7228,
+       0.02333,
+       4.366e-20,
+       0.6433,
+       649,
+       0,
+       Infinity
+      ],
+      [
+       "sweep_down_minus_up hold=12",
+       -0.9166,
+       0.006722,
+       1.824e-21,
+       0.9968,
+       1408,
+       0,
+       Infinity
+      ],
+      [
+       "mss hold=1",
+       -1.407,
+       0.0002106,
+       7.211e-24,
+       0.7725,
+       1450,
+       0.25,
+       Infinity
+      ],
+      [
+       "fvg_new hold=1",
+       -1.034,
+       0.001742,
+       7.537e-25,
+       0.9428,
+       4220,
+       0,
+       Infinity
+      ],
+      [
+       "bos hold=1",
+       -1.712,
+       6.355e-06,
+       3.159e-28,
+       0.9492,
+       2974,
+       0.125,
+       Infinity
+      ],
+      [
+       "sweep_down_minus_up hold=4",
+       -1.722,
+       1.014e-06,
+       7.337e-33,
+       0.9979,
+       2469,
+       0,
+       Infinity
+      ],
+      [
+       "discount_minus_premium hold=1",
+       -1.986,
+       4.306e-08,
+       3.514e-35,
+       1,
+       2971,
+       0,
+       Infinity
+      ],
+      [
+       "discount_minus_premium hold=4",
+       -2.017,
+       2.672e-08,
+       1.174e-35,
+       1,
+       2944,
+       0,
+       Infinity
+      ],
+      [
+       "discount_minus_premium hold=12",
+       -2.02,
+       2.538e-08,
+       1.015e-35,
+       1,
+       2926,
+       0,
+       Infinity
+      ],
+      [
+       "sweep_down_minus_up hold=1",
+       -2.492,
+       3.873e-12,
+       1.809e-44,
+       0.9862,
+       3077,
+       0,
+       Infinity
+      ]
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "real:derivs-confirmation.md",
+  "text": "# Perpetual-market signals: leads on validation data\n\nGenerated by `lab research derivs-confirm`. The leads were chosen by rule from development data and committed before this report was run. Validation period from 2023-01-01; one-sided tests in the predicted direction, Bonferroni-corrected for 2 leads; net edge assumes 20 bps round trip.\n\n**Neither pre-registered lead is confirmed on validation data.**\n\n| signal | horizon | dev IC | validation IC | n | p (corrected) | events | net bps |\n|---|---|---|---|---|---|---|---|\n| funding_contrarian | 4 | 0.04996 | 0.01666 | 4381 | 0.5817 | 1403 | -18.97 |\n| basis_contrarian | 12 | 0.04579 | -0.01019 | 4373 | 1 | 1556 | -33.35 |\n",
+  "expected": {
+   "title": "Perpetual-market signals: leads on validation data",
+   "verdict": "Neither pre-registered lead is confirmed on validation data.",
+   "tables": [
+    {
+     "columns": [
+      "signal",
+      "horizon",
+      "dev IC",
+      "validation IC",
+      "n",
+      "p (corrected)",
+      "events",
+      "net bps"
+     ],
+     "rows": [
+      [
+       "funding_contrarian",
+       4,
+       0.04996,
+       0.01666,
+       4381,
+       0.5817,
+       1403,
+       -18.97
+      ],
+      [
+       "basis_contrarian",
+       12,
+       0.04579,
+       -0.01019,
+       4373,
+       1,
+       1556,
+       -33.35
+      ]
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "real:derivs-signals.md",
+  "text": "# Perpetual-market signals (development data)\n\nGenerated by `lab research derivs`. Development bars only (before 2023-01-01); Binance perpetual funding, open interest, long/short ratios, taker flow and basis, joined point in time to 4-hour spot bars. 21 tests, FDR-corrected together. Net edge assumes 20 bps round trip.\n\n**No hypothesis survives correction for the 21 tests.**\n\nWith a median of 4920 usable bars, a rank correlation of about 0.036 (4h), 0.071 (16h) or 0.123 (48h) is the smallest this sample could reliably show; smaller effects would not be detected.\n\n| signal | horizon | n | IC | q | events | edge bps | net bps | same sign in both halves |\n|---|---|---|---|---|---|---|---|---|\n| funding_contrarian | 4 | 6374 | 0.04996 | 0.3233 | 1350 | 27.25 | 7.246 | True |\n| basis_contrarian | 12 | 6366 | 0.04579 | 0.5609 | 2095 | 32.12 | 12.12 | True |\n| basis_contrarian | 4 | 6374 | 0.04298 | 0.3627 | 2099 | 22.51 | 2.513 | True |\n| oi_flush_reversion | 4 | 4867 | 0.03925 | 0.5141 | 246 | 44.57 | 24.57 | True |\n| oi_flush_reversion | 1 | 4870 | 0.03824 | 0.07998 | 246 | 24.24 | 4.237 | True |\n| oi_trend | 1 | 5093 | -0.03782 | 0.07998 | 2349 | -0.791 | -20.79 | True |\n| funding_contrarian | 12 | 6366 | 0.03525 | 0.5852 | 1350 | 43.62 | 23.62 | True |\n| smart_follow | 12 | 3669 | 0.0312 | 0.7031 | 1851 | 37.18 | 17.18 | True |\n| oi_flush_reversion | 12 | 4859 | 0.03101 | 0.7013 | 246 | 57.15 | 37.15 | True |\n| oi_trend | 4 | 5090 | -0.0288 | 0.5609 | 2349 | -8.136 | -28.14 | True |\n| smart_follow | 4 | 3669 | 0.02737 | 0.5852 | 1851 | 25.12 | 5.123 | True |\n| crowd_contrarian | 4 | 4917 | 0.02683 | 0.5609 | 2083 | 24.99 | 4.992 | True |\n| oi_trend | 12 | 5082 | -0.02538 | 0.7031 | 2342 | -7.222 | -27.22 | True |\n| funding_contrarian | 1 | 6377 | 0.02274 | 0.3627 | 1350 | 6.451 | -13.55 | True |\n| crowd_contrarian | 1 | 4920 | 0.02247 | 0.4024 | 2083 | 9.406 | -10.59 | True |\n| smart_follow | 1 | 3669 | 0.0177 | 0.5609 | 1851 | 9.157 | -10.84 | True |\n| crowd_contrarian | 12 | 4909 | 0.01703 | 0.8082 | 2080 | 31.83 | 11.83 | True |\n| basis_contrarian | 1 | 6377 | 0.01419 | 0.5609 | 2101 | 6.827 | -13.17 | True |\n| taker_flow | 1 | 4920 | -0.01351 | 0.5609 | 1163 | 2.387 | -17.61 | False |\n| taker_flow | 12 | 4909 | 0.01086 | 0.8398 | 1160 | 23.36 | 3.363 | False |\n| taker_flow | 4 | 4917 | 0.005773 | 0.8398 | 1162 | 3.641 | -16.36 | True |\n\n## Leads pre-registered for confirmation on validation data\n\nChosen by rule, before the validation period was read: funding_contrarian at 4 bars, expected IC sign +; basis_contrarian at 12 bars, expected IC sign +. They are not significant on development data; they are the most consistent.\n",
+  "expected": {
+   "title": "Perpetual-market signals (development data)",
+   "verdict": "No hypothesis survives correction for the 21 tests.",
+   "tables": [
+    {
+     "columns": [
+      "signal",
+      "horizon",
+      "n",
+      "IC",
+      "q",
+      "events",
+      "edge bps",
+      "net bps",
+      "same sign in both halves"
+     ],
+     "rows": [
+      [
+       "funding_contrarian",
+       4,
+       6374,
+       0.04996,
+       0.3233,
+       1350,
+       27.25,
+       7.246,
+       true
+      ],
+      [
+       "basis_contrarian",
+       12,
+       6366,
+       0.04579,
+       0.5609,
+       2095,
+       32.12,
+       12.12,
+       true
+      ],
+      [
+       "basis_contrarian",
+       4,
+       6374,
+       0.04298,
+       0.3627,
+       2099,
+       22.51,
+       2.513,
+       true
+      ],
+      [
+       "oi_flush_reversion",
+       4,
+       4867,
+       0.03925,
+       0.5141,
+       246,
+       44.57,
+       24.57,
+       true
+      ],
+      [
+       "oi_flush_reversion",
+       1,
+       4870,
+       0.03824,
+       0.07998,
+       246,
+       24.24,
+       4.237,
+       true
+      ],
+      [
+       "oi_trend",
+       1,
+       5093,
+       -0.03782,
+       0.07998,
+       2349,
+       -0.791,
+       -20.79,
+       true
+      ],
+      [
+       "funding_contrarian",
+       12,
+       6366,
+       0.03525,
+       0.5852,
+       1350,
+       43.62,
+       23.62,
+       true
+      ],
+      [
+       "smart_follow",
+       12,
+       3669,
+       0.0312,
+       0.7031,
+       1851,
+       37.18,
+       17.18,
+       true
+      ],
+      [
+       "oi_flush_reversion",
+       12,
+       4859,
+       0.03101,
+       0.7013,
+       246,
+       57.15,
+       37.15,
+       true
+      ],
+      [
+       "oi_trend",
+       4,
+       5090,
+       -0.0288,
+       0.5609,
+       2349,
+       -8.136,
+       -28.14,
+       true
+      ],
+      [
+       "smart_follow",
+       4,
+       3669,
+       0.02737,
+       0.5852,
+       1851,
+       25.12,
+       5.123,
+       true
+      ],
+      [
+       "crowd_contrarian",
+       4,
+       4917,
+       0.02683,
+       0.5609,
+       2083,
+       24.99,
+       4.992,
+       true
+      ],
+      [
+       "oi_trend",
+       12,
+       5082,
+       -0.02538,
+       0.7031,
+       2342,
+       -7.222,
+       -27.22,
+       true
+      ],
+      [
+       "funding_contrarian",
+       1,
+       6377,
+       0.02274,
+       0.3627,
+       1350,
+       6.451,
+       -13.55,
+       true
+      ],
+      [
+       "crowd_contrarian",
+       1,
+       4920,
+       0.02247,
+       0.4024,
+       2083,
+       9.406,
+       -10.59,
+       true
+      ],
+      [
+       "smart_follow",
+       1,
+       3669,
+       0.0177,
+       0.5609,
+       1851,
+       9.157,
+       -10.84,
+       true
+      ],
+      [
+       "crowd_contrarian",
+       12,
+       4909,
+       0.01703,
+       0.8082,
+       2080,
+       31.83,
+       11.83,
+       true
+      ],
+      [
+       "basis_contrarian",
+       1,
+       6377,
+       0.01419,
+       0.5609,
+       2101,
+       6.827,
+       -13.17,
+       true
+      ],
+      [
+       "taker_flow",
+       1,
+       4920,
+       -0.01351,
+       0.5609,
+       1163,
+       2.387,
+       -17.61,
+       false
+      ],
+      [
+       "taker_flow",
+       12,
+       4909,
+       0.01086,
+       0.8398,
+       1160,
+       23.36,
+       3.363,
+       false
+      ],
+      [
+       "taker_flow",
+       4,
+       4917,
+       0.005773,
+       0.8398,
+       1162,
+       3.641,
+       -16.36,
+       true
+      ]
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "real:ict-bot-training.md",
+  "text": "# ICT bot training run: findings\n\nRun `4f462bf4` of `/train-agent ict-crypto-bot` (branch `train/ict-crypto-bot`), scored by the locked eval suite on the validation period (2023-01-01 to 2025-01-01, 4h BTC bars, 10 bps per side). The holdout (2025 on) was never read.\n\n**Result: acceptance criteria not met.** Eight trials, stopped by the plateau rule. Three of four criteria pass; the Deflated Sharpe, the one that matters most, reached 0.44 against a required 0.95. No red-team review was run because the last eval failed, and the agent was not promoted.\n\n| Trial | Change | DSR | Annual Sharpe | Max DD | Trades | Folds won |\n|---|---|---|---|---|---|---|\n| 1 | Baseline: follow every break of structure for 12 bars | 0.005 | 0.08 | 0.592 | 389 | 0.00 |\n| 2 | Follow market-structure trend, size inversely to ATR | 0.014 | 0.35 | 0.095 | 4385 | 0.25 |\n| 3 | No-trade band to cut cost drag | 0.096 | 0.99 | 0.084 | 199 | 0.25 |\n| 4 | Scale in only on pullbacks into the OTE zone | 0.115 | 1.11 | 0.028 | 209 | 0.25 |\n| 5 | Causal expanding-quantile volatility damper | 0.138 | 1.19 | 0.028 | 209 | 0.25 |\n| 6 | **De-noise structure with 5-bar swing pivots** | **0.439** | **1.83** | 0.038 | 102 | **0.75** |\n| 7 | Damp size against a 1000-bar EMA bias | 0.010 | 0.26 | 0.025 | 97 | 0.25 |\n| 8 | Revert trial 7 | 0.437 | 1.83 | 0.038 | 102 | 0.75 |\n\nCriteria: DSR ≥ 0.95, max drawdown ≤ 0.20, trades ≥ 100, folds won ≥ 0.70.\n\n## What it means\n\n- **The best trial was the one that fixed the detectors, not the sizing.** Four rounds of sizing changes left folds won at exactly 0.25, because the fold test compares Sharpe ratios, which sizing can't change. Cleaning up the swing pivots that every ICT detector rests on moved it to 0.75 and nearly doubled the Sharpe.\n- **A broad plateau on development data didn't generalise.** Trial 7's overlay looked better on development data and collapsed on validation (Sharpe 1.83 to 0.26). This is recorded in `agents/ict-crypto-bot/notes/rounds.md`.\n- **This is not an edge that beats buy and hold.** The validation period was a strong bull market: buy and hold returned +466% with a 30% drawdown and a Sharpe of 2.07. The trained strategy is a low-exposure one (mean position 0.01, drawdown 3.8%) that returned about +9% with a Sharpe of 1.83. It is a risk-managed strategy, not a better one, and the \"folds won\" criterion compares Sharpe, not return.\n- **The Deflated Sharpe bar rises with every trial.** With 4,385 validation bars and 170 counted trials (162 research tests plus the agent's own), clearing 0.95 needs roughly double trial 6's per-period Sharpe. The passing configuration also sits close to two edges (102 trades against a floor of 100, folds won 0.75 against 0.70).\n- **The validation period is not pristine**: the M5 timeframe scan saw it. Only the 2025 holdout is untouched.\n\n## Next decisions (yours)\n\n- Another run needs a budget decision: all 8 iterations are used.\n- The holdout has not been run. It should be run once, and only for a candidate that passes the criteria and the red-team review.\n- Not yet built: the probability-of-backtest-overfitting check across all trials (it needs per-trial return series stored), and the ablation that removes the ICT layer or the volatility layer to show each one helps.\n",
+  "expected": {
+   "title": "ICT bot training run: findings",
+   "verdict": "Result: acceptance criteria not met. Eight trials, stopped by the plateau rule. Three of four criteria pass; the Deflated Sharpe, the one that matters most, reached 0.44 against a required 0.95. No red-team review was run because the last eval failed, and the agent was not promoted.",
+   "tables": [
+    {
+     "columns": [
+      "Trial",
+      "Change",
+      "DSR",
+      "Annual Sharpe",
+      "Max DD",
+      "Trades",
+      "Folds won"
+     ],
+     "rows": [
+      [
+       1,
+       "Baseline: follow every break of structure for 12 bars",
+       0.005,
+       0.08,
+       0.592,
+       389,
+       0.0
+      ],
+      [
+       2,
+       "Follow market-structure trend, size inversely to ATR",
+       0.014,
+       0.35,
+       0.095,
+       4385,
+       0.25
+      ],
+      [
+       3,
+       "No-trade band to cut cost drag",
+       0.096,
+       0.99,
+       0.084,
+       199,
+       0.25
+      ],
+      [
+       4,
+       "Scale in only on pullbacks into the OTE zone",
+       0.115,
+       1.11,
+       0.028,
+       209,
+       0.25
+      ],
+      [
+       5,
+       "Causal expanding-quantile volatility damper",
+       0.138,
+       1.19,
+       0.028,
+       209,
+       0.25
+      ],
+      [
+       6,
+       "De-noise structure with 5-bar swing pivots",
+       0.439,
+       1.83,
+       0.038,
+       102,
+       0.75
+      ],
+      [
+       7,
+       "Damp size against a 1000-bar EMA bias",
+       0.01,
+       0.26,
+       0.025,
+       97,
+       0.25
+      ],
+      [
+       8,
+       "Revert trial 7",
+       0.437,
+       1.83,
+       0.038,
+       102,
+       0.75
+      ]
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "real:macro-leads.md",
+  "text": "# Macro and market leads\n\nGenerated by `lab research`. Training data only: everything available on or after 2025-01-01 is the locked holdout and was not read.\n\nInputs:\n- `coinbase/candles/BTC-USD/86400`: sha256 `ec349d6313c36f70`\n- `defillama/stablecoins/total`: sha256 `0bddc59eb235a6ef`\n- `fred/DTWEXBGS`: sha256 `4b69a8092308ac15`\n- `fred/NASDAQCOM`: sha256 `f9d8cbb6609835c3`\n- `fred/VIXCLS`: sha256 `fac2d4513d33fcd1`\n- `fred/DGS2`: sha256 `5c4ee031f7138530`\n- `fred/DGS10`: sha256 `4edc1293523b25e6`\n\n2149 daily rows from 2019-02-14 to 2025-01-01. Series are changes (log difference for prices, difference for rates), and every macro value is the first release known before the BTC bar began. Each test uses 1 to 5 lags (Bonferroni across lags), then false-discovery-rate correction across series.\n\n**No series leads BTC daily returns** once the search is accounted for.\n\n## Stationarity (ADF and KPSS)\n\n| series | ADF p | KPSS p | verdict |\n|---|---|---|---|\n| log BTC price | 0.482 | 0.01 | unit root |\n| btc | 0 | 0.1 | stationary |\n| dollar | 0 | 0.1 | stationary |\n| nasdaq | 9.625e-17 | 0.1 | stationary |\n| vix | 0 | 0.1 | stationary |\n| us2y | 2.31e-25 | 0.02671 | inconclusive |\n| us10y | 0 | 0.08962 | stationary |\n| stablecoins | 1.161e-06 | 0.01 | inconclusive |\n\n## Does each series help predict BTC returns?\n\n| series | lags | p | q |\n|---|---|---|---|\n| dollar | 5 | 1 | 1 |\n| nasdaq | 1 | 1 | 1 |\n| vix | 2 | 1 | 1 |\n| us2y | 3 | 0.044 | 0.264 |\n| us10y | 3 | 0.45 | 1 |\n| stablecoins | 4 | 1 | 1 |\n\nAll series together: p = 1 (best at 3 lags, Bonferroni-adjusted).\n",
+  "expected": {
+   "title": "Macro and market leads",
+   "verdict": "No series leads BTC daily returns once the search is accounted for.",
+   "tables": [
+    {
+     "columns": [
+      "series",
+      "ADF p",
+      "KPSS p",
+      "verdict"
+     ],
+     "rows": [
+      [
+       "log BTC price",
+       0.482,
+       0.01,
+       "unit root"
+      ],
+      [
+       "btc",
+       0,
+       0.1,
+       "stationary"
+      ],
+      [
+       "dollar",
+       0,
+       0.1,
+       "stationary"
+      ],
+      [
+       "nasdaq",
+       9.625e-17,
+       0.1,
+       "stationary"
+      ],
+      [
+       "vix",
+       0,
+       0.1,
+       "stationary"
+      ],
+      [
+       "us2y",
+       2.31e-25,
+       0.02671,
+       "inconclusive"
+      ],
+      [
+       "us10y",
+       0,
+       0.08962,
+       "stationary"
+      ],
+      [
+       "stablecoins",
+       1.161e-06,
+       0.01,
+       "inconclusive"
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "series",
+      "lags",
+      "p",
+      "q"
+     ],
+     "rows": [
+      [
+       "dollar",
+       5,
+       1,
+       1
+      ],
+      [
+       "nasdaq",
+       1,
+       1,
+       1
+      ],
+      [
+       "vix",
+       2,
+       1,
+       1
+      ],
+      [
+       "us2y",
+       3,
+       0.044,
+       0.264
+      ],
+      [
+       "us10y",
+       3,
+       0.45,
+       1
+      ],
+      [
+       "stablecoins",
+       4,
+       1,
+       1
+      ]
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "real:onchain-confirmation.md",
+  "text": "# On-chain signals: leads on validation data\n\nGenerated by `lab research onchain-confirm`. The leads were chosen by rule from development data and committed before this report was run. Validation period from 2023-01-01; one-sided tests in the predicted direction, Bonferroni-corrected for 2 leads; net edge assumes 20 bps round trip.\n\n**Neither pre-registered lead is confirmed on validation data.**\n\n| signal | horizon | dev IC | validation IC | n | p (corrected) | events | net bps |\n|---|---|---|---|---|---|---|---|\n| mvrv_contrarian | 12 | -0.07075 | 0.0008155 | 4373 | 0.9876 | 2488 | 4.301 |\n| fee_demand | 12 | 0.02868 | -0.06443 | 4373 | 1 | 974 | -23.09 |\n",
+  "expected": {
+   "title": "On-chain signals: leads on validation data",
+   "verdict": "Neither pre-registered lead is confirmed on validation data.",
+   "tables": [
+    {
+     "columns": [
+      "signal",
+      "horizon",
+      "dev IC",
+      "validation IC",
+      "n",
+      "p (corrected)",
+      "events",
+      "net bps"
+     ],
+     "rows": [
+      [
+       "mvrv_contrarian",
+       12,
+       -0.07075,
+       0.0008155,
+       4373,
+       0.9876,
+       2488,
+       4.301
+      ],
+      [
+       "fee_demand",
+       12,
+       0.02868,
+       -0.06443,
+       4373,
+       1,
+       974,
+       -23.09
+      ]
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "real:onchain-signals.md",
+  "text": "# On-chain signals (development data)\n\nGenerated by `lab research onchain`. Development bars only (before 2023-01-01); CoinMetrics daily BTC on-chain metrics (MVRV, exchange flows and supply, activity, hash rate, fees), joined point in time to 4-hour spot bars. 18 tests, FDR-corrected together. Net edge assumes 20 bps round trip.\n\nHypotheses that survive correction: mvrv_contrarian (h=1, IC -0.032).\n\nWith a median of 11448 usable bars, a rank correlation of about 0.023 (4h), 0.047 (16h) or 0.081 (48h) is the smallest this sample could reliably show; smaller effects would not be detected.\n\n| signal | horizon | n | IC | q | events | edge bps | net bps | same sign in both halves |\n|---|---|---|---|---|---|---|---|---|\n| mvrv_contrarian | 12 | 11533 | -0.07075 | 0.1698 | 6051 | -48.74 | -68.74 | True |\n| mvrv_contrarian | 4 | 11541 | -0.04922 | 0.07368 | 6051 | -18 | -38 | True |\n| mvrv_contrarian | 1 | 11544 | -0.03194 | 0.01079 | 6051 | -4.621 | -24.62 | True |\n| fee_demand | 12 | 11533 | 0.02868 | 0.7058 | 3951 | 10.68 | -9.319 | True |\n| hash_momentum | 12 | 11353 | 0.02396 | 0.7058 | 3905 | 26.21 | 6.212 | False |\n| fee_demand | 4 | 11541 | 0.02281 | 0.7058 | 3951 | -0.1461 | -20.15 | True |\n| exchange_supply_drain | 4 | 11361 | -0.01382 | 0.7058 | 5785 | -2.723 | -22.72 | True |\n| exchange_netflow | 4 | 11541 | -0.01344 | 0.7058 | 2574 | 10.72 | -9.281 | False |\n| network_growth | 12 | 11353 | 0.01329 | 0.8185 | 3737 | 21.11 | 1.111 | True |\n| fee_demand | 1 | 11544 | 0.01308 | 0.7058 | 3951 | -1.221 | -21.22 | True |\n| hash_momentum | 4 | 11361 | 0.01159 | 0.7151 | 3905 | 10.79 | -9.209 | True |\n| network_growth | 4 | 11361 | 0.01105 | 0.7151 | 3737 | 6.607 | -13.39 | True |\n| exchange_supply_drain | 1 | 11364 | -0.009566 | 0.7058 | 5785 | -0.5673 | -20.57 | True |\n| exchange_netflow | 1 | 11544 | -0.009045 | 0.7058 | 2574 | 3.383 | -16.62 | False |\n| exchange_netflow | 12 | 11533 | -0.00895 | 0.8277 | 2574 | 25.11 | 5.113 | False |\n| hash_momentum | 1 | 11364 | 0.008008 | 0.7058 | 3905 | 3.21 | -16.79 | False |\n| network_growth | 1 | 11364 | 0.003268 | 0.8185 | 3737 | 1.204 | -18.8 | True |\n| exchange_supply_drain | 12 | 11353 | -0.0005915 | 0.9855 | 5785 | -12.81 | -32.81 | False |\n\n## Leads pre-registered for confirmation on validation data\n\nChosen by rule, before the validation period was read: mvrv_contrarian at 12 bars, expected IC sign -; fee_demand at 12 bars, expected IC sign +. They are not significant on development data; they are the most consistent.\n",
+  "expected": {
+   "title": "On-chain signals (development data)",
+   "verdict": null,
+   "tables": [
+    {
+     "columns": [
+      "signal",
+      "horizon",
+      "n",
+      "IC",
+      "q",
+      "events",
+      "edge bps",
+      "net bps",
+      "same sign in both halves"
+     ],
+     "rows": [
+      [
+       "mvrv_contrarian",
+       12,
+       11533,
+       -0.07075,
+       0.1698,
+       6051,
+       -48.74,
+       -68.74,
+       true
+      ],
+      [
+       "mvrv_contrarian",
+       4,
+       11541,
+       -0.04922,
+       0.07368,
+       6051,
+       -18,
+       -38,
+       true
+      ],
+      [
+       "mvrv_contrarian",
+       1,
+       11544,
+       -0.03194,
+       0.01079,
+       6051,
+       -4.621,
+       -24.62,
+       true
+      ],
+      [
+       "fee_demand",
+       12,
+       11533,
+       0.02868,
+       0.7058,
+       3951,
+       10.68,
+       -9.319,
+       true
+      ],
+      [
+       "hash_momentum",
+       12,
+       11353,
+       0.02396,
+       0.7058,
+       3905,
+       26.21,
+       6.212,
+       false
+      ],
+      [
+       "fee_demand",
+       4,
+       11541,
+       0.02281,
+       0.7058,
+       3951,
+       -0.1461,
+       -20.15,
+       true
+      ],
+      [
+       "exchange_supply_drain",
+       4,
+       11361,
+       -0.01382,
+       0.7058,
+       5785,
+       -2.723,
+       -22.72,
+       true
+      ],
+      [
+       "exchange_netflow",
+       4,
+       11541,
+       -0.01344,
+       0.7058,
+       2574,
+       10.72,
+       -9.281,
+       false
+      ],
+      [
+       "network_growth",
+       12,
+       11353,
+       0.01329,
+       0.8185,
+       3737,
+       21.11,
+       1.111,
+       true
+      ],
+      [
+       "fee_demand",
+       1,
+       11544,
+       0.01308,
+       0.7058,
+       3951,
+       -1.221,
+       -21.22,
+       true
+      ],
+      [
+       "hash_momentum",
+       4,
+       11361,
+       0.01159,
+       0.7151,
+       3905,
+       10.79,
+       -9.209,
+       true
+      ],
+      [
+       "network_growth",
+       4,
+       11361,
+       0.01105,
+       0.7151,
+       3737,
+       6.607,
+       -13.39,
+       true
+      ],
+      [
+       "exchange_supply_drain",
+       1,
+       11364,
+       -0.009566,
+       0.7058,
+       5785,
+       -0.5673,
+       -20.57,
+       true
+      ],
+      [
+       "exchange_netflow",
+       1,
+       11544,
+       -0.009045,
+       0.7058,
+       2574,
+       3.383,
+       -16.62,
+       false
+      ],
+      [
+       "exchange_netflow",
+       12,
+       11533,
+       -0.00895,
+       0.8277,
+       2574,
+       25.11,
+       5.113,
+       false
+      ],
+      [
+       "hash_momentum",
+       1,
+       11364,
+       0.008008,
+       0.7058,
+       3905,
+       3.21,
+       -16.79,
+       false
+      ],
+      [
+       "network_growth",
+       1,
+       11364,
+       0.003268,
+       0.8185,
+       3737,
+       1.204,
+       -18.8,
+       true
+      ],
+      [
+       "exchange_supply_drain",
+       12,
+       11353,
+       -0.0005915,
+       0.9855,
+       5785,
+       -12.81,
+       -32.81,
+       false
+      ]
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "real:swarm-findings.md",
+  "text": "# Swarm findings: ICT bot, four agents\n\nParent `ict-crypto-bot` and three clones (`ict-bot-liquidity`, `ict-bot-regime`, `ict-bot-tuned`) were each trained with `/train-agent` against the same locked eval suite, on the validation period (2023-01-01 to 2025-01-01, 4h BTC bars, 10 bps per side). The 2025 holdout was never read.\n\n**Result: nothing passed, and nothing was promoted or run on the holdout.** Every run stopped on the plateau rule. Deflated Sharpe is the binding criterion everywhere (0.95 required).\n\n| Agent | Idea | Trials | Best DSR | Annual Sharpe | Max DD | Trades | Folds won |\n|---|---|---|---|---|---|---|---|\n| ict-crypto-bot | market-structure trend, ATR sizing, no-trade band, de-noised swings | 8 | 0.439 | 1.83 | 0.038 | 102 | 0.75 |\n| ict-bot-tuned | same, refactored into drop-able layers with ablations | 3 | 0.444 | 1.83 | 0.038 | 102 | 0.75 |\n| ict-bot-regime | higher-timeframe bias, GARCH/volatility sizing, ICT only for timing | 3 | 0.075 | 0.95 | 0.049 | 112 | 0.50 |\n| ict-bot-liquidity | sweep, then market structure shift, then FVG/OTE entry | 4 | 0.019 | 0.45 | 0.137 | 129 | 0.00 |\n\n## Family-wide gates (`lab backtest accept`, dry run)\n\nCounted over every evaluation of every family member plus the 162 research trials:\n\n| Gate | ict-bot-tuned | ict-crypto-bot |\n|---|---|---|\n| Passed in-loop criteria and red-team review | fail | fail |\n| Deflated Sharpe ≥ 0.95 | fail: 0.378 over 176 trials | fail: 0.428 over 180 trials |\n| Probability of backtest overfitting < 0.2 | fail: 0.41 | fail: 0.51 |\n| Every layer helps when removed | fail: `no_ote`, `no_vol_target` and `no_regime` did not make it worse | fail: no ablations defined |\n\n## What it means\n\n- **The only agents near the bar are the two sharing one core idea** (de-noised market-structure trend with cost-aware sizing). Both have a Sharpe of 1.83 on validation, but buy and hold had 2.07 in that bull market, and the strategy's return was far smaller (low exposure). They are risk-managed, not better.\n- **The overfitting evidence is consistent.** Probability of backtest overfitting of 0.41 to 0.51 means the in-sample winner ranks no better than the median out of sample. Two detector-parameter changes that improved development Sharpe lowered validation Sharpe, and one parameter was a knife-edge rather than a plateau. Several of the tuned strategy's layers don't earn their place.\n- **The sequence strategy (liquidity) did not work.** Composing sweep, then structure shift, then FVG entry produced a losing strategy at first (Sharpe -0.40) and a modest winner after the entry funnel was widened (+0.45), with no fold wins.\n- **`fold_win_share ≥ 0.7` may be at odds with the goal for flat-most-of-the-time strategies.** It asks for a better Sharpe than always-long BTC in 3 of 4 folds of a rally. Scaling a position cannot change it. Worth reviewing the criterion before another run.\n- **The clones needed ~3 builder rounds each; more rounds are unlikely to help.** Reaching 0.95 from 0.44 needs a genuine increase in per-period Sharpe, not a tuning gain, and every extra trial raises the bar.\n\n## Follow-up: the same strategy under the two-stage bar (`ict-bot-v2`)\n\n`ict-bot-v2` started from `ict-bot-tuned`'s best commit with the stage A criteria (`dsr >= 0.5`, `alpha_t >= 1`, drawdown <= 20%, trades >= 100). Baseline: `dsr` 0.427, `alpha_t` 2.00, drawdown 3.8%, 102 trades. Three training rounds (deeper volatility damping, a multi-swing trend vote, a premium/discount filter) left `dsr` at 0.426 to 0.428 and the run stopped on plateau; the builders judged sizing and swing-size changes exhausted. Stage B dry run on the final code: family-wide `dsr` 0.396 over 184 trials (screen 0.5), probability of backtest overfitting 0.52 (need below 0.2), and `no_ote`, `no_vol_target` and `no_regime` do not make it worse when removed. Nothing is a candidate for the holdout, which stays unread.\n\nThe strategy's alpha against buy and hold is real on validation (t = 2.0), but the evidence is too thin to separate it from the luck of a 184-trial search, as the simulations in `docs/research/acceptance-bar.md` predicted.\n\n## Follow-up: an ensemble of the lineage's strategies (`ict-bot-v3`)\n\nHypothesis: the best trend strategy and the best regime and liquidity strategies have low return correlation on development data (0.62, 0.09, 0.03 against the trend strategy), so an inverse-volatility blend should raise the Sharpe without any retuning. Result: no. The blend scored `dsr` 0.269 (validation Sharpe 1.56 against 1.83 for the trend strategy alone), cutting turnover from 4,385 to 340 trades changed nothing (0.268), and a third round found no defensible change. `alpha_t` 1.7, drawdown 4.5% and trades pass; `dsr` 0.27 against the 0.5 screen fails. The development-period diversification gain (Sharpe 1.68 vs 1.55) did not carry to validation, the same dev-to-validation gap seen in the earlier rounds. Holdout unread.\n\n## Process notes\n\n- A strategy using `from __future__ import annotations` with `@dataclass` crashed the scorer (exit 2, no scorecard) while passing development checks. Fixed in the scorer, with a regression test.\n- The first swarm attempt exported `LAB_DATA_DIR` into sessions, so the commit gate's tests wrote three fixture rows into the real data store. The tests now ignore that variable, `scripts/check.sh` unsets it, and the three rows were removed after a backup.\n- A headless run that allowlists only relative `.venv/bin/python` commands has its builder's absolute-path and `cd` commands denied, so it stops after 0 rounds; the allowlist now also covers `cd`, `ls`, `cat`, `head`, `tail`, `wc` and the worktree's absolute interpreter path.\n- Runs that wait on a builder subagent were cut off after 600 seconds in headless mode; relaunching with `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0` fixed it, and one run was resumed from its open ledger run.\n\n## Decisions for the owner\n\n1. Is Deflated Sharpe ≥ 0.95 with `fold_win_share ≥ 0.7` the right bar? Simulated in `docs/research/acceptance-bar.md`: no, a two-stage bar is recommended. Adopting it starts a new lineage.\n2. ~~Whether to start a new line of work with new signal sources.~~ Done for Binance funding, open interest, positioning, taker flow and basis: no confirmed signal (`derivs-signals.md`, `derivs-confirmation.md`), so no new agent was trained.\n3. Which results branches to merge into `main`.\n",
+  "expected": {
+   "title": "Swarm findings: ICT bot, four agents",
+   "verdict": "Result: nothing passed, and nothing was promoted or run on the holdout. Every run stopped on the plateau rule. Deflated Sharpe is the binding criterion everywhere (0.95 required).",
+   "tables": [
+    {
+     "columns": [
+      "Agent",
+      "Idea",
+      "Trials",
+      "Best DSR",
+      "Annual Sharpe",
+      "Max DD",
+      "Trades",
+      "Folds won"
+     ],
+     "rows": [
+      [
+       "ict-crypto-bot",
+       "market-structure trend, ATR sizing, no-trade band, de-noised swings",
+       8,
+       0.439,
+       1.83,
+       0.038,
+       102,
+       0.75
+      ],
+      [
+       "ict-bot-tuned",
+       "same, refactored into drop-able layers with ablations",
+       3,
+       0.444,
+       1.83,
+       0.038,
+       102,
+       0.75
+      ],
+      [
+       "ict-bot-regime",
+       "higher-timeframe bias, GARCH/volatility sizing, ICT only for timing",
+       3,
+       0.075,
+       0.95,
+       0.049,
+       112,
+       0.5
+      ],
+      [
+       "ict-bot-liquidity",
+       "sweep, then market structure shift, then FVG/OTE entry",
+       4,
+       0.019,
+       0.45,
+       0.137,
+       129,
+       0.0
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "Gate",
+      "ict-bot-tuned",
+      "ict-crypto-bot"
+     ],
+     "rows": [
+      [
+       "Passed in-loop criteria and red-team review",
+       "fail",
+       "fail"
+      ],
+      [
+       "Deflated Sharpe ≥ 0.95",
+       "fail: 0.378 over 176 trials",
+       "fail: 0.428 over 180 trials"
+      ],
+      [
+       "Probability of backtest overfitting < 0.2",
+       "fail: 0.41",
+       "fail: 0.51"
+      ],
+      [
+       "Every layer helps when removed",
+       "fail: no_ote, no_vol_target and no_regime did not make it worse",
+       "fail: no ablations defined"
+      ]
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "real:timeframe-scan.md",
+  "text": "# Timeframe scan\n\nGenerated by `lab research`. Training data only: everything available on or after 2025-01-01 is the locked holdout and was not read.\n\nInputs:\n- `binance/spot/klines/BTCUSDT/15m`: sha256 `d0673a527f4c9826`\n- `binance/spot/klines/BTCUSDT/1h`: sha256 `2519bd88901ae55c`\n- `binance/spot/klines/BTCUSDT/5m`: sha256 `42476bbbbcda3c7e`\n\n135 tests were run (5 timeframes x 9 signals x 3 horizons). `q` is the false-discovery-rate-adjusted p-value across all of them; a signal counts as significant when q < 0.05. Net edge assumes a 20 bps round-trip cost.\n\nBest significant net edge: **displacement h=4** on **4h** at 38.43 bps per trade after costs. Check its event count before trusting it.\n\n## By timeframe\n\n| timeframe | tests | significant | max abs IC | best net bps | best |\n|---|---|---|---|---|---|\n| 5m | 27 | 25 | 0.06344 | -18.66 | sweep_down_minus_up h=12 |\n| 15m | 27 | 21 | 0.05639 | -17.88 | displacement h=4 |\n| 1h | 27 | 13 | 0.04445 | -19.96 | sweep_down_minus_up h=4 |\n| 4h | 27 | 4 | 0.04118 | 38.43 | displacement h=4 |\n| 1d | 27 | 0 | 0.05938 | n/a | none |\n\n## Ten strongest information coefficients\n\n| timeframe | signal | horizon | events | IC | q | edge bps | net bps | hit rate |\n|---|---|---|---|---|---|---|---|---|\n| 5m | trend | 12 | 774096 | -0.06344 | 1.765e-57 | -1.676 | -21.68 | 0.4626 |\n| 1d | discount_minus_premium | 12 | 2623 | -0.05938 | 0.6327 | -115.9 | -135.9 | 0.4701 |\n| 15m | trend | 4 | 258034 | -0.05639 | 1.231e-45 | -1.478 | -21.48 | 0.4665 |\n| 5m | trend | 4 | 774104 | -0.0551 | 1.284e-128 | -0.6455 | -20.65 | 0.4676 |\n| 15m | trend | 12 | 258026 | -0.05307 | 3.099e-14 | -2.29 | -22.29 | 0.4642 |\n| 1d | order_block | 12 | 191 | -0.05184 | 0.6877 | -332.2 | -352.2 | 0.445 |\n| 15m | discount_minus_premium | 4 | 257449 | 0.05125 | 6.655e-38 | 0.6319 | -19.37 | 0.5321 |\n| 5m | discount_minus_premium | 4 | 771948 | 0.05108 | 9.659e-111 | 0.445 | -19.55 | 0.5285 |\n| 15m | discount_minus_premium | 1 | 257452 | 0.04764 | 3.034e-128 | 0.07773 | -19.92 | 0.5303 |\n| 5m | discount_minus_premium | 12 | 771940 | 0.04706 | 4.136e-32 | 1.034 | -18.97 | 0.5271 |\n\n## Significant tests with a positive net edge\n\n| timeframe | signal | horizon | events | IC | q | edge bps | net bps | hit rate |\n|---|---|---|---|---|---|---|---|---|\n| 4h | displacement | 4 | 719 | 0.03974 | 0.02672 | 58.43 | 38.43 | 0.5549 |\n| 4h | fvg_new | 4 | 2642 | 0.04118 | 0.02088 | 41.31 | 21.31 | 0.5204 |\n",
+  "expected": {
+   "title": "Timeframe scan",
+   "verdict": "Best significant net edge: displacement h=4 on 4h at 38.43 bps per trade after costs. Check its event count before trusting it.",
+   "tables": [
+    {
+     "columns": [
+      "timeframe",
+      "tests",
+      "significant",
+      "max abs IC",
+      "best net bps",
+      "best"
+     ],
+     "rows": [
+      [
+       "5m",
+       27,
+       25,
+       0.06344,
+       -18.66,
+       "sweep_down_minus_up h=12"
+      ],
+      [
+       "15m",
+       27,
+       21,
+       0.05639,
+       -17.88,
+       "displacement h=4"
+      ],
+      [
+       "1h",
+       27,
+       13,
+       0.04445,
+       -19.96,
+       "sweep_down_minus_up h=4"
+      ],
+      [
+       "4h",
+       27,
+       4,
+       0.04118,
+       38.43,
+       "displacement h=4"
+      ],
+      [
+       "1d",
+       27,
+       0,
+       0.05938,
+       null,
+       "none"
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "timeframe",
+      "signal",
+      "horizon",
+      "events",
+      "IC",
+      "q",
+      "edge bps",
+      "net bps",
+      "hit rate"
+     ],
+     "rows": [
+      [
+       "5m",
+       "trend",
+       12,
+       774096,
+       -0.06344,
+       1.765e-57,
+       -1.676,
+       -21.68,
+       0.4626
+      ],
+      [
+       "1d",
+       "discount_minus_premium",
+       12,
+       2623,
+       -0.05938,
+       0.6327,
+       -115.9,
+       -135.9,
+       0.4701
+      ],
+      [
+       "15m",
+       "trend",
+       4,
+       258034,
+       -0.05639,
+       1.231e-45,
+       -1.478,
+       -21.48,
+       0.4665
+      ],
+      [
+       "5m",
+       "trend",
+       4,
+       774104,
+       -0.0551,
+       1.284e-128,
+       -0.6455,
+       -20.65,
+       0.4676
+      ],
+      [
+       "15m",
+       "trend",
+       12,
+       258026,
+       -0.05307,
+       3.099e-14,
+       -2.29,
+       -22.29,
+       0.4642
+      ],
+      [
+       "1d",
+       "order_block",
+       12,
+       191,
+       -0.05184,
+       0.6877,
+       -332.2,
+       -352.2,
+       0.445
+      ],
+      [
+       "15m",
+       "discount_minus_premium",
+       4,
+       257449,
+       0.05125,
+       6.655e-38,
+       0.6319,
+       -19.37,
+       0.5321
+      ],
+      [
+       "5m",
+       "discount_minus_premium",
+       4,
+       771948,
+       0.05108,
+       9.659e-111,
+       0.445,
+       -19.55,
+       0.5285
+      ],
+      [
+       "15m",
+       "discount_minus_premium",
+       1,
+       257452,
+       0.04764,
+       3.034e-128,
+       0.07773,
+       -19.92,
+       0.5303
+      ],
+      [
+       "5m",
+       "discount_minus_premium",
+       12,
+       771940,
+       0.04706,
+       4.136e-32,
+       1.034,
+       -18.97,
+       0.5271
+      ]
+     ]
+    },
+    {
+     "columns": [
+      "timeframe",
+      "signal",
+      "horizon",
+      "events",
+      "IC",
+      "q",
+      "edge bps",
+      "net bps",
+      "hit rate"
+     ],
+     "rows": [
+      [
+       "4h",
+       "displacement",
+       4,
+       719,
+       0.03974,
+       0.02672,
+       58.43,
+       38.43,
+       0.5549
+      ],
+      [
+       "4h",
+       "fvg_new",
+       4,
+       2642,
+       0.04118,
+       0.02088,
+       41.31,
+       21.31,
+       0.5204
+      ]
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "real:volatility-regime.md",
+  "text": "# Volatility regime filter\n\nGenerated by `lab research`. Training data only: everything available on or after 2025-01-01 is the locked holdout and was not read.\n\nInputs:\n- `coinbase/candles/BTC-USD/86400`: sha256 `ec349d6313c36f70`\n\nA GARCH(1,1) is refit every 60 days on past returns only. A bar is high-volatility when its one-step variance forecast is above its own expanding 80th percentile. 1649 days evaluated.\n\n| measure | value |\n|---|---|\n| rank correlation, forecast vs next-day absolute return | 0.2295 |\n| mean next-day absolute return, high-vol regime (bps) | 331.4 |\n| mean next-day absolute return, other days (bps) | 215.2 |\n| share of days flagged high-vol | 0.06064 |\n\nVolatility is forecastable even when direction is not, so it is usable as a risk gate and for position sizing, but a high-volatility flag says nothing about direction.\n",
+  "expected": {
+   "title": "Volatility regime filter",
+   "verdict": null,
+   "tables": [
+    {
+     "columns": [
+      "measure",
+      "value"
+     ],
+     "rows": [
+      [
+       "rank correlation, forecast vs next-day absolute return",
+       0.2295
+      ],
+      [
+       "mean next-day absolute return, high-vol regime (bps)",
+       331.4
+      ],
+      [
+       "mean next-day absolute return, other days (bps)",
+       215.2
+      ],
+      [
+       "share of days flagged high-vol",
+       0.06064
+      ]
+     ]
+    }
+   ]
+  }
+ }
+]

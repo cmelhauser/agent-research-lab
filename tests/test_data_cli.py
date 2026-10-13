@@ -1,6 +1,7 @@
 """`lab data` commands end to end, offline."""
 
 import json
+import os
 from datetime import UTC, datetime
 
 import pytest
@@ -36,6 +37,11 @@ def offline(monkeypatch):
     monkeypatch.setattr(data_cli, "make_client", lambda: FakeClient(route))
     monkeypatch.setattr(data_cli, "now", lambda: NOW)
     return routes
+
+
+def test_tests_cannot_reach_a_shared_data_directory():
+    """A swarm worktree exports LAB_DATA_DIR; the autouse fixture must hide it from every test."""
+    assert "LAB_DATA_DIR" not in os.environ
 
 
 def test_defaults_are_real():

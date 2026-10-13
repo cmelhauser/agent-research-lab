@@ -55,7 +55,12 @@ def audit_source(agent_dir: Path) -> None:
 
 
 def load_module(agent_dir: Path):
-    """Import the agent's tools/strategy.py."""
+    """Import the agent's tools/strategy.py.
+
+    The tools folder is on the import path while the module loads, so a strategy may import
+    sibling modules there (for example component strategies it combines). Those siblings are
+    forgotten afterwards, so another version of the same agent loaded later gets its own.
+    """
     path = agent_dir / TOOL
     if not path.exists():
         raise DataError(f"{path} does not exist")
@@ -65,7 +70,14 @@ def load_module(agent_dir: Path):
     # Registered before running, as the import system does: dataclasses and typing look the
     # module up by name, so `from __future__ import annotations` plus @dataclass fails without it.
     sys.modules[name] = module
-    spec.loader.exec_module(module)
+    known = set(sys.modules)
+    sys.path.insert(0, str(path.parent))
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.path.remove(str(path.parent))
+        for added in set(sys.modules) - known:
+            sys.modules.pop(added, None)
     return module
 
 

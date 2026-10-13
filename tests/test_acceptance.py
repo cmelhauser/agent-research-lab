@@ -3,6 +3,7 @@
 import importlib.util
 import json
 import math
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -91,6 +92,21 @@ def test_strategies_may_use_dataclasses_with_postponed_annotations(tmp_path):
     agent = make_agent(tmp_path, DATACLASS_STRATEGY)
     bars = random_bars(20)
     assert acceptance.load_strategy(agent)(bars).eq(1.0).all()
+
+
+def test_strategies_may_import_sibling_modules_and_versions_do_not_collide(tmp_path):
+    def agent_with(root, factor):
+        source = "from helper import FACTOR\n\n\ndef positions(bars):\n    return bars['close'] * FACTOR\n"
+        agent = make_agent(root, source)
+        (agent / "tools" / "helper.py").write_text(f"FACTOR = {factor}\n", encoding="utf-8")
+        return agent
+
+    bars = random_bars(5)
+    first = acceptance.load_strategy(agent_with(tmp_path / "a", 1))
+    second = acceptance.load_strategy(agent_with(tmp_path / "b", 3))
+    assert (second(bars) / first(bars)).round(6).eq(3.0).all()
+    assert "helper" not in sys.modules
+    assert str(tmp_path / "a" / "agent" / "tools") not in sys.path
 
 
 def test_load_strategy_errors(tmp_path):

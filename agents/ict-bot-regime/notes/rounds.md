@@ -468,3 +468,72 @@ entry/exit events -- e.g. liquidity sweeps or order-block retests inside
 a stable bias -- rather than relying on bias flips and vol-regime
 crossings for trade count, which is what all of this round's tuning
 pressure went toward instead).
+
+## Round 2
+
+Hypothesis: round 1 scored `dsr=0.075` (needs 0.95) and `fold_win_share
+=0.50` (needs 0.70), down from dev's `0.75`, despite `max_drawdown`
+having wide headroom (0.049 of the 0.20 cap). Before chasing that
+headroom, checked whether it was actionable: `exposure` is already
+~0.997 (the strategy is at full absolute notional on almost every bar),
+and the position is hard-clipped to [-1, 1], so there is no room left to
+size up further -- the headroom reflects that the strategy is usually
+*right enough, often enough* to avoid big drawdowns while fully
+invested, not that it is under-sized. Tried two direct generalization
+levers on development data first and rejected both: (1) re-arming the
+OTE entry ramp on every local confirming BOS instead of only on HTF bias
+flips, to add more genuinely ICT-timed trades within a stable regime --
+hurt `sharpe_annual` and `fold_win_share` at every `HTF_RULE` tried
+(8h/12h/1D); (2) widening `HTF_SWING` the way round 5 widened the
+*local* structure swing (one of the few changes in this family that
+held up out of sample) -- no plateau, worse at every value above 2.
+Neither is in the diff.
+
+Change: `tools/strategy.py` replaces the hand-rolled ATR-expanding-
+quantile regime gate with a causal GARCH(1,1) variance-regime gate
+(`_garch_regime_multiplier`, `lab.research.regime.garch_variance` +
+`high_vol_flags`, refit on an expanding window). This is the other named
+option in the goal's own architecture ("causal volatility targeting *or*
+a GARCH regime filter sets the size") rather than a new layer, and the
+substitution has a specific generalization argument the ATR-quantile
+version lacked: GARCH's variance forecast is a model of the market's own
+current turbulence relative to its recent conditional variance, whereas
+an expanding quantile of raw ATR keeps comparing today's ATR to whatever
+absolute level of chop happened to dominate the (specific, non-
+stationary) history seen so far. `TARGET_VOL`-based vol targeting is
+untouched; this only replaces the discrete high-vol damp on top of it.
+
+Checked on `dev/check_strategy.py` (development bars, pre-2023):
+`assert_causal` passes for `positions()` and all three `ablations()`
+entries, each of which still scores lower `sharpe_annual` than the full
+strategy (`no_regime=-0.09`, `no_htf=0.71`, `no_ict=0.51`, vs.
+`positions()=1.32`). Swept `GARCH_QUANTILE` in [0.5, 0.9] x `GARCH_DAMP`
+in [0.0, 0.5] in a scratch script (removed after): `fold_win_share=0.75`
+(matching round 1's dev value) holds across a broad rectangle --
+`GARCH_QUANTILE` in [0.7, 0.8] x `GARCH_DAMP` in [0.26, 0.38] -- not a
+single point, and `sharpe_annual` rises smoothly across that rectangle
+from round 1's dev baseline (1.297) to a plateau around 1.32-1.33; picked
+`GARCH_QUANTILE=0.75`, `GARCH_DAMP=0.3` near its middle
+(`sharpe_annual=1.324, max_drawdown=0.0153, trades=294,
+fold_win_share=0.75`). Timed the GARCH refit (`refit_every=250`): ~1.6s
+for a full run over 11,724 dev bars, ~6s for the 6 `assert_causal` runs
+combined -- comfortably inside the 900s eval timeout even scaled to the
+larger dev+validation bar count the eval uses. `ruff check`/`ruff format
+--check` clean.
+
+Risk: this still only targets the *mechanism* behind the regime gate's
+generalization, not fold_win_share directly -- dev's `fold_win_share`
+is unchanged at 0.75 (it was already passing there), so there is no
+direct dev evidence this closes the validation gap, only the indirect
+argument that a relative-to-itself GARCH forecast should track regime
+shifts more consistently across differently-shaped periods than an
+absolute ATR quantile. `dsr` needs roughly a multiple of the current
+per-period Sharpe (per round 1-6's trial-variance analysis for the
+sibling agent); a size-layer substitution with a broad dev plateau is
+the lowest-risk kind of change available (same role, same place in the
+pipeline, not a new regime-level overlay fit to one price path, which is
+exactly what collapsed out-of-sample for the sibling agent's round 6),
+but it is still a modest, not transformative, change -- if GARCH's MLE
+refit behaves very differently on the validation period's volatility
+shape than on development's, this could underperform the ATR-quantile
+version it replaced.

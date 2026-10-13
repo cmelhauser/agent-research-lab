@@ -8,11 +8,14 @@ guarding against chop. This strategy keeps the three jobs separate, in the
 order the goal names them:
 
 1. **Size** -- causal, ATR-based volatility targeting (`TARGET_VOL`), damped
-   further by a self-calibrating volatility *regime* gate
-   (`_vol_regime_multiplier`): an expanding quantile of ATR-as-fraction-of-
-   price, so size backs off once volatility sits in the top
-   `VOL_REGIME_QUANTILE` of everything seen so far, relative to whatever
-   regime the market is in rather than one fixed absolute threshold.
+   further by a causal GARCH(1,1) regime gate (`_garch_regime_multiplier`,
+   `lab.research.regime`): the model is refit on an expanding window and its
+   one-step variance forecast at bar t uses only returns up to t, so size
+   backs off once that forecast sits in the top `GARCH_QUANTILE` of its own
+   expanding history -- a forecast of *how turbulent the market itself
+   expects to be right now*, not a fixed absolute ATR level that would read
+   "turbulent" differently depending on which multi-year slice of BTC's
+   history happens to set the threshold.
 
 2. **Direction** -- a higher-timeframe bias, built by resampling the 4-hour
    bars into complete `HTF_RULE`-sized candles (`_build_htf_trend`) and
@@ -56,6 +59,7 @@ import numpy as np
 import pandas as pd
 
 from lab.features.ict import IctParams, ict_features
+from lab.research.regime import garch_variance, high_vol_flags
 
 HTF_RULE = "8h"  # calendar rule the higher-timeframe bias is resampled to
 HTF_BARS_PER_DAY = 2  # 8h / 4h; a candle short of this many bars is incomplete and dropped
@@ -69,9 +73,10 @@ TARGET_VOL = 0.0015  # ATR-as-fraction-of-price behind one unit of exposure
 REBALANCE_BAND = 0.18  # minimum change in target exposure before re-trading
 OTE_ENTRY_SCALE = 0.10  # size held on a new bias until it pulls back into its OTE zone
 OTE_ENTRY_TIMEOUT = 10  # bars to wait for that pullback before taking full size anyway
-VOL_REGIME_QUANTILE = 0.6  # damp size once vol is above this share of its own trailing history
-VOL_REGIME_DAMP = 0.2  # size multiplier applied in that high-vol regime
-VOL_REGIME_MIN_PERIODS = 250  # bars of history before the regime gate turns on
+GARCH_QUANTILE = 0.75  # damp size once the GARCH variance forecast is above this trailing share
+GARCH_DAMP = 0.3  # size multiplier applied in that high-vol regime
+GARCH_MIN_OBS = 500  # bars of returns before the first GARCH fit
+GARCH_REFIT_EVERY = 250  # bars between GARCH refits
 
 Positions = Callable[[pd.DataFrame], pd.Series]
 
@@ -153,13 +158,15 @@ def _entry_ramp(bars: pd.DataFrame, features: pd.DataFrame, direction: np.ndarra
     return np.where(in_ote | timed_out, 1.0, OTE_ENTRY_SCALE)
 
 
-def _vol_regime_multiplier(vol: pd.Series) -> np.ndarray:
-    """1.0, except `VOL_REGIME_DAMP` where vol is in the top `VOL_REGIME_QUANTILE`
-    of its own expanding history -- a relative, self-calibrating risk-off.
+def _garch_regime_multiplier(bars: pd.DataFrame) -> np.ndarray:
+    """1.0, except `GARCH_DAMP` where the GARCH(1,1) variance forecast is in the
+    top `GARCH_QUANTILE` of its own expanding history so far -- a forecast of the
+    market's own current turbulence relative to itself, not a fixed ATR level.
     """
-    threshold = vol.expanding(min_periods=VOL_REGIME_MIN_PERIODS).quantile(VOL_REGIME_QUANTILE)
-    high_vol = (vol >= threshold) & threshold.notna()
-    return np.where(high_vol.to_numpy(), VOL_REGIME_DAMP, 1.0)
+    returns = bars["close"].pct_change().fillna(0.0)
+    variance = garch_variance(returns, min_obs=GARCH_MIN_OBS, refit_every=GARCH_REFIT_EVERY)
+    flags = high_vol_flags(variance, quantile=GARCH_QUANTILE, min_periods=GARCH_MIN_OBS)
+    return np.where(flags.fillna(False).to_numpy(), GARCH_DAMP, 1.0)
 
 
 def _position_pipeline(
@@ -171,7 +178,7 @@ def _position_pipeline(
     direction = _build_htf_trend(bars) if use_htf else np.ones(len(bars))
     if use_regime:
         scale = (TARGET_VOL / vol).clip(upper=1.0).fillna(0.0).to_numpy(dtype=float)
-        regime = _vol_regime_multiplier(vol)
+        regime = _garch_regime_multiplier(bars)
     else:
         scale = np.ones(len(bars))
         regime = np.ones(len(bars))

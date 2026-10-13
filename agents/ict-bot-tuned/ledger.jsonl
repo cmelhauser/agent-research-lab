@@ -1,2 +1,4 @@
 {"actor": "user", "env": "local", "parent": "ict-crypto-bot", "ts": "2026-10-13T00:49:56.217548+00:00", "type": "registered"}
 {"actor": "user", "env": "local", "note": "inherited from ict-crypto-bot", "previous": null, "sha256": "7b9b5cf8be08c6918ea6d7b29d7bec81661851ece32f5511236c9707fc2ae005", "ts": "2026-10-13T00:49:56.222760+00:00", "type": "evals_locked"}
+{"actor": "user", "detail": "training run started", "env": "local", "status": "training", "ts": "2026-10-13T01:20:47.847039+00:00", "type": "status"}
+{"actor": "user", "base_sha": "4871185", "budget": {"max_iterations": 8, "max_parallel": 1, "min_delta": 1e-09, "plateau_patience": 2}, "env": "local", "run_id": "44c417de", "ts": "2026-10-13T01:20:47.847376+00:00", "type": "train_started"}

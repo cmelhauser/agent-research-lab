@@ -93,6 +93,10 @@ def _apply_rebalance_band(target: np.ndarray, band: float) -> np.ndarray:
     return held
 
 
+def _held_trend(features: pd.DataFrame) -> np.ndarray:
+    return features["trend"].replace(0, np.nan).ffill().fillna(0.0).to_numpy(dtype=float)
+
+
 def _bars_since_flip(trend: np.ndarray) -> np.ndarray:
     """Bars elapsed since `trend` last changed value (0 on the bar it changes)."""
     out = np.zeros(len(trend))
@@ -144,10 +148,8 @@ def _positions(bars: pd.DataFrame, drop: frozenset[str] = frozenset()) -> pd.Ser
     """
     features = ict_features(bars, STRUCTURE_PARAMS)
     n = len(bars)
-    if "ict" not in drop:
-        trend = features["trend"].replace(0, np.nan).ffill().fillna(0.0).to_numpy(dtype=float)
-    else:
-        trend = np.ones(n)  # no directional read: always long, same sizing pipeline otherwise
+    # Dropping "ict" means no directional read: always long, same sizing pipeline otherwise.
+    trend = _held_trend(features) if "ict" not in drop else np.ones(n)
     vol = features["atr"] / bars["close"]
     if "vol_target" not in drop:
         scale = (TARGET_VOL / vol).clip(upper=1.0).fillna(0.0).to_numpy(dtype=float)

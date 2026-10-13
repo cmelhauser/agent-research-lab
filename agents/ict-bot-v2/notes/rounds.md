@@ -611,3 +611,12 @@ regime). Dev Sharpe 1.53 -> 1.55, trades 274 unchanged, drawdown 0.011, all
 five ablations still worse than full (no_regime 1.43). Small, expected-sign.
 Risk: effect is marginal; dsr may stay below 0.5. Next: look for a better
 direction signal, not more sizing tweaks.
+
+## ict-bot-v2 round 2
+
+Hypothesis: a multi-scale vote on market-structure trend (swings 5 plus 3 and 8)
+would reduce whipsaw flips. Dev: Sharpe 1.47 vs 1.55, trades 300 vs 274, so
+worse. Reverted (code removed, behaviour identical to round 1).
+All ablations still worse than full with it on. Risk: no score change expected;
+dead-ish code path kept small. Next: try a different signal (e.g. premium/discount
+filter), not swing scale.

@@ -1,5 +1,7 @@
 # Agent Research Lab: Plan
 
+The idea for this lab and the inspiration for the repository come primarily from bvanhou.
+
 ## 1. What "training" means here
 
 We don't change model weights. Claude models can't be fine-tuned with a Claude subscription. An agent "learns" by improving the files that define it:

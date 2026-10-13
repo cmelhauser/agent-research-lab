@@ -4,6 +4,10 @@ A testbed for training AI agents by iteration, then cloning, swarming and deploy
 
 The first real agent will be a Bitcoin trading bot built on ICT ("Inner Circle Trader") concepts, combined with crypto-wide and macroeconomic signals. The plan is in [docs/PLAN.md](docs/PLAN.md).
 
+## Credit
+
+The idea for this lab, an agent testbed that trains agents by iterating on their files against hidden acceptance tests, and the inspiration for the repository come primarily from **bvanhou**. The implementation and its design choices here (the ledger, the guard, the overfitting controls, the trading research) are this project's own, and any mistakes are ours.
+
 ## How it works
 
 - **Agents** live in `agents/<name>/`:

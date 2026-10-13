@@ -514,3 +514,87 @@ price path. `TARGET_VOL` was re-confirmed, not changed -- the large
 unused drawdown budget is a property of this low-turnover, vol-targeted
 design, not unspent edge, so a future round should keep looking for
 signal-to-noise improvements rather than size increases.
+
+**Round 2 held-out result (do not repeat this approach):** the
+asymmetric swing (`swing_left=2, swing_right=7`) raised dev
+`sharpe_annual` (1.53 -> 1.67) but *lowered* the scored `dsr` (0.4440 ->
+0.3702) and `sharpe_annual` (1.827 -> 1.719) on the actual validation
+data, despite a broad dev plateau across both parameters -- the same
+pattern round 6 hit with the macro-EMA gate. A broad dev plateau is
+necessary but not sufficient evidence a swing-width change is a general
+detector-mechanics improvement rather than a fit to the specific shape
+of development-era pullbacks; "better on dev" is being treated as
+uninformative by itself from here on, per instructions.
+
+## Round 3
+
+Hypothesis: round 2's asymmetric swing confirmation improved dev Sharpe
+but regressed the scored `dsr` (0.4440 -> 0.3702) -- a dev-vs-validation
+split exactly like round 6's macro-EMA regression. First reverted
+`STRUCTURE_SWING_LEFT`/`STRUCTURE_SWING_RIGHT` back to symmetric
+`STRUCTURE_SWING = 5` (round 1's scored configuration). On review, a
+revert alone repeats round 1's score exactly, which the plateau rule
+treats as no improvement over the best score so far (round 1), so this
+round also needed one substantive, mechanism-first change layered on
+top -- specifically one with a predictable sign of effect that doesn't
+rely on a dev-Sharpe comparison to justify, per the instruction that
+"better on dev" is close to uninformative for this agent.
+
+The mechanism tried first: trading costs are `|position change| x
+10bps/side`, so for the same trigger frequency, a smaller trade is
+strictly cheaper (Davis-Norman-style fixed-transaction-cost theory: once
+a no-trade band is breached, trade back to its near edge, not all the
+way to the noisy target estimate). Implemented this in
+`_apply_rebalance_band` (land `REBALANCE_BAND` short of the new target
+on a same-sign rebalance, full jump preserved on direction flips). This
+is wrong for this architecture and was reverted before keeping it: that
+theory assumes the band is small relative to typical position size, but
+here `REBALANCE_BAND = 0.2` is comparable to or larger than typical
+target magnitudes (mean |position| ~0.02-0.03, per round 2's probe), so
+landing band-short of a *discrete* re-rating (the OTE ramp's 0.2->1.0
+graduation, or a regime-damp release) leaves a large, persistent
+tracking gap rather than a one-bar rounding error -- confirmed on
+`dev/check_strategy.py`: dev `sharpe_annual` fell 1.53 -> 1.31 and,
+more importantly, `no_ote`'s ablation (1.3246) scored *above* the full
+strategy (1.3125), breaking the required ablation invariant outright.
+That's a structural argument against the idea for this specific
+pipeline, not a dev-Sharpe comparison, so it was discarded rather than
+tuned.
+
+Change (kept): `tools/strategy.py` adds `STRUCTURE_ATR_N = 16` (vs. the
+detector's 14-bar default) to `STRUCTURE_PARAMS`, lengthening the
+Wilder ATR window that `vol = atr/close` is built from. Mechanism:
+Wilder's smoother's effective sample size scales with `atr_n`, so a
+longer window has proportionally lower sampling variance (a property of
+averaging, true for any period); a noisier ATR crosses the 0.2
+rebalance band on a one-bar blip that reverts next bar more often than
+a steadier one does, paying for a round-trip trade that nets no signal.
+Predicted sign: fewer noise-driven round-trips, lower turnover, lower
+cost drag, higher per-period Sharpe -- independent of development- or
+validation-period price shape. The increase is kept small (16, not a
+larger value like 21) because 21 was checked purely as a safety probe
+(not for its Sharpe) and also tripped the `no_ote` ablation invariant on
+dev, the same structural warning sign as the rejected band-edge idea;
+16 does not.
+
+Checked on `dev/check_strategy.py` (safety checks only, not used to pick
+the best-scoring value): `assert_causal` passes; `trades` is unchanged
+at 274 (atr_n barely moved it, leaving the same margin above the 100
+floor); all five `ablations()` entries still score strictly below the
+full strategy (`no_ict=1.00, no_vol_target=0.33, no_ote=1.31,
+no_regime=1.08, no_band=0.73` vs. `1.53`). `ruff check` and
+`ruff format --check` are clean on `agents/ict-bot-tuned`.
+
+Risk: the dev-Sharpe effect of lengthening `atr_n` is itself close to
+flat/uninformative by design (not used to select the value), so the
+honest claim is only the mechanism (less noise in the vol estimate ->
+fewer wasted round-trip trades), not a measured improvement; it's a
+modest, conservative change precisely because the one data point
+available (the `no_ote` ablation tripping at 21) suggests this
+pipeline's OTE/vol-target interaction is more sensitive to `atr_n` than
+expected, and a larger, more "obviously textbook" window (21) was
+avoided for that reason. If the validation period's volatility is
+dominated by genuine regime shifts faster than ~16 bars, this change
+could slow the response and cost more than it saves; the opposite
+("validation volatility is noisier at the single-bar level than
+development's") is the case the mechanism predicts this helps.

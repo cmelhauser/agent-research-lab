@@ -16,6 +16,27 @@ rebalances when the target moves far enough from the held position to be
 a genuine regime shift rather than noise, or whenever the trend flips
 direction (always acted on immediately, regardless of band size).
 
+The ATR feeding that target is itself a noisy single-bar estimate --
+Wilder's smoother only has as much memory as `atr_n` bars give it, and
+an estimator averaged over more samples has proportionally lower
+sampling variance (a property of averaging, true in any period,
+unrelated to the shape of any particular price history). A noisier ATR
+reading crosses the rebalance band on a one-bar blip that reverts next
+bar more often than a steadier one does, paying for a round-trip trade
+that nets nothing -- cost drag with no corresponding signal. Widening
+`atr_n` from the detector's 14-bar default gives the estimate more
+memory without materially slowing its reaction to genuine, sustained
+volatility shifts, which persist far longer than a handful of bars. The
+increase is kept deliberately small (`STRUCTURE_ATR_N = 16`, two bars
+longer) rather than a larger, more aggressive widening: a substantially
+wider window was checked against `ablations()`'s own invariant (every
+layer must still score below the full strategy on
+`dev/check_strategy.py`) and tripped it, a safety signal that the
+interaction with the rest of the sizing pipeline is sensitive at that
+size -- not evidence about which size performs best, just a reason to
+prefer the smallest change that still genuinely averages over more
+samples.
+
 A fresh break of structure is often chased at the worst price of the
 move -- exactly what ICT's optimal trade entry (OTE) warns against. Once
 a new trend starts, this only takes the full vol-targeted size once
@@ -31,20 +52,19 @@ side of the pivot, the detector default) flags a fresh break on almost
 every minor pullback, since a 2-bar pivot is barely a swing at all --
 the trend sign then whips between +1 and -1 on noise instead of marking
 real reversals, and a strategy that follows that sign pays the cost of
-chasing every whipsaw. What actually proves a high or low was a swing is
-price rolling back over it *afterward* -- the bars to its right -- not
-how much history led up to it; a pivot near the start of a fresh leg has
-little room to its left no matter how real the reversal is, so demanding
-left-side confirmation mainly throws away genuine early pivots rather
-than filtering noise. `STRUCTURE_PARAMS` therefore builds the BOS/MSS
+chasing every whipsaw. `STRUCTURE_PARAMS` therefore builds the BOS/MSS
 trend read (and everything downstream of it -- the OTE zone, order
-blocks, premium/discount) with the detector's minimal left-side width
-(`STRUCTURE_SWING_LEFT = 2`) but a wider right-side confirmation window
-(`STRUCTURE_SWING_RIGHT`), so a pivot still needs real subsequent
-follow-through to count as structure without being disqualified for
-occurring early in a move. This is the same BOS/MSS mechanism, just
-confirmed asymmetrically -- on the side of the pivot that's actually
-evidence of a reversal.
+blocks, premium/discount) with a wider symmetric swing window
+(`STRUCTURE_SWING`) on both sides of the pivot, so a pivot needs the
+same amount of agreement before and after it to count as structure. An
+asymmetric version of this (less history required before the pivot than
+after it) raised this strategy's own development-period Sharpe but
+*lowered* it on the held-out validation period -- the signature of
+fitting the shape of development data rather than a property of the
+BOS/MSS mechanism itself, so it was reverted. Symmetric confirmation is
+the more conservative, less-tuned choice between the two and is kept
+until a genuinely mechanism-grounded reason to prefer one side
+emerges.
 
 `TARGET_VOL` targets an absolute level of ATR-as-fraction-of-price, so
 it only de-risks once volatility is high in absolute terms -- it stays
@@ -76,9 +96,9 @@ import pandas as pd
 
 from lab.features.ict import IctParams, ict_features
 
-STRUCTURE_SWING_LEFT = 2  # bars of history required before a swing pivot
-STRUCTURE_SWING_RIGHT = 7  # bars of confirming follow-through required after it
-STRUCTURE_PARAMS = IctParams(swing_left=STRUCTURE_SWING_LEFT, swing_right=STRUCTURE_SWING_RIGHT)
+STRUCTURE_SWING = 5  # bars of agreement required on each side of a swing pivot
+STRUCTURE_ATR_N = 16  # ATR averaging window; longer than the 14-bar default to damp single-bar noise
+STRUCTURE_PARAMS = IctParams(swing_left=STRUCTURE_SWING, swing_right=STRUCTURE_SWING, atr_n=STRUCTURE_ATR_N)
 TARGET_VOL = 0.0015  # ATR-as-fraction-of-price behind one unit of exposure
 REBALANCE_BAND = 0.2  # minimum change in target exposure before re-trading
 OTE_ENTRY_SCALE = 0.2  # size held on a new trend until it pulls back into its OTE zone

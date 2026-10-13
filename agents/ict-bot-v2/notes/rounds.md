@@ -620,3 +620,16 @@ worse. Reverted (code removed, behaviour identical to round 1).
 All ablations still worse than full with it on. Risk: no score change expected;
 dead-ish code path kept small. Next: try a different signal (e.g. premium/discount
 filter), not swing scale.
+
+## ict-bot-v2 round 3
+
+Hypothesis: a premium/discount filter (damp size when long in premium or short
+in discount, using `range_position`) would improve entry quality. Probed with
+`dev/probe_pd.py` (threshold 0.5/0.8/0.95 x damp 1.0/0.5/0.2): every damp<1
+lowered dev Sharpe (1.55 -> 1.13-1.23 at damp 0.5, 0.35-0.75 at 0.2) and raised
+trades from 274 to ~1500, since the multiplier toggles around the rebalance
+band. Consistent with the earlier-round finding that BTC trends live in
+premium/discount extremes. Rejected; strategy.py unchanged (identical to round 1,
+ablations unchanged). Only addition: dev/probe_pd.py. Expect no score change.
+Next: untried ICT ideas are session/kill-zone timing (weak on 4h bars) and
+breaker/mitigation exits; sizing and structure-width are exhausted.

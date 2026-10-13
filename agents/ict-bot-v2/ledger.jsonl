@@ -1,2 +1,3 @@
 {"actor": "user", "env": "local", "parent": "ict-bot-tuned", "ts": "2026-10-13T14:00:49.211253+00:00", "type": "registered"}
 {"actor": "user", "env": "local", "note": "inherited from ict-bot-tuned", "previous": null, "sha256": "7b9b5cf8be08c6918ea6d7b29d7bec81661851ece32f5511236c9707fc2ae005", "ts": "2026-10-13T14:00:49.213465+00:00", "type": "evals_locked"}
+{"actor": "evaluator", "env": "local", "evals_sha256": "7b9b5cf8be08c6918ea6d7b29d7bec81661851ece32f5511236c9707fc2ae005", "git_sha": "837bc48", "passed": false, "primary": 0.42699957682821, "scorecard": "runs/2026-10-13T140513Z-ae06aab1-eval.json", "trial": 1, "ts": "2026-10-13T14:05:13.163357+00:00", "type": "eval"}

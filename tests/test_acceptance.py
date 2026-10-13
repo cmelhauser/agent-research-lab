@@ -5,6 +5,7 @@ import json
 import math
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import pytest
 from fakes import random_bars
@@ -12,6 +13,7 @@ from fakes import random_bars
 from lab.backtest import acceptance
 from lab.data.store import EVENT_TIME, Store
 from lab.errors import DataError, LookAheadError
+from lab.ledger import Ledger
 from lab.research import dev
 from lab.research.split import VALIDATION_START
 from lab.spec import load_spec
@@ -71,6 +73,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+import numpy as np
 import pandas as pd
 
 
@@ -125,6 +128,32 @@ def test_evaluate_scores_validation_only(tmp_path, bridge_store):
     assert 0 <= metrics["dsr"] <= metrics["psr"] <= 1
     assert metrics["trades"] > 0
     assert 0 <= metrics["fold_win_share"] <= 1
+    assert math.isfinite(metrics["alpha_t"])
+
+
+def test_alpha_t_is_zero_for_a_tiny_period_and_positive_for_a_real_edge():
+    flat = acceptance.Period(pd.Series([0.0, 0.0]), pd.Series([0.0, 0.0]), 0, 0.0, 2190.0)
+    assert acceptance.alpha_t(flat) == 0.0
+    rng = np.random.default_rng(0)
+    market = pd.Series(rng.normal(0, 0.01, 2000))
+    edge = acceptance.Period(0.5 * market + 0.0005 + rng.normal(0, 0.002, 2000), market, 5, 1.0, 2190.0)
+    assert acceptance.alpha_t(edge) > 5
+    constant = acceptance.Period(pd.Series([0.001] * 50), pd.Series([0.001] * 50), 1, 1.0, 2190.0)
+    assert acceptance.alpha_t(constant) == 0.0
+
+
+def test_family_siblings_count_toward_the_trial_total(tmp_path):
+    agents = tmp_path / "agents"
+    for name, evals in (("root", 3), ("clone", 2)):
+        (agents / name).mkdir(parents=True)
+        (agents / name / "spec.yaml").write_text("x")
+        ledger = Ledger(agents / name)
+        ledger.ensure_registered(parent=None if name == "root" else "root")
+        for trial in range(evals):
+            ledger.append("eval", trial=trial + 1, passed=False, git_sha="abc", evals_sha256="x", primary=0)
+    assert acceptance.prior_evaluations(agents / "clone", []) == 5
+    assert acceptance.prior_evaluations(agents / "clone", [0.0] * 9) == 9
+    assert acceptance.prior_evaluations(tmp_path / "elsewhere" / "a", [0.0, 0.1]) == 2
 
 
 def test_every_earlier_trial_deflates_more(tmp_path, bridge_store):

@@ -9,7 +9,7 @@ import yaml
 from conftest import git, lab
 from fakes import random_bars
 
-from lab.backtest import ablation, acceptance, cli, holdout, overfit
+from lab.backtest import ablation, acceptance, cli, holdout, lineage, overfit
 from lab.backtest.engine import Costs
 from lab.cli import EXIT_ERROR, EXIT_NOT_PASSED, EXIT_OK
 from lab.data.store import EVENT_TIME, Store
@@ -128,21 +128,21 @@ def test_promotion_conditions(family):
 
 def test_family_collects_every_evaluation(family):
     root, sha = family
-    assert overfit.root_of(root, "bot-clone") == "bot"
-    assert overfit.root_of(root, "bot") == "bot"
-    found = overfit.collect_family(root, "bot-clone")
+    assert lineage.root_of(root, "bot-clone") == "bot"
+    assert lineage.root_of(root, "bot") == "bot"
+    found = lineage.collect_family(root, "bot-clone")
     assert found.evaluations == 5
     assert len(found.strategies) == 5
-    assert overfit.Trial("bot-clone", sha) in found.strategies
-    assert overfit.collect_family(root, "bot") == found
+    assert lineage.Trial("bot-clone", sha) in found.strategies
+    assert lineage.collect_family(root, "bot") == found
 
 
 def test_unrelated_agents_are_not_in_the_family(family):
     root, _ = family
     write_agent(root, "stranger", None, 2)
     record_eval(root, "stranger", 1)
-    assert overfit.collect_family(root, "bot").evaluations == 5
-    assert overfit.collect_family(root, "stranger").evaluations == 1
+    assert lineage.collect_family(root, "bot").evaluations == 5
+    assert lineage.collect_family(root, "stranger").evaluations == 1
 
 
 def test_collect_family_skips_dirty_and_duplicate_code(family):
@@ -152,26 +152,26 @@ def test_collect_family_skips_dirty_and_duplicate_code(family):
     ledger.append("eval", trial=9, passed=False, git_sha=f"{sha}-dirty", evals_sha256=LOCK, primary=0)
     ledger.append("eval", trial=10, passed=False, git_sha=sha, evals_sha256=LOCK, primary=0)
     ledger.append("eval", trial=11, passed=False, git_sha=None, evals_sha256=LOCK, primary=0)
-    found = overfit.collect_family(root, "bot")
+    found = lineage.collect_family(root, "bot")
     assert found.evaluations == 8
     assert len(found.strategies) == 5
 
 
 def test_root_of_survives_a_missing_parent_and_a_cycle(tmp_path):
     write_agent(tmp_path, "orphan", "gone", 3)
-    assert overfit.root_of(tmp_path, "orphan") == "orphan"
+    assert lineage.root_of(tmp_path, "orphan") == "orphan"
     write_agent(tmp_path, "a", "b", 3)
     write_agent(tmp_path, "b", "a", 3)
-    assert overfit.root_of(tmp_path, "a") in {"a", "b"}
+    assert lineage.root_of(tmp_path, "a") in {"a", "b"}
 
 
 def test_export_and_returns_reproduce_the_committed_code(family, store, tmp_path):
     root, sha = family
-    trial = overfit.Trial("bot-clone", sha)
+    trial = lineage.Trial("bot-clone", sha)
     exported = overfit.export_tools(root, trial, tmp_path / "out")
     assert "LOOKBACK = 5" in (exported / "tools" / "strategy.py").read_text()
     with pytest.raises(DataError, match="cannot export"):
-        overfit.export_tools(root, overfit.Trial("bot-clone", "deadbeef"), tmp_path / "out2")
+        overfit.export_tools(root, lineage.Trial("bot-clone", "deadbeef"), tmp_path / "out2")
     bars = acceptance.dev.training_bars("4h", store)
     returns = overfit.trial_returns(root, trial, bars, Costs(), VALIDATION_START)
     direct = acceptance.period_of(
@@ -183,13 +183,13 @@ def test_export_and_returns_reproduce_the_committed_code(family, store, tmp_path
 def test_family_check(family, store):
     root, sha = family
     bars = acceptance.dev.training_bars("4h", store)
-    result = overfit.family_check(root, overfit.Trial("bot-clone", sha), bars, Costs(), VALIDATION_START)
+    result = overfit.family_check(root, lineage.Trial("bot-clone", sha), bars, Costs(), VALIDATION_START)
     assert result.n_trials == acceptance.BASE_TRIALS + 5
     assert 0 <= result.dsr <= 1
     assert 0 <= result.pbo.pbo <= 1
     assert result.pbo.splits == 12870
     with pytest.raises(DataError, match="never scored"):
-        overfit.family_check(root, overfit.Trial("bot", "abc"), bars, Costs(), VALIDATION_START)
+        overfit.family_check(root, lineage.Trial("bot", "abc"), bars, Costs(), VALIDATION_START)
 
 
 def test_family_check_needs_two_strategies(tmp_path, store):
@@ -200,7 +200,7 @@ def test_family_check_needs_two_strategies(tmp_path, store):
     sha = record_eval(root, "bot", 1)
     bars = acceptance.dev.training_bars("4h", store)
     with pytest.raises(DataError, match="at least two"):
-        overfit.family_check(root, overfit.Trial("bot", sha), bars, Costs(), VALIDATION_START)
+        overfit.family_check(root, lineage.Trial("bot", sha), bars, Costs(), VALIDATION_START)
 
 
 def test_ablations(tmp_path, store):
@@ -279,8 +279,9 @@ def test_the_holdout_runs_once(family, store, monkeypatch):
     monkeypatch.setattr(holdout, "HOLDOUT_START", pd.Timestamp("2023-03-01", tz="UTC"))
     spec = load_spec(root / "agents" / "bot-clone")
     outcome = holdout.run_holdout(root, spec, store)
-    assert set(outcome) == {"metrics", "passed", "n_trials"}
-    assert outcome["passed"] is False  # the test spec demands an impossible Sharpe
+    assert set(outcome) == {"metrics", "pooled", "passed", "failures", "n_trials"}
+    assert outcome["passed"] is False
+    assert any("is below" in f for f in outcome["failures"])
     recorded = Ledger(spec.path).state().holdouts
     assert len(recorded) == 1
     assert recorded[0]["n_trials"] == acceptance.BASE_TRIALS + 5
@@ -323,8 +324,20 @@ def test_cli_holdout_when_every_gate_passes(family, store, capsys, monkeypatch):
     assert code == EXIT_NOT_PASSED  # the toy spec asks for an impossible Sharpe
     report = (root / "docs" / "research" / "results" / "holdout-bot-clone.md").read_text()
     assert "Holdout result: bot-clone" in report
-    assert "**not met**" in report
+    assert "**not certified**" in report
+    assert "| metric | holdout only | pooled |" in report
     assert "wrote" in capsys.readouterr().out
     assert Ledger(root / "agents" / "bot-clone").state().holdouts
     assert run_backtest(root, store, "holdout", "bot-clone", "--confirm-one-shot") == EXIT_ERROR
     assert "already run" in capsys.readouterr().err
+
+
+def test_certification_needs_pooled_dsr_pooled_alpha_and_a_positive_holdout():
+    strong = {"dsr": 0.9, "alpha_t": 2.5}
+    good_holdout = {"sharpe_period": 0.02}
+    assert holdout.certify(strong, good_holdout) == holdout.Certification(True, [])
+    weak = holdout.certify({"dsr": 0.6, "alpha_t": 1.0}, good_holdout)
+    assert not weak.certified
+    assert len(weak.failures) == 2
+    negative = holdout.certify(strong, {"sharpe_period": -0.001})
+    assert negative.failures == ["the holdout alone has a non-positive Sharpe"]

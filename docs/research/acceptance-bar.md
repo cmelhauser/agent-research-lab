@@ -22,6 +22,10 @@ Question: are Deflated Sharpe ≥ 0.95 and `fold_win_share ≥ 0.7` the right ba
 3. **`fold_win_share` measures beta to a rally, not skill.** Against always-long BTC in 2023-24, a simulated strategy with zero skill and full BTC exposure passes 16% of the time, while one with a true Sharpe of 1 and no BTC exposure passes 4%. Position scale can't change it, which is why four trials of sizing work left it fixed.
 4. **Trial count matters less than it looks.** Going from 10 to 170 independent trials raises the required Sharpe from 3.0 to 3.8, because the penalty grows with log N. Measured correlation between the 18 family strategies is 0.41 (about 3 independent), but between the 27 baseline signal variants it is only 0.06, so honest counting does not shrink N much.
 
+## Adopted: the two-stage bar
+
+Adopted by the project owner and implemented for the `ict-bot-v2` lineage (clone of `ict-bot-tuned`, started from its best-scoring commit). Stage A is the spec's four criteria; stage B is `lab/backtest/holdout.py` (`SCREEN_DSR`, `CERTIFY_DSR`, `CERTIFY_ALPHA_T`). Older lineages keep their original specs for the record. The text below is the reasoning and the exact thresholds.
+
 ## Recommended bar for a new lineage
 
 Split the decision in two, because one two-year window cannot both guide training and certify.
@@ -34,7 +38,7 @@ Split the decision in two, because one two-year window cannot both guide trainin
 **Stage B: certification** (`lab backtest accept` then the one-shot holdout; the evidence is validation plus the 2025-26 holdout, 3.75 years, then paper trading):
 - Family-wide `dsr ≥ 0.75` (5% false-positive rate for best-of-170), pooled over all out-of-sample data.
 - `alpha_t ≥ 2.0` pooled. The simulation shows 1.3% false positives for a zero-alpha strategy (Harvey, Liu and Zhu argue new discoveries should clear t ≥ 3 given how much gets tried).
-- Probability of backtest overfitting and ablations as now (the PBO threshold was not simulated, so 0.2 stays until it is).
+- Probability of backtest overfitting below 0.2 and ablations as before (the PBO threshold was not simulated, so 0.2 stays until it is). Before the holdout may be read, the family-wide `dsr` must also reach the screening level of 0.5.
 - Promotion to deployed needs forward paper-trading evidence (M8), since 3.75 years still only certifies a true Sharpe of about 2.3 or more.
 
 **Cut N, not just the cut-off.** Pre-register one to three hypotheses per run instead of letting a builder tune freely. Ten independent trials need 4 years for a Sharpe-1.5 strategy; 170 need 7.5.

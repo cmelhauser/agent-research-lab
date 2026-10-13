@@ -21,56 +21,12 @@ import pandas as pd
 
 from lab.backtest.acceptance import BASE_TRIALS, load_strategy, period_of, trial_variance
 from lab.backtest.engine import Costs
+from lab.backtest.lineage import Trial, collect_family
 from lab.backtest.metrics import deflated_sharpe, sharpe
 from lab.backtest.pbo import Pbo, pbo_cscv
 from lab.errors import DataError
-from lab.ledger import Ledger
 
 PBO_BLOCKS = 16
-
-
-class Trial(NamedTuple):
-    """One distinct piece of code that was scored."""
-
-    agent: str
-    git_sha: str
-
-
-class Family(NamedTuple):
-    """Every trial of an agent family: distinct strategies, and the total number of evaluations."""
-
-    strategies: list[Trial]
-    evaluations: int
-
-
-def root_of(root: Path, name: str) -> str:
-    """The ancestor at the top of an agent's lineage."""
-    seen = set()
-    while name not in seen:
-        seen.add(name)
-        parent = Ledger(root / "agents" / name).state().parent
-        if parent is None or not (root / "agents" / parent / "spec.yaml").exists():
-            break
-        name = parent
-    return name
-
-
-def collect_family(root: Path, name: str) -> Family:
-    """All trials of every agent that shares `name`'s lineage root."""
-    top = root_of(root, name)
-    strategies: list[Trial] = []
-    evaluations = 0
-    for spec in sorted((root / "agents").glob("*/spec.yaml")):
-        member = spec.parent.name
-        if root_of(root, member) != top:
-            continue
-        for record in Ledger(spec.parent).state().evals:
-            evaluations += 1
-            sha = record.get("git_sha")
-            trial = Trial(member, sha) if sha and not sha.endswith("-dirty") else None
-            if trial and trial not in strategies:
-                strategies.append(trial)
-    return Family(strategies, evaluations)
 
 
 def export_tools(root: Path, trial: Trial, dest: Path) -> Path:
@@ -104,6 +60,7 @@ class FamilyResult(NamedTuple):
     variance: float
     dsr: float
     pbo: Pbo
+    sharpe_variance: float
 
 
 def family_check(
@@ -122,4 +79,5 @@ def family_check(
     variance = trial_variance(others, sharpe(chosen), len(chosen))
     matrix = np.column_stack([r.to_numpy() for r in returns.values()])
     dsr = deflated_sharpe(chosen, n_trials, variance)
-    return FamilyResult(n_trials, variance, dsr, pbo_cscv(matrix, PBO_BLOCKS))
+    spread = float(np.var([*others, sharpe(chosen)], ddof=1))
+    return FamilyResult(n_trials, variance, dsr, pbo_cscv(matrix, PBO_BLOCKS), spread)

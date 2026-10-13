@@ -203,4 +203,5 @@ This plan builds software. It isn't investment advice. Whether to trade real mon
 | Compute | Mac for interactive work and heavy backtests; cloud sessions for scheduled training and paper-trading monitoring |
 | Location | US. Binance/Bybit/OKX can't be used for trading or live APIs. Binance's archive is used for history only. |
 | Paper trading | The lab's own simulated broker on live Coinbase prices. Doesn't depend on any exchange test account. |
+| Acceptance bar | Two-stage (docs/research/acceptance-bar.md): in-loop screen on validation, then certification on pooled validation plus holdout evidence. |
 | Exchanges | **#1 Coinbase**: live data, paper trading, live trading (spot + CFTC-regulated perpetual-style futures; verify products and funding rules at M8). **#2 Binance**: historical archive + Binance.US spot data. |

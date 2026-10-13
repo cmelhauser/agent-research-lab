@@ -7,13 +7,15 @@ close. Metrics are computed on validation bars only; the strategy also sees the
 development bars before them, as history.
 
 Every call is a trial. The Deflated Sharpe counts the research that led here
-(`BASE_TRIALS`) plus every earlier scorecard in the agent's `runs/` folder.
+(`BASE_TRIALS`) plus every earlier evaluation of the agent's whole family (itself,
+its parent and its clones).
 """
 
 from __future__ import annotations
 
 import importlib.util
 import json
+import math
 import re
 import sys
 from pathlib import Path
@@ -23,6 +25,7 @@ import numpy as np
 import pandas as pd
 
 from lab.backtest.engine import Costs, Strategy, assert_causal, backtest, fold_win_share
+from lab.backtest.lineage import collect_family
 from lab.backtest.metrics import (
     annualized_sharpe,
     deflated_sharpe,
@@ -34,6 +37,7 @@ from lab.data.store import EVENT_TIME, Store
 from lab.errors import DataError, LookAheadError
 from lab.research import dev
 from lab.research.split import VALIDATION_START
+from lab.research.thresholds import alpha_t_stats
 
 BASE_TRIALS = 162  # 135 timeframe-scan tests + 27 baseline variants (docs/research/results)
 FOLDS = 4
@@ -83,6 +87,13 @@ def prior_sharpes(agent_dir: Path) -> list[float]:
     return found
 
 
+def prior_evaluations(agent_dir: Path, history: list[float]) -> int:
+    """Evaluations already spent by the agent's whole family (parent and clones), at least its own."""
+    root = agent_dir.parent.parent
+    family = collect_family(root, agent_dir.name).evaluations if (root / "agents").is_dir() else 0
+    return max(family, len(history))
+
+
 def trial_variance(history: list[float], current: float, observations: int) -> float:
     """Variance of Sharpe ratios across trials, never below the null sampling variance 1/T.
 
@@ -127,10 +138,20 @@ def period_of(strategy: Strategy, bars: pd.DataFrame, costs: Costs, start: pd.Ti
     )
 
 
+def alpha_t(period: Period) -> float:
+    """t-statistic of the strategy's alpha against buy and hold (beta-neutral evidence of skill)."""
+    if len(period.returns) < 3:
+        return 0.0
+    with np.errstate(all="ignore"):
+        value = float(alpha_t_stats(period.returns.to_numpy()[None, :], period.benchmark.to_numpy())[0])
+    return value if math.isfinite(value) else 0.0
+
+
 def score(period: Period, n_trials: int, variance: float) -> dict[str, float]:
     """Every metric the specs ask about, deflated for `n_trials` trials."""
     r = period.returns
     return {
+        "alpha_t": alpha_t(period),
         "dsr": deflated_sharpe(r, n_trials, variance),
         "psr": probabilistic_sharpe(r),
         "sharpe_annual": annualized_sharpe(r, period.per_year),
@@ -150,4 +171,4 @@ def evaluate(agent_dir: Path, store: Store | None = None, costs: Costs | None = 
     period = run_period(load_strategy(agent_dir), bars, costs or Costs(), VALIDATION_START)
     history = prior_sharpes(agent_dir)
     variance = trial_variance(history, sharpe(period.returns), len(period.returns))
-    return score(period, BASE_TRIALS + len(history) + 1, variance)
+    return score(period, BASE_TRIALS + prior_evaluations(agent_dir, history) + 1, variance)

@@ -98,14 +98,17 @@ def cmd_holdout(root: Path, args: argparse.Namespace) -> int:
     if failed:
         raise LabError(f"{spec.name} is not ready: " + "; ".join(f"{c.name}: {c.detail}" for c in failed))
     outcome = holdout.run_holdout(root, spec, store)
-    rows = [[name, value] for name, value in outcome["metrics"].items()]
+    rows = [[name, value, outcome["pooled"][name]] for name, value in outcome["metrics"].items()]
     text = "\n\n".join(
         [
             f"# Holdout result: {spec.name}",
             f"Run once on bars from {HOLDOUT_START:%Y-%m-%d}. "
             f"Deflated Sharpe counts {outcome['n_trials']} trials. "
-            f"Acceptance criteria {'**passed**' if outcome['passed'] else '**not met**'}.",
-            markdown_table(["metric", "value"], rows),
+            f"Certification (pooled validation and holdout: Deflated Sharpe at least {holdout.CERTIFY_DSR}, "
+            f"alpha t at least {holdout.CERTIFY_ALPHA_T}, positive holdout Sharpe): "
+            f"{'**certified**' if outcome['passed'] else '**not certified**'}."
+            + "".join(f" {failure}." for failure in outcome["failures"]),
+            markdown_table(["metric", "holdout only", "pooled"], rows),
         ]
     )
     write_report(root / RESULTS / f"holdout-{spec.name}.md", text + "\n")

@@ -598,3 +598,38 @@ dominated by genuine regime shifts faster than ~16 bars, this change
 could slow the response and cost more than it saves; the opposite
 ("validation volatility is noisier at the single-bar level than
 development's") is the case the mechanism predicts this helps.
+
+## ict-bot-v2 round 1
+
+Hypothesis: dsr 0.427 is short because Sharpe (1.83) is limited, not trade
+count. Probed on dev with `dev/probe_params.py`: TARGET_VOL 0.001/0.0025/0.006
+and REBALANCE_BAND 0.05 all lowered dev Sharpe (1.32/1.08/0.97/0.97 vs 1.53),
+so low turnover is what helps (positions are ~0.15, below the 0.2 band, so
+trades are essentially trend flips). Not changed.
+Change: VOL_REGIME_DAMP 0.3 -> 0.1 (deeper risk-off in the top-30% vol
+regime). Dev Sharpe 1.53 -> 1.55, trades 274 unchanged, drawdown 0.011, all
+five ablations still worse than full (no_regime 1.43). Small, expected-sign.
+Risk: effect is marginal; dsr may stay below 0.5. Next: look for a better
+direction signal, not more sizing tweaks.
+
+## ict-bot-v2 round 2
+
+Hypothesis: a multi-scale vote on market-structure trend (swings 5 plus 3 and 8)
+would reduce whipsaw flips. Dev: Sharpe 1.47 vs 1.55, trades 300 vs 274, so
+worse. Reverted (code removed, behaviour identical to round 1).
+All ablations still worse than full with it on. Risk: no score change expected;
+dead-ish code path kept small. Next: try a different signal (e.g. premium/discount
+filter), not swing scale.
+
+## ict-bot-v2 round 3
+
+Hypothesis: a premium/discount filter (damp size when long in premium or short
+in discount, using `range_position`) would improve entry quality. Probed with
+`dev/probe_pd.py` (threshold 0.5/0.8/0.95 x damp 1.0/0.5/0.2): every damp<1
+lowered dev Sharpe (1.55 -> 1.13-1.23 at damp 0.5, 0.35-0.75 at 0.2) and raised
+trades from 274 to ~1500, since the multiplier toggles around the rebalance
+band. Consistent with the earlier-round finding that BTC trends live in
+premium/discount extremes. Rejected; strategy.py unchanged (identical to round 1,
+ablations unchanged). Only addition: dev/probe_pd.py. Expect no score change.
+Next: untried ICT ideas are session/kill-zone timing (weak on 4h bars) and
+breaker/mitigation exits; sizing and structure-width are exhausted.

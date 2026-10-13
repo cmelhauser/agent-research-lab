@@ -76,7 +76,7 @@ REBALANCE_BAND = 0.2  # minimum change in target exposure before re-trading
 OTE_ENTRY_SCALE = 0.2  # size held on a new trend until it pulls back into its OTE zone
 OTE_ENTRY_TIMEOUT = 10  # bars to wait for that pullback before taking full size anyway
 VOL_REGIME_QUANTILE = 0.7  # damp size once vol is above this share of its own trailing history
-VOL_REGIME_DAMP = 0.3  # size multiplier applied in that high-vol regime
+VOL_REGIME_DAMP = 0.1  # size multiplier applied in that high-vol regime
 VOL_REGIME_MIN_PERIODS = 250  # bars of history before the regime gate turns on
 
 
@@ -91,6 +91,10 @@ def _apply_rebalance_band(target: np.ndarray, band: float) -> np.ndarray:
             current = target_i
         held[i] = current
     return held
+
+
+def _held_trend(features: pd.DataFrame) -> np.ndarray:
+    return features["trend"].replace(0, np.nan).ffill().fillna(0.0).to_numpy(dtype=float)
 
 
 def _bars_since_flip(trend: np.ndarray) -> np.ndarray:
@@ -144,10 +148,8 @@ def _positions(bars: pd.DataFrame, drop: frozenset[str] = frozenset()) -> pd.Ser
     """
     features = ict_features(bars, STRUCTURE_PARAMS)
     n = len(bars)
-    if "ict" not in drop:
-        trend = features["trend"].replace(0, np.nan).ffill().fillna(0.0).to_numpy(dtype=float)
-    else:
-        trend = np.ones(n)  # no directional read: always long, same sizing pipeline otherwise
+    # Dropping "ict" means no directional read: always long, same sizing pipeline otherwise.
+    trend = _held_trend(features) if "ict" not in drop else np.ones(n)
     vol = features["atr"] / bars["close"]
     if "vol_target" not in drop:
         scale = (TARGET_VOL / vol).clip(upper=1.0).fillna(0.0).to_numpy(dtype=float)

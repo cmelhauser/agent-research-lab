@@ -37,7 +37,7 @@ The first real agent will be a Bitcoin trading bot built on ICT ("Inner Circle T
 | M4 ICT detectors | ✅ |
 | M5 Time-series / macro layer, timeframe scan | ✅ (reports in `docs/research/results/`) |
 | M6 Backtest and overfitting controls | ✅ |
-| M7 Bot training | first run done, criteria not met (Deflated Sharpe 0.44 vs 0.95); see `docs/research/results/ict-bot-training.md` |
+| M7 Bot training | parent plus a swarm of three clones trained; criteria not met (best Deflated Sharpe 0.44 vs 0.95); see `docs/research/results/swarm-findings.md` |
 | M8–M9 Paper trading, more agents | planned |
 
 ## Setup

@@ -1,0 +1,43 @@
+# Swarm findings: ICT bot, four agents
+
+Parent `ict-crypto-bot` and three clones (`ict-bot-liquidity`, `ict-bot-regime`, `ict-bot-tuned`) were each trained with `/train-agent` against the same locked eval suite, on the validation period (2023-01-01 to 2025-01-01, 4h BTC bars, 10 bps per side). The 2025 holdout was never read.
+
+**Result: nothing passed, and nothing was promoted or run on the holdout.** Every run stopped on the plateau rule. Deflated Sharpe is the binding criterion everywhere (0.95 required).
+
+| Agent | Idea | Trials | Best DSR | Annual Sharpe | Max DD | Trades | Folds won |
+|---|---|---|---|---|---|---|---|
+| ict-crypto-bot | market-structure trend, ATR sizing, no-trade band, de-noised swings | 8 | 0.439 | 1.83 | 0.038 | 102 | 0.75 |
+| ict-bot-tuned | same, refactored into drop-able layers with ablations | 3 | 0.444 | 1.83 | 0.038 | 102 | 0.75 |
+| ict-bot-regime | higher-timeframe bias, GARCH/volatility sizing, ICT only for timing | 3 | 0.075 | 0.95 | 0.049 | 112 | 0.50 |
+| ict-bot-liquidity | sweep, then market structure shift, then FVG/OTE entry | 4 | 0.019 | 0.45 | 0.137 | 129 | 0.00 |
+
+## Family-wide gates (`lab backtest accept`, dry run)
+
+Counted over every evaluation of every family member plus the 162 research trials:
+
+| Gate | ict-bot-tuned | ict-crypto-bot |
+|---|---|---|
+| Passed in-loop criteria and red-team review | fail | fail |
+| Deflated Sharpe ≥ 0.95 | fail: 0.378 over 176 trials | fail: 0.428 over 180 trials |
+| Probability of backtest overfitting < 0.2 | fail: 0.41 | fail: 0.51 |
+| Every layer helps when removed | fail: `no_ote`, `no_vol_target` and `no_regime` did not make it worse | fail: no ablations defined |
+
+## What it means
+
+- **The only agents near the bar are the two sharing one core idea** (de-noised market-structure trend with cost-aware sizing). Both have a Sharpe of 1.83 on validation, but buy and hold had 2.07 in that bull market, and the strategy's return was far smaller (low exposure). They are risk-managed, not better.
+- **The overfitting evidence is consistent.** Probability of backtest overfitting of 0.41 to 0.51 means the in-sample winner ranks no better than the median out of sample. Two detector-parameter changes that improved development Sharpe lowered validation Sharpe, and one parameter was a knife-edge rather than a plateau. Several of the tuned strategy's layers don't earn their place.
+- **The sequence strategy (liquidity) did not work.** Composing sweep, then structure shift, then FVG entry produced a losing strategy at first (Sharpe -0.40) and a modest winner after the entry funnel was widened (+0.45), with no fold wins.
+- **`fold_win_share ≥ 0.7` may be at odds with the goal for flat-most-of-the-time strategies.** It asks for a better Sharpe than always-long BTC in 3 of 4 folds of a rally. Scaling a position cannot change it. Worth reviewing the criterion before another run.
+- **The clones needed ~3 builder rounds each; more rounds are unlikely to help.** Reaching 0.95 from 0.44 needs a genuine increase in per-period Sharpe, not a tuning gain, and every extra trial raises the bar.
+
+## Process notes
+
+- A strategy using `from __future__ import annotations` with `@dataclass` crashed the scorer (exit 2, no scorecard) while passing development checks. Fixed in the scorer, with a regression test.
+- The first swarm attempt exported `LAB_DATA_DIR` into sessions, so the commit gate's tests wrote three fixture rows into the real data store. The tests now ignore that variable, `scripts/check.sh` unsets it, and the three rows were removed after a backup.
+- Runs that wait on a builder subagent were cut off after 600 seconds in headless mode; relaunching with `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0` fixed it, and one run was resumed from its open ledger run.
+
+## Decisions for the owner
+
+1. Is Deflated Sharpe ≥ 0.95 with `fold_win_share ≥ 0.7` the right bar for a two-year validation window at this trial count? Relaxing either is a change to the locked eval spec and starts a new lineage.
+2. Whether to start a new line of work (new signal sources such as funding and open interest, or a different timeframe) instead of more rounds on these four.
+3. Which results branches to merge into `main`.

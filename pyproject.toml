@@ -42,8 +42,8 @@ ignore = ["PLR2004"]  # magic numbers are fine in tests and thresholds
 
 [tool.pylint.main]
 fail-under = 10.0
-# Frozen snapshot of the toy agent; intentionally duplicates agents/hello-agent. Ruff still lints it.
-ignore-paths = ["tests/fixtures/hello-agent/.*"]
+# Frozen toy-agent snapshot and swarm clones intentionally duplicate their parents. Ruff still lints them.
+ignore-paths = ["tests/fixtures/hello-agent/.*", "agents/ict-bot-.*"]
 py-version = "3.12"
 
 [tool.pylint.format]

@@ -1,0 +1,2 @@
+{"actor": "user", "env": "local", "parent": "ict-crypto-bot", "ts": "2026-10-13T00:49:56.217548+00:00", "type": "registered"}
+{"actor": "user", "env": "local", "note": "inherited from ict-crypto-bot", "previous": null, "sha256": "7b9b5cf8be08c6918ea6d7b29d7bec81661851ece32f5511236c9707fc2ae005", "ts": "2026-10-13T00:49:56.222760+00:00", "type": "evals_locked"}

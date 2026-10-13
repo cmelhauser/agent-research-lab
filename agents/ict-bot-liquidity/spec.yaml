@@ -1,0 +1,31 @@
+name: ict-bot-liquidity
+goal: 'Bitcoin 4-hour position strategy that composes ICT concepts as a trade sequence:
+  a liquidity sweep, then a market structure shift, then entry on a fair value gap
+  or optimal trade entry retracement in the direction of the new bias, with the stop
+  beyond the swept liquidity and the target at the opposing liquidity pool. Positions
+  are held between entry and exit, any state must stay causal, and the target position
+  is in [-1, 1] per bar, decided at that bar''s close. Costs are 10 bps per side.
+  Also define ablations() in tools/strategy.py: it returns a dict mapping a layer
+  name ("no_ict", "no_regime", ...) to a function bars -> positions that is the same
+  strategy with that one layer removed. Each ablated variant must score a lower validation
+  Sharpe than the full strategy, which is the proof that the layer helps; a layer
+  that does not help should be removed rather than kept.'
+primary_metric: dsr
+acceptance:
+- metric: dsr
+  op: '>='
+  threshold: 0.95
+- metric: max_drawdown
+  op: <=
+  threshold: 0.2
+- metric: trades
+  op: '>='
+  threshold: 100
+- metric: fold_win_share
+  op: '>='
+  threshold: 0.7
+budget:
+  max_parallel: 1
+  max_iterations: 8
+  plateau_patience: 2
+eval_timeout_s: 900

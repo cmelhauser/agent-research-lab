@@ -174,6 +174,7 @@ COMPONENTS: dict[str, Callable[[pd.DataFrame], pd.Series]] = {
     "regime": regime_positions,
     "liquidity": liquidity_positions,
 }
+WEIGHT_REFRESH = 180  # bars (about a month of 4h bars) between weight updates
 RISK_MIN_PERIODS = 250  # bars of a component's own history before its risk estimate is trusted
 
 
@@ -189,7 +190,11 @@ def _risk_weights(bars: pd.DataFrame, comps: dict[str, pd.Series]) -> pd.DataFra
         risk = stream.expanding(min_periods=RISK_MIN_PERIODS).std()
         inv[name] = 1.0 / risk.where(risk > 0)
     inv = inv.where(inv.notna().all(axis=1), 1.0)
-    return inv.div(inv.sum(axis=1), axis=0)
+    weights = inv.div(inv.sum(axis=1), axis=0)
+    # Refresh weights only every WEIGHT_REFRESH bars (value known at that bar's
+    # close, held after): per-bar drift in weights was pure turnover cost.
+    anchor = (np.arange(len(weights)) // WEIGHT_REFRESH) * WEIGHT_REFRESH
+    return weights.iloc[anchor].set_axis(weights.index)
 
 
 def _ensemble(bars: pd.DataFrame, names: tuple[str, ...]) -> pd.Series:

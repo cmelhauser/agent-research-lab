@@ -639,3 +639,10 @@ breaker/mitigation exits; sizing and structure-width are exhausted.
 Hypothesis: diversification. Components (trend, regime, liquidity) have dev return correlations 0.62/0.09/0.03.
 Change: strategy.positions() is an inverse-volatility blend (expanding std of each component own lagged-position return stream, weights sum to 1, equal until 250 bars). Components untouched; old single strategy kept as trend_positions. ablations() drop each component with renormalised weights.
 Dev: ensemble Sharpe 1.68 (components 1.55/1.30/1.28), dd 0.023, fold_win 1.0, causal ok; all 3 ablations worse (1.45/1.58/1.59). Trades ~11500 (weights drift each bar, tiny cost). Risk: dev gains were not predictive in past rounds; liquidity has a lower exposure so its weight is smaller.
+
+## ict-bot-v3 round 2
+
+Hypothesis: ensemble Sharpe 1.56 on validation is below the parent's 1.83 because per-bar drifting inverse-vol weights trade nearly every bar (4385 trades), paying cost with no signal.
+Change: weights refreshed every WEIGHT_REFRESH=180 bars (causal, held between), components untouched.
+Dev: Sharpe 1.62 (was 1.68 with per-bar weights; cost is the point, not dev Sharpe), trades 890 (was ~11500), dd 0.023, fold_win 1.0, causal ok, all 3 ablations worse (1.38/1.50/1.60).
+Risk: dsr may still fall short; no new edge, only less cost drag.

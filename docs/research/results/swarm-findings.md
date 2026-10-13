@@ -36,6 +36,10 @@ Counted over every evaluation of every family member plus the 162 research trial
 
 The strategy's alpha against buy and hold is real on validation (t = 2.0), but the evidence is too thin to separate it from the luck of a 184-trial search, as the simulations in `docs/research/acceptance-bar.md` predicted.
 
+## Follow-up: an ensemble of the lineage's strategies (`ict-bot-v3`)
+
+Hypothesis: the best trend strategy and the best regime and liquidity strategies have low return correlation on development data (0.62, 0.09, 0.03 against the trend strategy), so an inverse-volatility blend should raise the Sharpe without any retuning. Result: no. The blend scored `dsr` 0.269 (validation Sharpe 1.56 against 1.83 for the trend strategy alone), cutting turnover from 4,385 to 340 trades changed nothing (0.268), and a third round found no defensible change. `alpha_t` 1.7, drawdown 4.5% and trades pass; `dsr` 0.27 against the 0.5 screen fails. The development-period diversification gain (Sharpe 1.68 vs 1.55) did not carry to validation, the same dev-to-validation gap seen in the earlier rounds. Holdout unread.
+
 ## Process notes
 
 - A strategy using `from __future__ import annotations` with `@dataclass` crashed the scorer (exit 2, no scorecard) while passing development checks. Fixed in the scorer, with a regression test.

@@ -395,3 +395,211 @@ wide margin that prior rounds' trial-variance analysis suggests needs a
 genuinely new, general source of edge rather than another sizing
 overlay) -- the risk is only in not finding that edge this round, not in
 the revert itself.
+
+## ict-bot-regime round 1
+
+This agent is a clone of ict-crypto-bot (notes above are inherited
+history); its own goal is stricter about *architecture*, not just
+metrics: sizing must come from volatility targeting/a regime gate,
+*direction* must come from a higher-timeframe bias built by resampling
+the 4h bars, and ICT detectors may only time entries. The inherited
+`tools/strategy.py` still used the *local* 4h BOS/MSS trend as direction
+(sizing/entry-timing only) -- the wrong layer decides direction for this
+agent's stated goal, even though it scored well for the sibling agent.
+
+Change: rewrote `tools/strategy.py` around `_position_pipeline`, which
+composes three switchable layers -- `_vol_regime_multiplier`/`TARGET_VOL`
+(size), `_build_htf_trend` (direction: resamples the 4h bars into
+complete `HTF_RULE` candles, reads *their* BOS/MSS trend, and maps each
+candle's trend back onto the 4h bars that follow it, strictly after that
+candle's own `available_at` so a bar never reacts to the candle it is
+still forming), and `_entry_ramp`'s OTE pullback (timing only, keyed to
+whichever direction the higher-timeframe bias names). `positions()` is
+the full composition; `ablations()` returns `no_regime`/`no_htf`/`no_ict`,
+each forcing one layer's flag off through the same `_position_pipeline`
+so there's one implementation, not drifting copies.
+
+Checked on `dev/check_strategy.py` (development bars, pre-2023,
+free/uncounted): `assert_causal` passes for `positions()` and all three
+ablation functions. A first pass with `HTF_RULE="1D"` (a full calendar
+day) gave a clean top-down read (`sharpe_annual=1.53`, `fold_win_share
+=1.0` at the best band) but only ~15 bias flips/year on development
+data -- extrapolated to the ~2-year validation window (dev trades scaled
+by bar count) that is roughly 40 trades, far short of the 100 floor, and
+no `REBALANCE_BAND` could make up the difference without destroying
+`fold_win_share` (every band tried under 1D either stayed far below 100
+trades or collapsed `fold_win_share` toward 0.25-0.5 by letting through
+ATR noise instead of genuine bias changes). Grid-searched `HTF_RULE`
+(8h/12h/1D/2D) x `HTF_SWING` x `REBALANCE_BAND` x `OTE_ENTRY_SCALE` x
+`VOL_REGIME_QUANTILE/DAMP` on development data for configurations with
+dev trades extrapolating to >=100 over a 2-year window, `fold_win_share
+>= 0.7`, and `max_drawdown <= 0.2`; picked `HTF_RULE = "8h"` (two 4h
+candles -- still a genuine resample, just a faster one),
+`HTF_SWING = 2`, `REBALANCE_BAND = 0.18`, `OTE_ENTRY_SCALE = 0.10`,
+`VOL_REGIME_QUANTILE/DAMP = 0.6/0.2`. Local sweeps around each of these
+(band +-0.02, ote_scale +-0.05, vol-regime quantile/damp pairs, OTE
+timeout 5-20, local `STRUCTURE_SWING` 2-7) show a broad region scoring
+`sharpe_annual` 0.9-1.4 and `fold_win_share` 0.75 rather than a single
+spike, though `fold_win_share` itself is a coarse 4-value metric on only
+4 dev folds and flips between 0.5 and 0.75 within a few hundredths of
+the band -- read that flip as metric coarseness, not proof of a knife
+edge. Final picked values: `sharpe_annual=1.297`, `max_drawdown=0.015`,
+`trades=294` (dev, ~110 extrapolated to validation length),
+`fold_win_share=0.75`. Confirmed each `ablations()` entry scores a lower
+`sharpe_annual` than `positions()` on development data (`no_regime`
+-0.09, `no_htf` 0.88, `no_ict` 0.60, vs. 1.30 for the full strategy) and
+passes `assert_causal`. `ruff check`/`ruff format --check` clean;
+`pylint` is configured to skip `agents/ict-bot-*` in `pyproject.toml`
+(swarm clones), so it reports nothing for this path by design.
+
+Risk: the trade-count floor is the biggest open risk -- it was never
+directly measurable on development data (the eval counts validation-
+period trades, not development trades), so the >=100 estimate is an
+extrapolation from development-period turnover, which could be wrong if
+the validation period's volatility/flip-rate differs. `HTF_RULE="8h"` is
+only 2x the entry timeframe, which weakens how "higher" the timeframe
+bias really is relative to the ICT top-down ideal (a full day flips too
+slowly to pass `trades` at all, per the sweep above) -- a real
+architectural tension between this agent's trade-count floor and its
+own "higher-timeframe bias" framing that a daily/weekly bias can't
+resolve without also solving the turnover problem some other way (a
+later round could look at genuinely higher-frequency, still-legitimate
+entry/exit events -- e.g. liquidity sweeps or order-block retests inside
+a stable bias -- rather than relying on bias flips and vol-regime
+crossings for trade count, which is what all of this round's tuning
+pressure went toward instead).
+
+## Round 2
+
+Hypothesis: round 1 scored `dsr=0.075` (needs 0.95) and `fold_win_share
+=0.50` (needs 0.70), down from dev's `0.75`, despite `max_drawdown`
+having wide headroom (0.049 of the 0.20 cap). Before chasing that
+headroom, checked whether it was actionable: `exposure` is already
+~0.997 (the strategy is at full absolute notional on almost every bar),
+and the position is hard-clipped to [-1, 1], so there is no room left to
+size up further -- the headroom reflects that the strategy is usually
+*right enough, often enough* to avoid big drawdowns while fully
+invested, not that it is under-sized. Tried two direct generalization
+levers on development data first and rejected both: (1) re-arming the
+OTE entry ramp on every local confirming BOS instead of only on HTF bias
+flips, to add more genuinely ICT-timed trades within a stable regime --
+hurt `sharpe_annual` and `fold_win_share` at every `HTF_RULE` tried
+(8h/12h/1D); (2) widening `HTF_SWING` the way round 5 widened the
+*local* structure swing (one of the few changes in this family that
+held up out of sample) -- no plateau, worse at every value above 2.
+Neither is in the diff.
+
+Change: `tools/strategy.py` replaces the hand-rolled ATR-expanding-
+quantile regime gate with a causal GARCH(1,1) variance-regime gate
+(`_garch_regime_multiplier`, `lab.research.regime.garch_variance` +
+`high_vol_flags`, refit on an expanding window). This is the other named
+option in the goal's own architecture ("causal volatility targeting *or*
+a GARCH regime filter sets the size") rather than a new layer, and the
+substitution has a specific generalization argument the ATR-quantile
+version lacked: GARCH's variance forecast is a model of the market's own
+current turbulence relative to its recent conditional variance, whereas
+an expanding quantile of raw ATR keeps comparing today's ATR to whatever
+absolute level of chop happened to dominate the (specific, non-
+stationary) history seen so far. `TARGET_VOL`-based vol targeting is
+untouched; this only replaces the discrete high-vol damp on top of it.
+
+Checked on `dev/check_strategy.py` (development bars, pre-2023):
+`assert_causal` passes for `positions()` and all three `ablations()`
+entries, each of which still scores lower `sharpe_annual` than the full
+strategy (`no_regime=-0.09`, `no_htf=0.71`, `no_ict=0.51`, vs.
+`positions()=1.32`). Swept `GARCH_QUANTILE` in [0.5, 0.9] x `GARCH_DAMP`
+in [0.0, 0.5] in a scratch script (removed after): `fold_win_share=0.75`
+(matching round 1's dev value) holds across a broad rectangle --
+`GARCH_QUANTILE` in [0.7, 0.8] x `GARCH_DAMP` in [0.26, 0.38] -- not a
+single point, and `sharpe_annual` rises smoothly across that rectangle
+from round 1's dev baseline (1.297) to a plateau around 1.32-1.33; picked
+`GARCH_QUANTILE=0.75`, `GARCH_DAMP=0.3` near its middle
+(`sharpe_annual=1.324, max_drawdown=0.0153, trades=294,
+fold_win_share=0.75`). Timed the GARCH refit (`refit_every=250`): ~1.6s
+for a full run over 11,724 dev bars, ~6s for the 6 `assert_causal` runs
+combined -- comfortably inside the 900s eval timeout even scaled to the
+larger dev+validation bar count the eval uses. `ruff check`/`ruff format
+--check` clean.
+
+Risk: this still only targets the *mechanism* behind the regime gate's
+generalization, not fold_win_share directly -- dev's `fold_win_share`
+is unchanged at 0.75 (it was already passing there), so there is no
+direct dev evidence this closes the validation gap, only the indirect
+argument that a relative-to-itself GARCH forecast should track regime
+shifts more consistently across differently-shaped periods than an
+absolute ATR quantile. `dsr` needs roughly a multiple of the current
+per-period Sharpe (per round 1-6's trial-variance analysis for the
+sibling agent); a size-layer substitution with a broad dev plateau is
+the lowest-risk kind of change available (same role, same place in the
+pipeline, not a new regime-level overlay fit to one price path, which is
+exactly what collapsed out-of-sample for the sibling agent's round 6),
+but it is still a modest, not transformative, change -- if GARCH's MLE
+refit behaves very differently on the validation period's volatility
+shape than on development's, this could underperform the ATR-quantile
+version it replaced.
+
+## Round 3
+
+Hypothesis: the scorecard's own diagnosis is the clearest lead yet --
+`exposure` is identical to sixteen digits between round 1 (ATR-quantile
+regime gate) and round 2 (GARCH regime gate), which means the regime
+*multiplier* was never actually firing in either round, regardless of
+which formula computed it. `lab.research.regime.high_vol_flags` (used by
+round 2's `_garch_regime_multiplier`) flags "high vol" by an *expanding*
+quantile over the gate's *entire* history since inception. `bars` passed
+to `positions()` spans development *and* validation together
+(`dev.training_bars`), and development includes BTC's 2020-2022 era --
+far more volatile than 2023-2024. Once that era sits inside an
+ever-growing expanding window, it permanently sets the "top quantile"
+bar, and no calmer later period (including all of validation) can ever
+again clear it, so the gate silently stops doing anything well before
+the scored period starts. That is a structural bug in how "high vol" is
+defined, not a parameter to retune.
+
+Change: `tools/strategy.py` replaces the expanding quantile with a
+bounded trailing `REGIME_WINDOW` (2190 bars, ~1 year of 4h bars) rolling
+quantile, computed directly from `garch_variance`'s causal forecast
+(`lab.research.regime.high_vol_flags` itself can't be edited -- it lives
+in the protected harness -- so the threshold is now computed inline).
+This keeps "high vol" meaning "unusual for the last year," which can
+still fire in a calm 2023-2024 period if *that* period has its own local
+spikes, instead of "unusual for all of BTC's history," which effectively
+never fires once a single violent era is in the lookback. `TARGET_VOL`
+(the absolute ATR-based vol target) is untouched -- first tried making it
+self-relative too (a rolling median baseline instead of a fixed
+constant), but that cratered every dev metric (`sharpe_annual` 1.32 to
+-0.01, `max_drawdown` 0.015 to 0.81): an absolute vol target is an
+intentional risk budget that must keep damping through a *sustained*
+high-vol stretch (e.g. a crash), whereas a self-relative baseline adapts
+to a new, elevated "normal" and stops damping exactly when the risk
+control is needed most. Reverted that part; only the regime gate's
+window is bounded.
+
+Checked on `dev/check_strategy.py` plus a scratch causality/ablation
+script (removed after): `positions()` matches round 2's dev numbers
+almost exactly (`sharpe_annual=1.322` vs 1.324, `max_drawdown=0.0153`,
+`trades=294`, `fold_win_share=0.75`, `exposure=0.997`) -- expected, since
+development mostly predates the point where expanding- and
+trailing-window quantiles diverge, so this is correctly a no-op on dev
+and the real effect is specifically on how the gate behaves once the
+validation period is reached. `assert_causal` passes for `positions()`
+and all three `ablations()` entries (a trailing rolling window depends
+only on the bars already inside it, same causality argument as the
+expanding window it replaced). Each ablation still scores a lower
+`sharpe_annual` than `positions()` (`no_regime=-0.09`, `no_htf=0.39`,
+`no_ict=0.52`, vs. `1.32`). `ruff check`/`ruff format --check` clean;
+pylint is configured to skip this agent's path (swarm clone), per round
+1's note.
+
+Risk: this directly fixes the one mechanism the scorecard could prove
+was broken (bit-identical exposure across two different gate formulas),
+but it's still unverifiable on dev whether the gate now fires usefully
+during 2023-2024 specifically, since dev ends before that period and the
+agent can't read it. If validation volatility never spikes relative to
+its own trailing year either, this degrades toward round 1/2's behavior
+rather than helping; if it does spike, the gate should now actually damp
+instead of staying permanently saturated at 1.0, which is the structural
+precondition for sizing, drawdown and fold consistency to vary at all --
+but it is not itself a new source of edge, so `dsr`'s much larger
+required-Sharpe gap (per round 1-2's trial-variance analysis) may still
+need a genuinely new signal in a later round if this alone isn't enough.

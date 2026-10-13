@@ -19,7 +19,8 @@ DAYS = 900
 
 @pytest.fixture(autouse=True)
 def _clean_env(monkeypatch):
-    for var in ("LAB_PLAN", "LAB_ENV", "LAB_ACTOR", "CLAUDE_CODE_REMOTE"):
+    # LAB_DATA_DIR points at the real store when a swarm worktree shares one; no test may reach it.
+    for var in ("LAB_PLAN", "LAB_ENV", "LAB_ACTOR", "CLAUDE_CODE_REMOTE", "LAB_DATA_DIR"):
         monkeypatch.delenv(var, raising=False)
     # Git hooks export GIT_INDEX_FILE, GIT_DIR, etc. (`git commit -a` points
     # GIT_INDEX_FILE at a temporary index). If the scratch repos in these tests

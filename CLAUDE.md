@@ -90,6 +90,12 @@ The quality bar is enforced, not aspirational. `scripts/check.sh` runs in the pr
 - **Three periods** (`lab/research/split.py`): development (before 2023-01-01, builders may use freely), validation (2023-2024, scored by the eval suite on every trial), and the holdout (2025-01-01 on, never read until the final acceptance run).
 - **Scoring** (`acceptance.py`): `agents/ict-crypto-bot/evals/run.py` is a thin locked wrapper over `acceptance.evaluate`. The Deflated Sharpe's trial count is 162 research trials plus every earlier scorecard in the agent's `runs/`, and its trial variance is floored at 1/T.
 - `lab backtest baseline` regenerates `docs/research/results/baseline-backtest.md`.
+- **Final acceptance** (`overfit.py`, `ablation.py`, `holdout.py`). `lab backtest accept <agent>` checks every gate and `lab backtest holdout <agent> --confirm-one-shot` runs the 2025+ holdout once, then records it in the ledger (a second run is refused). The gates:
+  - the latest eval passed on committed code and was red-team reviewed (`lab/promotion.py`, shared with `lab promote`);
+  - the Deflated Sharpe is at least 0.95 when counted over **every evaluation of the whole family** (parent plus clones, found through ledger lineage) plus the 162 research trials;
+  - the Probability of Backtest Overfitting across all of the family's distinct strategies is below 0.2 (each strategy's validation returns are rebuilt from the git commit in its scorecard);
+  - every layer in the strategy's `ablations()` makes it worse when removed (a strategy with none fails).
+- **Swarms.** `lab clone` with `--goal` makes a variant with a different hypothesis. Run each clone in its own git worktree with its own `.venv` and `LAB_DATA_DIR` pointing at the shared data (`scripts/cloud-data.sh` fetches the needed bars in a cloud session). Clones are exempt from pylint's duplicate-code check.
 
 ## Roles and the guard
 

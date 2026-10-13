@@ -49,16 +49,22 @@ def audit_source(agent_dir: Path) -> None:
             raise LookAheadError(f"{path.name}: strategies get bars as an argument, found {match.group()!r}")
 
 
-def load_strategy(agent_dir: Path) -> Strategy:
-    """Import `positions` from the agent's tools/strategy.py."""
+def load_module(agent_dir: Path):
+    """Import the agent's tools/strategy.py."""
     path = agent_dir / TOOL
     if not path.exists():
         raise DataError(f"{path} does not exist")
     spec = importlib.util.spec_from_file_location("agent_strategy", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
+    return module
+
+
+def load_strategy(agent_dir: Path) -> Strategy:
+    """The agent's `positions` function."""
+    module = load_module(agent_dir)
     if not callable(getattr(module, "positions", None)):
-        raise DataError(f"{path} must define positions(bars) -> Series")
+        raise DataError(f"{agent_dir / TOOL} must define positions(bars) -> Series")
     return module.positions
 
 
@@ -83,8 +89,8 @@ def trial_variance(history: list[float], current: float, observations: int) -> f
     return max(float(np.var(sample, ddof=1)), floor) if len(sample) >= 3 else floor
 
 
-class Validation(NamedTuple):
-    """The strategy's validation-period results, and what they are judged against."""
+class Period(NamedTuple):
+    """A strategy's results over one period, and what they are judged against."""
 
     returns: pd.Series
     benchmark: pd.Series
@@ -93,39 +99,50 @@ class Validation(NamedTuple):
     per_year: float
 
 
-def run_validation(strategy: Strategy, bars: pd.DataFrame, costs: Costs) -> Validation:
-    """Backtest the strategy over all bars and keep the validation slice."""
+def run_period(strategy: Strategy, bars: pd.DataFrame, costs: Costs, start: pd.Timestamp) -> Period:
+    """Backtest over all bars (so the strategy has its history) and keep bars from `start` on."""
     assert_causal(strategy, bars)
+    return period_of(strategy, bars, costs, start)
+
+
+def period_of(strategy: Strategy, bars: pd.DataFrame, costs: Costs, start: pd.Timestamp) -> Period:
+    """Like `run_period` without the (slow) causality re-runs."""
     position = strategy(bars)
     result = backtest(bars, position, costs)
     held = backtest(bars, pd.Series(1.0, index=bars.index), Costs(0.0, 0.0))
-    start = (bars[EVENT_TIME] >= VALIDATION_START).to_numpy()
+    inside = bars[EVENT_TIME] >= start
+    mask = inside.to_numpy()
     changes = position.shift(1).fillna(0.0).diff().abs() > 0
-    return Validation(
-        result.returns[start],
-        held.returns[start],
-        int(changes[start].sum()),
+    return Period(
+        result.returns[mask],
+        held.returns[mask],
+        int(changes[inside].sum()),
         result.exposure,
         pd.Timedelta(days=365) / bars[EVENT_TIME].diff().median(),
     )
+
+
+def score(period: Period, n_trials: int, variance: float) -> dict[str, float]:
+    """Every metric the specs ask about, deflated for `n_trials` trials."""
+    r = period.returns
+    return {
+        "dsr": deflated_sharpe(r, n_trials, variance),
+        "psr": probabilistic_sharpe(r),
+        "sharpe_annual": annualized_sharpe(r, period.per_year),
+        "sharpe_period": sharpe(r),
+        "max_drawdown": max_drawdown(r),
+        "trades": float(period.trades),
+        "fold_win_share": fold_win_share(r, period.benchmark, FOLDS),
+        "exposure": period.exposure,
+        "observations": float(len(r)),
+    }
 
 
 def evaluate(agent_dir: Path, store: Store | None = None, costs: Costs | None = None) -> dict[str, float]:
     """Validation-period metrics for the agent's strategy."""
     audit_source(agent_dir)
     bars = dev.training_bars("4h", store)
-    v = run_validation(load_strategy(agent_dir), bars, costs or Costs())
-    period_sharpe = sharpe(v.returns)
+    period = run_period(load_strategy(agent_dir), bars, costs or Costs(), VALIDATION_START)
     history = prior_sharpes(agent_dir)
-    variance = trial_variance(history, period_sharpe, len(v.returns))
-    return {
-        "dsr": deflated_sharpe(v.returns, BASE_TRIALS + len(history) + 1, variance),
-        "psr": probabilistic_sharpe(v.returns),
-        "sharpe_annual": annualized_sharpe(v.returns, v.per_year),
-        "sharpe_period": period_sharpe,
-        "max_drawdown": max_drawdown(v.returns),
-        "trades": float(v.trades),
-        "fold_win_share": fold_win_share(v.returns, v.benchmark, FOLDS),
-        "exposure": v.exposure,
-        "observations": float(len(v.returns)),
-    }
+    variance = trial_variance(history, sharpe(period.returns), len(period.returns))
+    return score(period, BASE_TRIALS + len(history) + 1, variance)

@@ -69,6 +69,8 @@ FRED needs a free API key. Keep it in the macOS Keychain and export it as `FRED_
 .venv/bin/lab data <source> --help
 .venv/bin/lab research scan|leads|regime|forecast    # training-data reports
 .venv/bin/lab backtest baseline                      # baseline ICT strategies, deflated by the search
+.venv/bin/lab backtest accept <agent>                # every gate before the one-shot holdout
+.venv/bin/lab backtest holdout <agent> --confirm-one-shot
 ```
 
 More detail for contributors (and for Claude Code) is in [CLAUDE.md](CLAUDE.md). Research notes are in [docs/research/](docs/research/).

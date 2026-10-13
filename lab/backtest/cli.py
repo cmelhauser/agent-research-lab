@@ -5,14 +5,16 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from lab.backtest import baseline
+from lab.backtest import baseline, holdout
 from lab.backtest.engine import Costs
 from lab.data.cli import store_for
+from lab.errors import LabError
 from lab.research import timeframe
 from lab.research.report import markdown_table, write_report
 from lab.research.split import HOLDOUT_START, training
+from lab.spec import load_spec
 
-EXIT_OK = 0
+EXIT_OK, EXIT_NOT_PASSED = 0, 1
 RESULTS = Path("docs/research/results")
 OUT_NAME = "baseline-backtest.md"
 
@@ -75,6 +77,41 @@ def cmd_baseline(root: Path, args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def cmd_accept(root: Path, args: argparse.Namespace) -> int:
+    """Check every gate a candidate must clear before the holdout may be read."""
+    spec = load_spec(root / "agents" / args.agent)
+    checks = holdout.acceptance_checks(root, spec, store_for(root, args))
+    for check in checks:
+        print(f"  [{'PASS' if check.passed else 'FAIL'}] {check.name}: {check.detail}")
+    ready = all(c.passed for c in checks)
+    print(f"{spec.name}: {'ready for the holdout' if ready else 'not ready for the holdout'}")
+    return EXIT_OK if ready else EXIT_NOT_PASSED
+
+
+def cmd_holdout(root: Path, args: argparse.Namespace) -> int:
+    """Run the one-shot holdout test for a candidate that clears every gate."""
+    if not args.confirm_one_shot:
+        raise LabError("the holdout can be run once per agent; pass --confirm-one-shot to run it")
+    spec = load_spec(root / "agents" / args.agent)
+    store = store_for(root, args)
+    failed = [c for c in holdout.acceptance_checks(root, spec, store) if not c.passed]
+    if failed:
+        raise LabError(f"{spec.name} is not ready: " + "; ".join(f"{c.name}: {c.detail}" for c in failed))
+    outcome = holdout.run_holdout(root, spec, store)
+    rows = [[name, value] for name, value in outcome["metrics"].items()]
+    text = "\n\n".join(
+        [
+            f"# Holdout result: {spec.name}",
+            f"Run once on bars from {HOLDOUT_START:%Y-%m-%d}. "
+            f"Deflated Sharpe counts {outcome['n_trials']} trials. "
+            f"Acceptance criteria {'**passed**' if outcome['passed'] else '**not met**'}.",
+            markdown_table(["metric", "value"], rows),
+        ]
+    )
+    write_report(root / RESULTS / f"holdout-{spec.name}.md", text + "\n")
+    return EXIT_OK if outcome["passed"] else EXIT_NOT_PASSED
+
+
 def register(sub: argparse._SubParsersAction) -> None:
     """Add `lab backtest ...` to the main parser."""
     backtest = sub.add_parser("backtest", help="walk the harness over baseline strategies (training data)")
@@ -87,3 +124,10 @@ def register(sub: argparse._SubParsersAction) -> None:
     p.add_argument("--slippage-bps", type=float, default=5.0)
     p.add_argument("--scan-trials", type=int, default=135, help="timeframe-scan tests already run")
     p.add_argument("--out", help=f"report path (default: {RESULTS}/{OUT_NAME})")
+    p = cmds.add_parser("accept", help="check every gate before the holdout")
+    p.set_defaults(func=cmd_accept)
+    p.add_argument("agent")
+    p = cmds.add_parser("holdout", help="run the one-shot holdout test")
+    p.set_defaults(func=cmd_holdout)
+    p.add_argument("agent")
+    p.add_argument("--confirm-one-shot", action="store_true", help="acknowledge it can only be run once")

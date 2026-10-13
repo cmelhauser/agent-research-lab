@@ -15,6 +15,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import re
+import sys
 from pathlib import Path
 from typing import NamedTuple
 
@@ -54,8 +55,12 @@ def load_module(agent_dir: Path):
     path = agent_dir / TOOL
     if not path.exists():
         raise DataError(f"{path} does not exist")
-    spec = importlib.util.spec_from_file_location("agent_strategy", path)
+    name = f"agent_strategy_{agent_dir.name}"
+    spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
+    # Registered before running, as the import system does: dataclasses and typing look the
+    # module up by name, so `from __future__ import annotations` plus @dataclass fails without it.
+    sys.modules[name] = module
     spec.loader.exec_module(module)
     return module
 

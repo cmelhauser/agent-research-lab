@@ -30,10 +30,17 @@ Counted over every evaluation of every family member plus the 162 research trial
 - **`fold_win_share ≥ 0.7` may be at odds with the goal for flat-most-of-the-time strategies.** It asks for a better Sharpe than always-long BTC in 3 of 4 folds of a rally. Scaling a position cannot change it. Worth reviewing the criterion before another run.
 - **The clones needed ~3 builder rounds each; more rounds are unlikely to help.** Reaching 0.95 from 0.44 needs a genuine increase in per-period Sharpe, not a tuning gain, and every extra trial raises the bar.
 
+## Follow-up: the same strategy under the two-stage bar (`ict-bot-v2`)
+
+`ict-bot-v2` started from `ict-bot-tuned`'s best commit with the stage A criteria (`dsr >= 0.5`, `alpha_t >= 1`, drawdown <= 20%, trades >= 100). Baseline: `dsr` 0.427, `alpha_t` 2.00, drawdown 3.8%, 102 trades. Three training rounds (deeper volatility damping, a multi-swing trend vote, a premium/discount filter) left `dsr` at 0.426 to 0.428 and the run stopped on plateau; the builders judged sizing and swing-size changes exhausted. Stage B dry run on the final code: family-wide `dsr` 0.396 over 184 trials (screen 0.5), probability of backtest overfitting 0.52 (need below 0.2), and `no_ote`, `no_vol_target` and `no_regime` do not make it worse when removed. Nothing is a candidate for the holdout, which stays unread.
+
+The strategy's alpha against buy and hold is real on validation (t = 2.0), but the evidence is too thin to separate it from the luck of a 184-trial search, as the simulations in `docs/research/acceptance-bar.md` predicted.
+
 ## Process notes
 
 - A strategy using `from __future__ import annotations` with `@dataclass` crashed the scorer (exit 2, no scorecard) while passing development checks. Fixed in the scorer, with a regression test.
 - The first swarm attempt exported `LAB_DATA_DIR` into sessions, so the commit gate's tests wrote three fixture rows into the real data store. The tests now ignore that variable, `scripts/check.sh` unsets it, and the three rows were removed after a backup.
+- A headless run that allowlists only relative `.venv/bin/python` commands has its builder's absolute-path and `cd` commands denied, so it stops after 0 rounds; the allowlist now also covers `cd`, `ls`, `cat`, `head`, `tail`, `wc` and the worktree's absolute interpreter path.
 - Runs that wait on a builder subagent were cut off after 600 seconds in headless mode; relaunching with `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0` fixed it, and one run was resumed from its open ledger run.
 
 ## Decisions for the owner

@@ -66,6 +66,30 @@ def test_audit_source(tmp_path):
             acceptance.audit_source(agent)
 
 
+DATACLASS_STRATEGY = """
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import pandas as pd
+
+
+@dataclass
+class Settings:
+    scale: float = 1.0
+
+
+def positions(bars):
+    return pd.Series(Settings().scale, index=bars.index)
+"""
+
+
+def test_strategies_may_use_dataclasses_with_postponed_annotations(tmp_path):
+    agent = make_agent(tmp_path, DATACLASS_STRATEGY)
+    bars = random_bars(20)
+    assert acceptance.load_strategy(agent)(bars).eq(1.0).all()
+
+
 def test_load_strategy_errors(tmp_path):
     with pytest.raises(DataError, match="does not exist"):
         acceptance.load_strategy(tmp_path)

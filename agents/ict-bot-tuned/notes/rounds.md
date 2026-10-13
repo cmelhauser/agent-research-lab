@@ -455,3 +455,62 @@ large `dsr` gap unaddressed by this round specifically. The
 can't read the validation period directly; if a layer's dev-data margin
 doesn't hold on validation, the goal's "must score lower" proof could
 fail there even though it holds here.
+
+## Round 2
+
+Hypothesis: the round-1 scorecard passed drawdown (0.0376 vs 0.20),
+trades (102) and fold_win_share (0.75) with wide margin but failed `dsr`
+(0.4440), and flagged that `exposure` (fraction of bars with a nonzero
+position) sits at 0.998 -- effectively always invested -- while
+drawdown has a lot of unused budget, with the explicit warning that
+*larger* size doesn't by itself raise Sharpe. Probed this directly on
+dev data: mean absolute position is only ~0.019 (median ~0.015) because
+`TARGET_VOL=0.0015` is far below the market's typical
+ATR-as-fraction-of-price (~0.02), and a sweep confirmed raising
+`TARGET_VOL` toward that level actually *lowers* dev Sharpe sharply while
+blowing through the drawdown budget (confirming the warning -- not
+pursued further). `STRUCTURE_PARAMS` was still symmetric
+(`swing_left == swing_right == 5`, round 5's choice); re-examining the
+mechanism, what actually proves a swing pivot is real is price rolling
+back over it *afterward* (the right-side bars), not how much history
+preceded it on the left -- a pivot early in a fresh leg has little
+left-side room no matter how genuine the reversal, so symmetric
+confirmation discards real early pivots without filtering any extra
+noise, an unexamined asymmetry in a lever the goal names directly
+("swing widths").
+
+Change: `tools/strategy.py` splits `STRUCTURE_SWING` into
+`STRUCTURE_SWING_LEFT = 2` (the detector's minimal left-side width) and
+`STRUCTURE_SWING_RIGHT = 7` (a wider right-side confirmation window),
+feeding both into `IctParams` as before. This keeps the same BOS/MSS
+mechanism and the same "demand real follow-through" logic as round 5,
+just confirmed on the side of the pivot that is actually evidence of a
+reversal instead of symmetrically.
+
+Checked on `dev/check_strategy.py` plus a scratch sweep (written under
+`dev/`, deleted after): swept `swing_left` in [2,4] x `swing_right` in
+[4,12] -- every combination with `swing_left=2` or `3` and `swing_right`
+in [4,10] scored a dev `sharpe_annual` of 1.51-1.67, a broad plateau
+clearly above the round-5 symmetric baseline's 1.53, while `swing_left`
+beyond ~5 degrades sharply regardless of `swing_right` (confirming the
+mechanism: the left side needs only enough bars to define a local
+extremum, not a long one). Picked `(2, 7)` near the middle of the best
+region (dev `sharpe_annual=1.666`, `max_drawdown=0.0178`, `trades=303`,
+`fold_win_share=0.75` -- all through their floors/ceilings with margin).
+Re-ran `check_strategy.py`'s full ablation check with the new params:
+`assert_causal` passes, and every one of `no_ict` (0.81), `no_vol_target`
+(0.63), `no_ote` (1.54), `no_regime` (1.58), `no_band` (0.95) still
+scores strictly below the full strategy's 1.67, so every layer still
+earns its place after this change. `ruff check` and `ruff format --check`
+are clean; `pylint` has no output on this path (excluded in
+`pyproject.toml`, per round 1's note).
+
+Risk: this is still calibrated on development data only (builders can't
+read validation data); the broad plateau across both `swing_left` in
+[2,3] and `swing_right` in [4,10] is the robustness argument available
+without it, in the same spirit as round 5's (accepted) swing-width
+change rather than round 6's (rejected) regime-level overlay fit to one
+price path. `TARGET_VOL` was re-confirmed, not changed -- the large
+unused drawdown budget is a property of this low-turnover, vol-targeted
+design, not unspent edge, so a future round should keep looking for
+signal-to-noise improvements rather than size increases.

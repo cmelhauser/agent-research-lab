@@ -31,13 +31,20 @@ side of the pivot, the detector default) flags a fresh break on almost
 every minor pullback, since a 2-bar pivot is barely a swing at all --
 the trend sign then whips between +1 and -1 on noise instead of marking
 real reversals, and a strategy that follows that sign pays the cost of
-chasing every whipsaw. `STRUCTURE_PARAMS` instead builds the BOS/MSS
+chasing every whipsaw. What actually proves a high or low was a swing is
+price rolling back over it *afterward* -- the bars to its right -- not
+how much history led up to it; a pivot near the start of a fresh leg has
+little room to its left no matter how real the reversal is, so demanding
+left-side confirmation mainly throws away genuine early pivots rather
+than filtering noise. `STRUCTURE_PARAMS` therefore builds the BOS/MSS
 trend read (and everything downstream of it -- the OTE zone, order
-blocks, premium/discount) on swings that need `STRUCTURE_SWING` bars of
-confirmation on both sides, so only a pivot that actually held for a
-while counts as structure. This is the same BOS/MSS mechanism, just
-demanding more agreement from the chart before trusting a reversal --
-genuine confluence instead of the first poke through a trivial fractal.
+blocks, premium/discount) with the detector's minimal left-side width
+(`STRUCTURE_SWING_LEFT = 2`) but a wider right-side confirmation window
+(`STRUCTURE_SWING_RIGHT`), so a pivot still needs real subsequent
+follow-through to count as structure without being disqualified for
+occurring early in a move. This is the same BOS/MSS mechanism, just
+confirmed asymmetrically -- on the side of the pivot that's actually
+evidence of a reversal.
 
 `TARGET_VOL` targets an absolute level of ATR-as-fraction-of-price, so
 it only de-risks once volatility is high in absolute terms -- it stays
@@ -69,8 +76,9 @@ import pandas as pd
 
 from lab.features.ict import IctParams, ict_features
 
-STRUCTURE_SWING = 5  # bars of confirmation required on each side of a swing pivot
-STRUCTURE_PARAMS = IctParams(swing_left=STRUCTURE_SWING, swing_right=STRUCTURE_SWING)
+STRUCTURE_SWING_LEFT = 2  # bars of history required before a swing pivot
+STRUCTURE_SWING_RIGHT = 7  # bars of confirming follow-through required after it
+STRUCTURE_PARAMS = IctParams(swing_left=STRUCTURE_SWING_LEFT, swing_right=STRUCTURE_SWING_RIGHT)
 TARGET_VOL = 0.0015  # ATR-as-fraction-of-price behind one unit of exposure
 REBALANCE_BAND = 0.2  # minimum change in target exposure before re-trading
 OTE_ENTRY_SCALE = 0.2  # size held on a new trend until it pulls back into its OTE zone

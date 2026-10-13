@@ -646,3 +646,9 @@ Hypothesis: ensemble Sharpe 1.56 on validation is below the parent's 1.83 becaus
 Change: weights refreshed every WEIGHT_REFRESH=180 bars (causal, held between), components untouched.
 Dev: Sharpe 1.62 (was 1.68 with per-bar weights; cost is the point, not dev Sharpe), trades 890 (was ~11500), dd 0.023, fold_win 1.0, causal ok, all 3 ablations worse (1.38/1.50/1.60).
 Risk: dsr may still fall short; no new edge, only less cost drag.
+
+## ict-bot-v3 round 3
+
+Hypothesis: dsr is limited by validation Sharpe (1.56, vs parent 1.83), not cost. Probed (scratch scripts, deleted) whether the blend weighting or warm-up is the cause: (a) RISK_MIN_PERIODS 30/60/120/250 on four 4385-bar dev slices: no consistent effect (+-0.1 Sharpe either way); (b) inverse-risk exponent 0/1/2/3 on five dev slices: exponent 1 (current) is best or near-best on 4 of 5 slices, exponent 2-3 clearly worse, 0 (raw positions) mixed; (c) equal-gross-exposure weights: dev 1.96 with full-sample constants but 1.66 with causal expanding estimates, so the gain is look-ahead, not real.
+Change: none to tools/. Weights are already near what these probes support; any further tweak would be dev-fitting, which earlier rounds showed does not transfer to validation. No trial spent on a no-op change.
+Risk: dsr stays ~0.27; closing the gap needs a new edge in a component (barred by the goal) rather than blend mechanics.

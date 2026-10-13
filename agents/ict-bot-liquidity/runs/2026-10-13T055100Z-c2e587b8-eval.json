@@ -1,0 +1,44 @@
+{
+  "agent": "ict-bot-liquidity",
+  "trial": 1,
+  "timestamp": "2026-10-13T05:51:00+00:00",
+  "git_sha": "a9ab756",
+  "evals_sha256": "7b9b5cf8be08c6918ea6d7b29d7bec81661851ece32f5511236c9707fc2ae005",
+  "python": "3.14.8",
+  "duration_s": 3.699,
+  "primary_metric": "dsr",
+  "metrics": {
+    "dsr": 0.0005748918531111488,
+    "psr": 0.2871587564055302,
+    "sharpe_annual": -0.398229805716494,
+    "sharpe_period": -0.008509650126708727,
+    "max_drawdown": 0.10730650464240654,
+    "trades": 39.0,
+    "fold_win_share": 0.0,
+    "exposure": 0.13688000496616798,
+    "observations": 4385.0
+  },
+  "criteria": [
+    {
+      "criterion": "dsr >= 0.95",
+      "value": 0.0005748918531111488,
+      "passed": false
+    },
+    {
+      "criterion": "max_drawdown <= 0.2",
+      "value": 0.10730650464240654,
+      "passed": true
+    },
+    {
+      "criterion": "trades >= 100.0",
+      "value": 39.0,
+      "passed": false
+    },
+    {
+      "criterion": "fold_win_share >= 0.7",
+      "value": 0.0,
+      "passed": false
+    }
+  ],
+  "passed": false
+}

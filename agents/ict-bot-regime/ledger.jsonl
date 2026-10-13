@@ -3,3 +3,5 @@
 {"actor": "user", "detail": "training run started", "env": "local", "status": "training", "ts": "2026-10-13T00:57:33.694955+00:00", "type": "status"}
 {"actor": "user", "base_sha": "5b16f05", "budget": {"max_iterations": 8, "max_parallel": 1, "min_delta": 1e-09, "plateau_patience": 2}, "env": "local", "run_id": "1fb5745b", "ts": "2026-10-13T00:57:33.695488+00:00", "type": "train_started"}
 {"actor": "user", "env": "local", "reason": "pre-commit gate failing: LAB_DATA_DIR is exported in the session environment, so tests/test_data_cli.py writes to the real data/ store instead of tmp_path (5 failures + coverage 99.88%)", "rounds": 0, "run_id": "1fb5745b", "ts": "2026-10-13T01:00:47.440740+00:00", "type": "train_finished"}
+{"actor": "user", "detail": "training run started", "env": "local", "status": "training", "ts": "2026-10-13T01:16:42.447699+00:00", "type": "status"}
+{"actor": "user", "base_sha": "8b42a13", "budget": {"max_iterations": 8, "max_parallel": 1, "min_delta": 1e-09, "plateau_patience": 2}, "env": "local", "run_id": "89fbfebc", "ts": "2026-10-13T01:16:42.448653+00:00", "type": "train_started"}

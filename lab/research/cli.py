@@ -15,6 +15,7 @@ from lab.research import forecast, leads, regime, timeframe
 from lab.research.report import markdown_table, write_report
 from lab.research.split import HOLDOUT_START, training
 from lab.research.stats import ALPHA, stationarity
+from lab.research.threshold_report import thresholds_report
 
 EXIT_OK = 0
 RESULTS = Path("docs/research/results")
@@ -186,12 +187,14 @@ REPORTS: dict[str, Callable[[Store, argparse.Namespace], str]] = {
     "leads": leads_report,
     "regime": regime_report,
     "forecast": forecast_report,
+    "thresholds": thresholds_report,
 }
 NAMES = {
     "scan": "timeframe-scan",
     "leads": "macro-leads",
     "regime": "volatility-regime",
     "forecast": "arima-skill",
+    "thresholds": "acceptance-thresholds",
 }
 
 
@@ -214,6 +217,7 @@ def register(sub: argparse._SubParsersAction) -> None:
         ("leads", "which macro/market series lead BTC"),
         ("regime", "causal GARCH volatility regime filter"),
         ("forecast", "walk-forward ARIMA/SARIMAX skill"),
+        ("thresholds", "simulate what the acceptance bar detects and lets through"),
     ):
         p = cmds.add_parser(name, help=help_text)
         p.set_defaults(func=cmd_report)
@@ -221,5 +225,8 @@ def register(sub: argparse._SubParsersAction) -> None:
         if name == "scan":
             p.add_argument("--timeframes", default=",".join(timeframe.TIMEFRAMES))
             p.add_argument("--cost-bps", type=float, default=20.0, help="round-trip cost assumption")
+        if name == "thresholds":
+            p.add_argument("--reps", type=int, default=300, help="simulated runs per table cell")
+            p.add_argument("--seed", type=int, default=1)
         if name == "leads":
             p.add_argument("--max-lag", type=int, default=leads.MAX_LAG)

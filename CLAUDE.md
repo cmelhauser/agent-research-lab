@@ -9,6 +9,7 @@ A testbed for training agents by iteration: improving their prompts, skills, too
 - `data-sources.md`
 - `quant-validation.md`: overfitting formulas and look-ahead guardrails.
 - `ict-definitions.md`: the exact detector rules.
+- `acceptance-bar.md`: simulations of what the Deflated Sharpe and fold-win criteria can detect, and the recommended bar.
 
 Read the relevant note before extending that area.
 
@@ -25,7 +26,7 @@ scripts/check.sh                                             # every gate: ruff,
 .venv/bin/lab train start|status|stop <a>  |  check-diff <a>  |  review <a> --verdict pass|fail --note ...
 .venv/bin/lab promote <a> --note "..."                     # user's decision; needs a passing review of the latest trial
 .venv/bin/lab data status                                  # datasets in data/ with rows, ranges, hashes
-.venv/bin/lab research scan|leads|regime|forecast         # training-data reports -> docs/research/results/
+.venv/bin/lab research scan|leads|regime|forecast|thresholds  # reports -> docs/research/results/
 .venv/bin/lab data <source> --help                         # coinbase-candles, coinbase-perp, coinbase-intx-funding, binance-{klines,funding,metrics}, defillama-stablecoins, coinmetrics-mcap, coingecko-global, fred, record
 scripts/backfill.sh                                        # full historical backfill (slow; safe to re-run)
 scripts/install-recorder.sh [--uninstall]                  # hourly launchd recorder for snapshots that can't be backfilled

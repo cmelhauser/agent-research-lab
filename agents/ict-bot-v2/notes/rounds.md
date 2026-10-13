@@ -598,3 +598,16 @@ dominated by genuine regime shifts faster than ~16 bars, this change
 could slow the response and cost more than it saves; the opposite
 ("validation volatility is noisier at the single-bar level than
 development's") is the case the mechanism predicts this helps.
+
+## ict-bot-v2 round 1
+
+Hypothesis: dsr 0.427 is short because Sharpe (1.83) is limited, not trade
+count. Probed on dev with `dev/probe_params.py`: TARGET_VOL 0.001/0.0025/0.006
+and REBALANCE_BAND 0.05 all lowered dev Sharpe (1.32/1.08/0.97/0.97 vs 1.53),
+so low turnover is what helps (positions are ~0.15, below the 0.2 band, so
+trades are essentially trend flips). Not changed.
+Change: VOL_REGIME_DAMP 0.3 -> 0.1 (deeper risk-off in the top-30% vol
+regime). Dev Sharpe 1.53 -> 1.55, trades 274 unchanged, drawdown 0.011, all
+five ablations still worse than full (no_regime 1.43). Small, expected-sign.
+Risk: effect is marginal; dsr may stay below 0.5. Next: look for a better
+direction signal, not more sizing tweaks.

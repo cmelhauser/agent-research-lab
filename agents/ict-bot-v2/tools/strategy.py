@@ -76,7 +76,7 @@ REBALANCE_BAND = 0.2  # minimum change in target exposure before re-trading
 OTE_ENTRY_SCALE = 0.2  # size held on a new trend until it pulls back into its OTE zone
 OTE_ENTRY_TIMEOUT = 10  # bars to wait for that pullback before taking full size anyway
 VOL_REGIME_QUANTILE = 0.7  # damp size once vol is above this share of its own trailing history
-VOL_REGIME_DAMP = 0.3  # size multiplier applied in that high-vol regime
+VOL_REGIME_DAMP = 0.1  # size multiplier applied in that high-vol regime
 VOL_REGIME_MIN_PERIODS = 250  # bars of history before the regime gate turns on
 
 

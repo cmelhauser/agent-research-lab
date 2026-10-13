@@ -537,3 +537,69 @@ but it is still a modest, not transformative, change -- if GARCH's MLE
 refit behaves very differently on the validation period's volatility
 shape than on development's, this could underperform the ATR-quantile
 version it replaced.
+
+## Round 3
+
+Hypothesis: the scorecard's own diagnosis is the clearest lead yet --
+`exposure` is identical to sixteen digits between round 1 (ATR-quantile
+regime gate) and round 2 (GARCH regime gate), which means the regime
+*multiplier* was never actually firing in either round, regardless of
+which formula computed it. `lab.research.regime.high_vol_flags` (used by
+round 2's `_garch_regime_multiplier`) flags "high vol" by an *expanding*
+quantile over the gate's *entire* history since inception. `bars` passed
+to `positions()` spans development *and* validation together
+(`dev.training_bars`), and development includes BTC's 2020-2022 era --
+far more volatile than 2023-2024. Once that era sits inside an
+ever-growing expanding window, it permanently sets the "top quantile"
+bar, and no calmer later period (including all of validation) can ever
+again clear it, so the gate silently stops doing anything well before
+the scored period starts. That is a structural bug in how "high vol" is
+defined, not a parameter to retune.
+
+Change: `tools/strategy.py` replaces the expanding quantile with a
+bounded trailing `REGIME_WINDOW` (2190 bars, ~1 year of 4h bars) rolling
+quantile, computed directly from `garch_variance`'s causal forecast
+(`lab.research.regime.high_vol_flags` itself can't be edited -- it lives
+in the protected harness -- so the threshold is now computed inline).
+This keeps "high vol" meaning "unusual for the last year," which can
+still fire in a calm 2023-2024 period if *that* period has its own local
+spikes, instead of "unusual for all of BTC's history," which effectively
+never fires once a single violent era is in the lookback. `TARGET_VOL`
+(the absolute ATR-based vol target) is untouched -- first tried making it
+self-relative too (a rolling median baseline instead of a fixed
+constant), but that cratered every dev metric (`sharpe_annual` 1.32 to
+-0.01, `max_drawdown` 0.015 to 0.81): an absolute vol target is an
+intentional risk budget that must keep damping through a *sustained*
+high-vol stretch (e.g. a crash), whereas a self-relative baseline adapts
+to a new, elevated "normal" and stops damping exactly when the risk
+control is needed most. Reverted that part; only the regime gate's
+window is bounded.
+
+Checked on `dev/check_strategy.py` plus a scratch causality/ablation
+script (removed after): `positions()` matches round 2's dev numbers
+almost exactly (`sharpe_annual=1.322` vs 1.324, `max_drawdown=0.0153`,
+`trades=294`, `fold_win_share=0.75`, `exposure=0.997`) -- expected, since
+development mostly predates the point where expanding- and
+trailing-window quantiles diverge, so this is correctly a no-op on dev
+and the real effect is specifically on how the gate behaves once the
+validation period is reached. `assert_causal` passes for `positions()`
+and all three `ablations()` entries (a trailing rolling window depends
+only on the bars already inside it, same causality argument as the
+expanding window it replaced). Each ablation still scores a lower
+`sharpe_annual` than `positions()` (`no_regime=-0.09`, `no_htf=0.39`,
+`no_ict=0.52`, vs. `1.32`). `ruff check`/`ruff format --check` clean;
+pylint is configured to skip this agent's path (swarm clone), per round
+1's note.
+
+Risk: this directly fixes the one mechanism the scorecard could prove
+was broken (bit-identical exposure across two different gate formulas),
+but it's still unverifiable on dev whether the gate now fires usefully
+during 2023-2024 specifically, since dev ends before that period and the
+agent can't read it. If validation volatility never spikes relative to
+its own trailing year either, this degrades toward round 1/2's behavior
+rather than helping; if it does spike, the gate should now actually damp
+instead of staying permanently saturated at 1.0, which is the structural
+precondition for sizing, drawdown and fold consistency to vary at all --
+but it is not itself a new source of edge, so `dsr`'s much larger
+required-Sharpe gap (per round 1-2's trial-variance analysis) may still
+need a genuinely new signal in a later round if this alone isn't enough.

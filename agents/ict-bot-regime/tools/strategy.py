@@ -7,15 +7,28 @@ this a trend worth following" with "how big should it be" -- the same local
 guarding against chop. This strategy keeps the three jobs separate, in the
 order the goal names them:
 
-1. **Size** -- causal, ATR-based volatility targeting (`TARGET_VOL`), damped
-   further by a causal GARCH(1,1) regime gate (`_garch_regime_multiplier`,
-   `lab.research.regime`): the model is refit on an expanding window and its
-   one-step variance forecast at bar t uses only returns up to t, so size
-   backs off once that forecast sits in the top `GARCH_QUANTILE` of its own
-   expanding history -- a forecast of *how turbulent the market itself
-   expects to be right now*, not a fixed absolute ATR level that would read
-   "turbulent" differently depending on which multi-year slice of BTC's
-   history happens to set the threshold.
+1. **Size** -- causal, ATR-based volatility targeting (`TARGET_VOL`): an
+   absolute risk budget, by design (a constant fraction-of-price swing per
+   bar that one unit of exposure is allowed to carry), so it damps *any*
+   time realized vol is high in absolute terms, including a sustained
+   crash where "vol relative to itself" would have already adapted to the
+   new normal and stopped damping. On top of it, a causal GARCH(1,1)
+   regime gate (`_garch_regime_multiplier`, `lab.research.regime`) damps
+   further when the variance forecast sits in the top `GARCH_QUANTILE` of
+   its own trailing `REGIME_WINDOW` (about a year of 4h bars) -- a
+   *relative* read of whether turbulence is unusual for recent conditions,
+   which is the gate's whole point and a genuinely different signal from
+   the absolute vol target next to it. An earlier round computed that
+   quantile over the gate's *entire* history since inception instead of a
+   bounded trailing window: BTC's 2020-2022 era is so much more volatile
+   than anything since that, once it is inside an ever-growing lookback,
+   it permanently sets the "high vol" bar, and no calmer later period can
+   ever again clear it -- which is exactly why swapping the gate's formula
+   (an ATR quantile, then GARCH) between rounds 1 and 2 produced
+   *bit-identical* exposure: neither one was ever firing by the validation
+   period. Bounding the lookback to the trailing year lets the gate
+   respond to the regime it is actually in, while leaving the absolute vol
+   target (a different job: a risk budget, not a regime read) untouched.
 
 2. **Direction** -- a higher-timeframe bias, built by resampling the 4-hour
    bars into complete `HTF_RULE`-sized candles (`_build_htf_trend`) and
@@ -59,7 +72,7 @@ import numpy as np
 import pandas as pd
 
 from lab.features.ict import IctParams, ict_features
-from lab.research.regime import garch_variance, high_vol_flags
+from lab.research.regime import garch_variance
 
 HTF_RULE = "8h"  # calendar rule the higher-timeframe bias is resampled to
 HTF_BARS_PER_DAY = 2  # 8h / 4h; a candle short of this many bars is incomplete and dropped
@@ -70,12 +83,13 @@ STRUCTURE_SWING = 5  # bars of confirmation required on each side of a 4h swing 
 STRUCTURE_PARAMS = IctParams(swing_left=STRUCTURE_SWING, swing_right=STRUCTURE_SWING)
 
 TARGET_VOL = 0.0015  # ATR-as-fraction-of-price behind one unit of exposure
+REGIME_WINDOW = 2190  # ~1 year of 4h bars: how much trailing history sets "high vol" for the gate
 REBALANCE_BAND = 0.18  # minimum change in target exposure before re-trading
 OTE_ENTRY_SCALE = 0.10  # size held on a new bias until it pulls back into its OTE zone
 OTE_ENTRY_TIMEOUT = 10  # bars to wait for that pullback before taking full size anyway
 GARCH_QUANTILE = 0.75  # damp size once the GARCH variance forecast is above this trailing share
 GARCH_DAMP = 0.3  # size multiplier applied in that high-vol regime
-GARCH_MIN_OBS = 500  # bars of returns before the first GARCH fit
+GARCH_MIN_OBS = 500  # bars of returns before the first GARCH fit, and before any gate can fire
 GARCH_REFIT_EVERY = 250  # bars between GARCH refits
 
 Positions = Callable[[pd.DataFrame], pd.Series]
@@ -160,12 +174,15 @@ def _entry_ramp(bars: pd.DataFrame, features: pd.DataFrame, direction: np.ndarra
 
 def _garch_regime_multiplier(bars: pd.DataFrame) -> np.ndarray:
     """1.0, except `GARCH_DAMP` where the GARCH(1,1) variance forecast is in the
-    top `GARCH_QUANTILE` of its own expanding history so far -- a forecast of the
-    market's own current turbulence relative to itself, not a fixed ATR level.
+    top `GARCH_QUANTILE` of its own trailing `REGIME_WINDOW` -- a forecast of the
+    market's current turbulence relative to about the last year, not to the full
+    history since inception (an expanding quantile can never again call a calmer
+    era "high vol" once one violent era is inside its lookback).
     """
     returns = bars["close"].pct_change().fillna(0.0)
     variance = garch_variance(returns, min_obs=GARCH_MIN_OBS, refit_every=GARCH_REFIT_EVERY)
-    flags = high_vol_flags(variance, quantile=GARCH_QUANTILE, min_periods=GARCH_MIN_OBS)
+    threshold = variance.rolling(REGIME_WINDOW, min_periods=GARCH_MIN_OBS).quantile(GARCH_QUANTILE)
+    flags = (variance >= threshold) & threshold.notna()
     return np.where(flags.fillna(False).to_numpy(), GARCH_DAMP, 1.0)
 
 

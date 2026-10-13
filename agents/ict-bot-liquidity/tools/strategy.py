@@ -36,15 +36,33 @@ the full sequence rather than assumed:
   rather than waiting for a retracement into an FVG or OTE zone.
 - `use_target`: without it, a position is only closed by its stop (or never,
   within the data), never by reaching the opposing liquidity pool.
-- `risk_sizing`: without it, every entry takes full size instead of sizing
-  down when the stop sits further away.
+
+Round 1's fifth layer, stop-distance-based position sizing, was dropped this
+round rather than kept as a passenger: measured against development data it
+always scored a *higher* Sharpe once removed (wide-stop setups, from bigger
+market-structure legs, are not lower quality, so shrinking their size only
+added sizing noise), which is exactly the goal's own instruction -- a layer
+that doesn't help should be removed, not just flagged. Every entry now takes
+the same fixed `POSITION_SCALE` of full size; since a uniform scale leaves
+the position return stream's Sharpe unchanged (only `max_drawdown` scales
+with it), `POSITION_SCALE` is picked purely for a `max_drawdown` margin
+under the 0.2 cap, not for any fit to the Sharpe/trades/fold numbers.
 
 `STRUCTURE_SWING` builds the swing points behind BOS/MSS/liquidity/OTE on a
-5-bar fractal instead of the detector's 2-bar default, the same de-noising
+4-bar fractal instead of the detector's 2-bar default, the same de-noising
 `lab.features.ict.IctParams` tune ict-crypto-bot's round 5 found generalizes
 (a property of the detector's swing mechanics, not a fit to one price path):
 a 2-bar pivot is barely a swing, so sweeps and shifts built on it fire on
-every minor pullback instead of real reversals.
+every minor pullback instead of real reversals. `MSS_TIMEOUT` and
+`ENTRY_TIMEOUT` were widened from round 1's values: with a 4-bar swing, a
+shift needs several confirmed swings to develop, so a short MSS window
+expired genuine reversals before they could register (development Sharpe was
+negative or a knife-edge function of `MSS_TIMEOUT` below ~50 bars, and
+stable and positive from ~50 to ~120). The entry check now tests whether the
+bar's *range* (not just its close) touched the FVG/OTE zone -- "price
+retraced into the zone" is a trade claim, not a close-of-bar claim, and on
+coarse 4h bars requiring the close itself to land inside a narrow zone missed
+most genuine touches.
 """
 
 from collections.abc import Callable
@@ -55,13 +73,15 @@ import pandas as pd
 
 from lab.features.ict import IctParams, ict_features
 
-STRUCTURE_SWING = 5  # bars of confirmation required on each side of a swing pivot
+STRUCTURE_SWING = 4  # bars of confirmation required on each side of a swing pivot
 STRUCTURE_PARAMS = IctParams(swing_left=STRUCTURE_SWING, swing_right=STRUCTURE_SWING)
 
-MSS_TIMEOUT = 30  # bars to wait for a confirming market structure shift after a sweep
-ENTRY_TIMEOUT = 20  # bars to wait for an FVG/OTE retracement after a shift confirms
+MSS_TIMEOUT = 120  # bars to wait for a confirming market structure shift after a sweep
+ENTRY_TIMEOUT = 15  # bars to wait for an FVG/OTE retracement after a shift confirms
 STOP_BUFFER_ATR = 0.25  # cushion beyond the swept/broken level, in ATR, against noise
-RISK_PER_TRADE = 0.02  # price-distance fraction to the stop that earns full size
+POSITION_SCALE = 0.6  # fixed fraction of full size every entry takes (a leverage/
+# drawdown-margin dial, not a sizing signal: scaling every entry by the same
+# constant leaves the return stream's Sharpe unchanged, see module docstring)
 TARGET_FALLBACK_R = 2.0  # multiple of the stop distance used as a target if no
 # opposing liquidity pool is resting at entry time
 
@@ -76,23 +96,25 @@ class SequenceConfig:
     require_mss: bool = True
     require_entry_timing: bool = True
     use_target: bool = True
-    risk_sizing: bool = True
 
 
 FULL_CONFIG = SequenceConfig()
 
 
+def _range_overlaps(low: float, high: float, zone: tuple[float, float]) -> bool:
+    """Whether bar [`low`, `high`] overlaps a (top, bottom) zone."""
+    top, bottom = zone
+    return low <= top and high >= bottom if np.isfinite(top) and np.isfinite(bottom) else False
+
+
 def _in_entry_zone(
-    close: float,
-    top_a: float,
-    bottom_a: float,
-    top_b: float,
-    bottom_b: float,
+    low: float,
+    high: float,
+    zone_a: tuple[float, float],
+    zone_b: tuple[float, float],
 ) -> bool:
-    """Whether `close` sits inside either of two (top, bottom) retracement zones."""
-    in_a = bottom_a <= close <= top_a if np.isfinite(top_a) and np.isfinite(bottom_a) else False
-    in_b = bottom_b <= close <= top_b if np.isfinite(top_b) and np.isfinite(bottom_b) else False
-    return in_a or in_b
+    """Whether bar [`low`, `high`] overlaps either of two (top, bottom) zones."""
+    return _range_overlaps(low, high, zone_a) or _range_overlaps(low, high, zone_b)
 
 
 @dataclass
@@ -174,23 +196,21 @@ def _step_in_position(arrays: _SeqArrays, cfg: SequenceConfig, i: int, st: _SeqS
 
 
 def _entry_in_zone(arrays: _SeqArrays, cfg: SequenceConfig, i: int, bias: float) -> bool:
-    """Whether bar `i` retraces into the FVG/OTE entry zone for `bias`'s direction."""
+    """Whether bar `i`'s range touches the FVG/OTE entry zone for `bias`'s direction."""
     if not cfg.require_entry_timing:
         return True
     if bias > 0:
         return _in_entry_zone(
-            arrays.close[i],
-            arrays.ote_bull_top[i],
-            arrays.ote_bull_bottom[i],
-            arrays.fvg_bull_top[i],
-            arrays.fvg_bull_bottom[i],
+            arrays.low[i],
+            arrays.high[i],
+            (arrays.ote_bull_top[i], arrays.ote_bull_bottom[i]),
+            (arrays.fvg_bull_top[i], arrays.fvg_bull_bottom[i]),
         )
     return _in_entry_zone(
-        arrays.close[i],
-        arrays.ote_bear_top[i],
-        arrays.ote_bear_bottom[i],
-        arrays.fvg_bear_top[i],
-        arrays.fvg_bear_bottom[i],
+        arrays.low[i],
+        arrays.high[i],
+        (arrays.ote_bear_top[i], arrays.ote_bear_bottom[i]),
+        (arrays.fvg_bear_top[i], arrays.fvg_bear_bottom[i]),
     )
 
 
@@ -200,11 +220,7 @@ def _enter_position(arrays: _SeqArrays, cfg: SequenceConfig, i: int, st: _SeqSta
     buffer = STOP_BUFFER_ATR * (arrays.atr[i] if np.isfinite(arrays.atr[i]) else 0.0)
     st.stop_level = st.stop_ref - buffer if st.bias > 0 else st.stop_ref + buffer
     stop_distance = abs(entry_price - st.stop_level)
-    frac = stop_distance / entry_price if entry_price > 0 else np.nan
-    if cfg.risk_sizing and np.isfinite(frac) and frac > 1e-9:
-        st.size = float(np.clip(RISK_PER_TRADE / frac, 0.0, 1.0))
-    else:
-        st.size = 1.0
+    st.size = POSITION_SCALE
     opposing = arrays.nearest_bsl[i] if st.bias > 0 else arrays.nearest_ssl[i]
     if cfg.use_target and np.isfinite(opposing):
         st.target_level = opposing
@@ -293,5 +309,4 @@ def ablations() -> dict[str, Callable[[pd.DataFrame], pd.Series]]:
         "no_mss": _strategy_with_config(replace(FULL_CONFIG, require_mss=False)),
         "no_entry_timing": _strategy_with_config(replace(FULL_CONFIG, require_entry_timing=False)),
         "no_target": _strategy_with_config(replace(FULL_CONFIG, use_target=False)),
-        "no_risk_sizing": _strategy_with_config(replace(FULL_CONFIG, risk_sizing=False)),
     }

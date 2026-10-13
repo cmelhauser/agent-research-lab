@@ -431,3 +431,84 @@ clean. (4) `pylint --recursive=y agents`: 10.00/10.
 Risk: none expected -- this only changes how annotations are evaluated
 at class-definition time, not any runtime value or control flow; the
 exact-match Sharpe/ablation check above confirms no behavioral drift.
+
+## Round 2 (ict-bot-liquidity)
+
+Hypothesis: round 1's negative Sharpe, thin trade count, and zero
+fold-win-share were symptoms of the same funnel, not three separate
+problems. Instrumented a trade-by-trade replay (`dev/_scratch_trades.py`,
+removed after use) of round 1's committed config: 199 sweeps led to only
+85 confirmed MSS (`MSS_TIMEOUT=30` expired 57% of them) and 56 entries
+(`ENTRY_TIMEOUT=20` expired 34%); the 55 closed trades had a 40% win
+rate against a near-symmetric ~5% average win/loss -- a losing edge, not
+a cost-drag problem -- and shorts (29% win rate) were much worse than
+longs (52%). A 2D sweep of `MSS_TIMEOUT` x `ENTRY_TIMEOUT` (fixing the
+already-committed `STRUCTURE_SWING=5`) showed development Sharpe is
+negative almost everywhere below `MSS_TIMEOUT~50`, and a genuine (not
+knife-edge) positive region opens up once the MSS window is wide enough
+to let a 4-5 bar swing confirmation actually develop, provided the entry
+window stays short (a stale, late retracement is a worse entry, which
+matches ICT's own "don't chase" framing). Separately, closing entries on
+the bar's *close* landing inside the narrow 62-79% OTE/FVG zone throws
+away most genuine intrabar touches on coarse 4h bars -- checking the
+bar's traded range against the zone roughly doubled trade count at every
+setting tried, with the biggest Sharpe gain next to the already-committed
+`STRUCTURE_SWING=4`-5 region. Finally, re-ablating round 1's `risk_sizing`
+layer (shrink size as stop distance grows) showed it always scored a
+*lower* development Sharpe once removed, over every setting tried -- it
+was adding sizing noise, not managing risk well, so per the goal's own
+instruction ("a layer that does not help should be removed") it's
+removed rather than kept.
+
+Change (`tools/strategy.py`): `STRUCTURE_SWING` 5->4, `MSS_TIMEOUT`
+30->120, `ENTRY_TIMEOUT` 20->15 (the middle of the broad, genuine
+positive-Sharpe region found by the sweep, not its single best cell).
+`_in_entry_zone` now checks the bar's `[low, high]` range against the
+FVG/OTE zone instead of just its close (refactored to `_range_overlaps`
++ a 2-zone wrapper to keep argument count under pylint's limit).
+Removed the `risk_sizing` `SequenceConfig` field and its ablation
+entirely; every entry now takes a fixed `POSITION_SCALE = 0.6` of full
+size. Verified a uniform scale leaves the full strategy's Sharpe,
+trade count, and fold-win-share completely unchanged (swept
+`POSITION_SCALE` 0.2-1.0: identical Sharpe/trades/fold-win-share to many
+decimals at every value, since Sharpe is scale-invariant for a uniformly
+scaled return stream and the fold-win comparison only depends on sign),
+so 0.6 was picked purely to keep `max_drawdown` comfortably under the
+0.2 cap (0.146 vs. 0.232 at scale 1.0), not fit to any scored metric.
+`ablations()` now has 4 entries (sweep, mss, entry_timing, target); all
+four score a lower development Sharpe than the full strategy (previously
+`no_mss`, `no_entry_timing`, and `no_target` all scored *higher*).
+
+Checked on `dev/check_strategy.py` (development bars, pre-2023):
+`assert_causal` passes (the range check still only reads bar `i`'s own
+already-known high/low at its own close). Full strategy:
+`sharpe_annual=1.282, max_drawdown=0.146, trades=301, fold_win_share=0.75,
+exposure=0.158` -- all four acceptance thresholds would be cleared on
+development data (vs. round 1's `sharpe_annual=-0.628, max_drawdown=0.305,
+trades=111, fold_win_share=0.0`). Ablations: `no_sweep` (0.341),
+`no_mss` (0.294), `no_entry_timing` (0.286), `no_target` (0.685) -- all
+below the full strategy's 1.282. Checked trade density by year
+(`dev/_scratch_density.py`-style check, removed after use): ~50-60
+position changes/year in every full dev year (2018-2022), roughly
+double round 1's ~26-38/year, which projects to comfortably over 100
+trades on a 2-year validation window if density holds, though this is
+an extrapolation from development data, not a guarantee. `ruff check`,
+`ruff format --check`, and `pylint --recursive=y agents` (10.00/10) all
+pass; note `agents/ict-bot-*` is excluded from pylint's own
+`ignore-paths` in `pyproject.toml` (pre-existing, not changed this
+round), so the pylint gate here was checked by running it without that
+exclusion.
+
+Risk: every number above is measured on development data (2015-2022);
+the validation period (2023-2024) is shorter and shaped differently, so
+trade density, win rate, and fold composition could all differ. The
+biggest single-round change is removing stop-distance-based sizing for
+a fixed scale -- it is scale-invariant on Sharpe by construction (a
+mechanical property, not a dev-data fit) and should generalize on that
+basis, but the `STRUCTURE_SWING`/`MSS_TIMEOUT`/`ENTRY_TIMEOUT` retune and
+the range-touch entry check are still calibrated against one dev
+sample, same caveat every prior round's parameter choices have carried.
+`fold_win_share=0.75` on development data is the first time this metric
+has cleared its threshold at all in this agent's history; it rests on
+only 4 long dev folds, so it is the number most likely to move on
+validation's differently-sized folds.

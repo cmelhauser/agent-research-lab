@@ -600,3 +600,94 @@ size this round to keep the change to one lever, as the instructions
 asked for a well-reasoned single change rather than a retune bundle; a
 future round could revisit the fixed `BASELINE_SCALE` if the eval shows
 it over- or under-shoots.
+
+## Round 4 (ict-bot-liquidity)
+
+Hypothesis: the scorecard's correction clarified `fold_win_share` is
+Sharpe-vs-Sharpe per fold (4 folds, so `>=0.7` means winning 3 of 4), and
+that uniform exposure scaling can't move it (Sharpe is scale-invariant to
+a constant multiplier). Measured the fold-by-fold strategy-vs-benchmark
+Sharpe on dev directly (never done explicitly before, only the aggregate):
+the current config wins folds 0, 1, 3 and loses fold 2 (0.75), driven
+almost entirely by much lower volatility than the always-long benchmark in
+every fold (e.g. fold 0: strat vol 0.0039 vs bench vol 0.022), not by
+competitive mean return. Three real evals in a row scored
+`fold_win_share=0.0` on validation regardless of exposure (0.14, 0.16,
+0.55) -- round 3's exposure-raising `persist_bias` change moved nothing.
+
+Tried, and rejected on dev evidence, two more exposure/filtering levers
+before changing anything: (1) a self-calibrating expanding-quantile
+volatility-regime damp, the exact lever that worked for the sibling
+`ict-crypto-bot` agent's continuous strategy -- here it only adds
+turnover (resizing an already-open discrete position doesn't change
+which bars are nonzero, since `exposure` stayed fixed at 0.568 at every
+setting) and *lowered* Sharpe at every quantile/damp combination tried,
+with no effect on `fold_win_share`; discarded, since the two
+architectures are different enough (continuous resizing vs discrete
+entry/exit) that the lever doesn't transfer. (2) a minimum
+reward:risk filter on entries (skip a timed entry if the opposing
+liquidity pool is closer than `min_rr` x the stop distance); every
+`min_rr` from 0.5 to 3.0 made Sharpe, drawdown, and `fold_win_share` all
+substantially worse on dev; discarded.
+
+While testing (1)/(2), found something more important: swept
+`STRUCTURE_SWING` from 3 to 8, re-optimizing `MSS_TIMEOUT` and
+`ENTRY_TIMEOUT` jointly at each swing value (a 2D grid, not holding them
+at the 4-bar-tuned values). The committed `STRUCTURE_SWING=4` is a
+knife-edge, not a plateau, for this sequence architecture: every other
+swing value's *best* re-tuned configuration still only reaches
+`sharpe_annual` 0.60-0.65 and `fold_win_share<=0.5`, while 4 alone reaches
+1.32 and 0.75 -- a sharp, isolated spike across a 7-year dev sample, the
+textbook shape of a curve-fit parameter rather than a structural property
+of the detector (unlike `ict-crypto-bot`'s swing-length choice, which *is*
+a broad plateau for its continuous trend read). This plausibly explains
+three straight rounds of `fold_win_share=0.0` on validation despite 0.75
+on dev: the "edge" showing up on dev at swing=4 may be development-path
+noise, not a generalizable signal. Tried to fix this directly -- a
+hard-vote ensemble requiring 2-of-3 nearby swing lengths to agree, and a
+soft ensemble averaging independently-run position series at several
+swing lengths -- but every combination tried either reproduced a new,
+different knife-edge (e.g. swing-set {3,4,6} scored *better* than {4}
+alone, which is just more evidence of a noisy, discontinuous response
+surface, not a reason to trust that particular set) or regressed toward
+a worse mean without demonstrating real robustness. Searching harder over
+ensembles is the same overfitting risk in a new shape, so none of this
+was adopted.
+
+Change: given no tested fix to the swing fragility was itself trustworthy,
+and given every exposure/filtering lever tried this round failed on dev,
+made the one change backed by *real scored* evidence rather than a dev
+measurement: removed `persist_bias` (added round 3). It scored a higher
+development Sharpe than without it (1.324 vs 1.282, a thin margin) and
+didn't move development `fold_win_share` either way (0.75 with or
+without), but on the two real evals that measured it, adding it made
+both `dsr` (0.0186 -> 0.0146) and `max_drawdown` (0.137 -> 0.150) worse.
+The goal's own instruction is to remove a layer that doesn't help;
+`fold_win_share`/`dsr` are the metrics that matter and both got worse
+with it in, so it is removed along with `BASELINE_SCALE`,
+`established_bias` state, and its ablation entry. `ablations()` now has
+four entries again (sweep, mss, entry_timing, target), matching round 2.
+
+Checked on `dev/check_strategy.py`: `assert_causal` passes, and the full
+strategy's metrics are back to exactly round 2's recorded values
+(`sharpe_annual=1.282, max_drawdown=0.146, trades=301,
+fold_win_share=0.75, exposure=0.158`), confirming this is a clean revert
+of just the persist_bias layer. All four ablations score lower than full
+(`no_sweep` 0.341, `no_mss` 0.294, `no_entry_timing` 0.286, `no_target`
+0.685). Verified the scorer-style import (`spec_from_file_location` /
+`module_from_spec` / `exec_module`, no `sys.modules` registration):
+imports cleanly, `positions` callable, `ablations()` returns the four
+keys. `ruff check .` and `ruff format --check .`: clean.
+`pylint --recursive=y agents --disable=missing-function-docstring,
+redefined-outer-name`: 10.00/10.
+
+Risk: this round did not find a fix for the `STRUCTURE_SWING` fragility
+or for `fold_win_share` itself -- it only stopped making the config more
+complex in a direction real evals showed was net-negative. Projected
+`dsr`/`fold_win_share` are likely close to round 2's (0.0186, 0.0 on
+validation), i.e. this round is unlikely to pass either threshold; the
+documented knife-edge finding is meant to focus the next round's
+structural work (de-risking the swing-pivot trigger itself, e.g. by
+redesigning how a swing is confirmed so the response to nearby parameter
+values is smooth) rather than adding another sizing or filtering layer
+on top of an already-fragile trigger.

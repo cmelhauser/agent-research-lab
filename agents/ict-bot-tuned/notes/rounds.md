@@ -395,3 +395,206 @@ wide margin that prior rounds' trial-variance analysis suggests needs a
 genuinely new, general source of edge rather than another sizing
 overlay) -- the risk is only in not finding that edge this round, not in
 the revert itself.
+
+## Round 1 (ict-bot-tuned, forked from ict-crypto-bot's round-7 state)
+
+Hypothesis: this variant's goal adds one concrete, unmet requirement on
+top of the parent's -- `ablations()` in `tools/strategy.py`, proving each
+sizing layer earns its place -- while the inherited strategy itself
+(`STRUCTURE_SWING=5`, `TARGET_VOL=0.0015`, `REBALANCE_BAND=0.2`,
+`OTE_ENTRY_SCALE/TIMEOUT=0.2/10`, `VOL_REGIME_QUANTILE/DAMP=0.7/0.3`) is
+already the result of 7 rounds of search, including one documented
+held-out regression (round 6's macro-EMA regime filter). Before adding
+`ablations()`, re-tested two candidate parameter changes the goal names
+explicitly (ATR length, displacement threshold) to see if either closes
+part of the `dsr` gap without repeating round 6's mistake.
+
+Change: added `ablations()` (required by the goal) by refactoring
+`positions()` into a shared `_positions(bars, drop=frozenset())` pipeline,
+where `drop` names one of `LAYERS = ("ict", "vol_target", "ote",
+"regime", "band")` to switch off; `ablations()` returns
+`{"no_ict": ..., "no_vol_target": ..., "no_ote": ..., "no_regime": ...,
+"no_band": ...}`, each the full pipeline minus exactly one multiplicative
+term, so there's no separately-maintained approximation of the real
+strategy to drift out of sync. Did not change `STRUCTURE_SWING`,
+`TARGET_VOL`, `REBALANCE_BAND`, or the OTE/regime parameters: swept
+`atr_n` in {14, 20, 28, 42, 50} (the detector parameter the goal calls
+out for cutting cost drag, on the theory a smoother vol estimate rebalances
+less) crossed with `REBALANCE_BAND` in {0.2, 0.3, 0.4} -- every
+alternative scored a lower dev `sharpe_annual` than the current
+`atr_n=14, band=0.2` (1.53), so left unchanged. Also re-tried round 5's
+"decisive break" idea (require the breaking close to clear the level by
+`mult x ATR`, using `displacement_atr`'s spirit) at `mult` in {0.1, 0.25,
+0.5, 0.75, 1.0}: every value scored markedly worse (`sharpe_annual` 0.3-1.0
+vs. 1.53, `fold_win_share` dropping to 0.5 at the larger multiples) --
+same conclusion round 5 reached (redundant with, and worse than, the
+existing swing-width filter), so not added.
+
+Checked on `dev/check_strategy.py` (development bars, pre-2023, free):
+`assert_causal` passes; `positions()` is numerically unchanged after the
+refactor (`sharpe_annual=1.5321, max_drawdown=0.0126, trades=274,
+fold_win_share=0.75`, identical to pre-refactor). Extended
+`check_strategy.py` to also run every `ablations()` entry through
+`dev_report` and flag any that doesn't score strictly below the full
+strategy's `sharpe_annual`; all five currently do, with real margin:
+`no_ict=0.81`, `no_vol_target=0.46`, `no_ote=1.33`, `no_regime=1.43`,
+`no_band=0.77`, vs. the full strategy's `1.53` -- consistent with prior
+rounds' finding that each layer helps, now checked automatically rather
+than only in notes. `ruff check`, `ruff format --check`, and the ATR/band
+and decisive-break sweep scripts were run from `agents/ict-bot-tuned/dev/`
+and deleted afterward; `pylint` doesn't check this path (`pyproject.toml`
+ignores `agents/ict-bot-*` as an intentional swarm-clone duplicate, ruff
+still covers it).
+
+Risk: this round found no new per-period-Sharpe edge, only the required
+`ablations()` plumbing and confirmation that the two detector-parameter
+levers the goal names (ATR length, displacement threshold) don't help
+here -- consistent with the parent's 7-round search but leaving the
+large `dsr` gap unaddressed by this round specifically. The
+`ablations()` evidence is still a development-data proxy, since builders
+can't read the validation period directly; if a layer's dev-data margin
+doesn't hold on validation, the goal's "must score lower" proof could
+fail there even though it holds here.
+
+## Round 2
+
+Hypothesis: the round-1 scorecard passed drawdown (0.0376 vs 0.20),
+trades (102) and fold_win_share (0.75) with wide margin but failed `dsr`
+(0.4440), and flagged that `exposure` (fraction of bars with a nonzero
+position) sits at 0.998 -- effectively always invested -- while
+drawdown has a lot of unused budget, with the explicit warning that
+*larger* size doesn't by itself raise Sharpe. Probed this directly on
+dev data: mean absolute position is only ~0.019 (median ~0.015) because
+`TARGET_VOL=0.0015` is far below the market's typical
+ATR-as-fraction-of-price (~0.02), and a sweep confirmed raising
+`TARGET_VOL` toward that level actually *lowers* dev Sharpe sharply while
+blowing through the drawdown budget (confirming the warning -- not
+pursued further). `STRUCTURE_PARAMS` was still symmetric
+(`swing_left == swing_right == 5`, round 5's choice); re-examining the
+mechanism, what actually proves a swing pivot is real is price rolling
+back over it *afterward* (the right-side bars), not how much history
+preceded it on the left -- a pivot early in a fresh leg has little
+left-side room no matter how genuine the reversal, so symmetric
+confirmation discards real early pivots without filtering any extra
+noise, an unexamined asymmetry in a lever the goal names directly
+("swing widths").
+
+Change: `tools/strategy.py` splits `STRUCTURE_SWING` into
+`STRUCTURE_SWING_LEFT = 2` (the detector's minimal left-side width) and
+`STRUCTURE_SWING_RIGHT = 7` (a wider right-side confirmation window),
+feeding both into `IctParams` as before. This keeps the same BOS/MSS
+mechanism and the same "demand real follow-through" logic as round 5,
+just confirmed on the side of the pivot that is actually evidence of a
+reversal instead of symmetrically.
+
+Checked on `dev/check_strategy.py` plus a scratch sweep (written under
+`dev/`, deleted after): swept `swing_left` in [2,4] x `swing_right` in
+[4,12] -- every combination with `swing_left=2` or `3` and `swing_right`
+in [4,10] scored a dev `sharpe_annual` of 1.51-1.67, a broad plateau
+clearly above the round-5 symmetric baseline's 1.53, while `swing_left`
+beyond ~5 degrades sharply regardless of `swing_right` (confirming the
+mechanism: the left side needs only enough bars to define a local
+extremum, not a long one). Picked `(2, 7)` near the middle of the best
+region (dev `sharpe_annual=1.666`, `max_drawdown=0.0178`, `trades=303`,
+`fold_win_share=0.75` -- all through their floors/ceilings with margin).
+Re-ran `check_strategy.py`'s full ablation check with the new params:
+`assert_causal` passes, and every one of `no_ict` (0.81), `no_vol_target`
+(0.63), `no_ote` (1.54), `no_regime` (1.58), `no_band` (0.95) still
+scores strictly below the full strategy's 1.67, so every layer still
+earns its place after this change. `ruff check` and `ruff format --check`
+are clean; `pylint` has no output on this path (excluded in
+`pyproject.toml`, per round 1's note).
+
+Risk: this is still calibrated on development data only (builders can't
+read validation data); the broad plateau across both `swing_left` in
+[2,3] and `swing_right` in [4,10] is the robustness argument available
+without it, in the same spirit as round 5's (accepted) swing-width
+change rather than round 6's (rejected) regime-level overlay fit to one
+price path. `TARGET_VOL` was re-confirmed, not changed -- the large
+unused drawdown budget is a property of this low-turnover, vol-targeted
+design, not unspent edge, so a future round should keep looking for
+signal-to-noise improvements rather than size increases.
+
+**Round 2 held-out result (do not repeat this approach):** the
+asymmetric swing (`swing_left=2, swing_right=7`) raised dev
+`sharpe_annual` (1.53 -> 1.67) but *lowered* the scored `dsr` (0.4440 ->
+0.3702) and `sharpe_annual` (1.827 -> 1.719) on the actual validation
+data, despite a broad dev plateau across both parameters -- the same
+pattern round 6 hit with the macro-EMA gate. A broad dev plateau is
+necessary but not sufficient evidence a swing-width change is a general
+detector-mechanics improvement rather than a fit to the specific shape
+of development-era pullbacks; "better on dev" is being treated as
+uninformative by itself from here on, per instructions.
+
+## Round 3
+
+Hypothesis: round 2's asymmetric swing confirmation improved dev Sharpe
+but regressed the scored `dsr` (0.4440 -> 0.3702) -- a dev-vs-validation
+split exactly like round 6's macro-EMA regression. First reverted
+`STRUCTURE_SWING_LEFT`/`STRUCTURE_SWING_RIGHT` back to symmetric
+`STRUCTURE_SWING = 5` (round 1's scored configuration). On review, a
+revert alone repeats round 1's score exactly, which the plateau rule
+treats as no improvement over the best score so far (round 1), so this
+round also needed one substantive, mechanism-first change layered on
+top -- specifically one with a predictable sign of effect that doesn't
+rely on a dev-Sharpe comparison to justify, per the instruction that
+"better on dev" is close to uninformative for this agent.
+
+The mechanism tried first: trading costs are `|position change| x
+10bps/side`, so for the same trigger frequency, a smaller trade is
+strictly cheaper (Davis-Norman-style fixed-transaction-cost theory: once
+a no-trade band is breached, trade back to its near edge, not all the
+way to the noisy target estimate). Implemented this in
+`_apply_rebalance_band` (land `REBALANCE_BAND` short of the new target
+on a same-sign rebalance, full jump preserved on direction flips). This
+is wrong for this architecture and was reverted before keeping it: that
+theory assumes the band is small relative to typical position size, but
+here `REBALANCE_BAND = 0.2` is comparable to or larger than typical
+target magnitudes (mean |position| ~0.02-0.03, per round 2's probe), so
+landing band-short of a *discrete* re-rating (the OTE ramp's 0.2->1.0
+graduation, or a regime-damp release) leaves a large, persistent
+tracking gap rather than a one-bar rounding error -- confirmed on
+`dev/check_strategy.py`: dev `sharpe_annual` fell 1.53 -> 1.31 and,
+more importantly, `no_ote`'s ablation (1.3246) scored *above* the full
+strategy (1.3125), breaking the required ablation invariant outright.
+That's a structural argument against the idea for this specific
+pipeline, not a dev-Sharpe comparison, so it was discarded rather than
+tuned.
+
+Change (kept): `tools/strategy.py` adds `STRUCTURE_ATR_N = 16` (vs. the
+detector's 14-bar default) to `STRUCTURE_PARAMS`, lengthening the
+Wilder ATR window that `vol = atr/close` is built from. Mechanism:
+Wilder's smoother's effective sample size scales with `atr_n`, so a
+longer window has proportionally lower sampling variance (a property of
+averaging, true for any period); a noisier ATR crosses the 0.2
+rebalance band on a one-bar blip that reverts next bar more often than
+a steadier one does, paying for a round-trip trade that nets no signal.
+Predicted sign: fewer noise-driven round-trips, lower turnover, lower
+cost drag, higher per-period Sharpe -- independent of development- or
+validation-period price shape. The increase is kept small (16, not a
+larger value like 21) because 21 was checked purely as a safety probe
+(not for its Sharpe) and also tripped the `no_ote` ablation invariant on
+dev, the same structural warning sign as the rejected band-edge idea;
+16 does not.
+
+Checked on `dev/check_strategy.py` (safety checks only, not used to pick
+the best-scoring value): `assert_causal` passes; `trades` is unchanged
+at 274 (atr_n barely moved it, leaving the same margin above the 100
+floor); all five `ablations()` entries still score strictly below the
+full strategy (`no_ict=1.00, no_vol_target=0.33, no_ote=1.31,
+no_regime=1.08, no_band=0.73` vs. `1.53`). `ruff check` and
+`ruff format --check` are clean on `agents/ict-bot-tuned`.
+
+Risk: the dev-Sharpe effect of lengthening `atr_n` is itself close to
+flat/uninformative by design (not used to select the value), so the
+honest claim is only the mechanism (less noise in the vol estimate ->
+fewer wasted round-trip trades), not a measured improvement; it's a
+modest, conservative change precisely because the one data point
+available (the `no_ote` ablation tripping at 21) suggests this
+pipeline's OTE/vol-target interaction is more sensitive to `atr_n` than
+expected, and a larger, more "obviously textbook" window (21) was
+avoided for that reason. If the validation period's volatility is
+dominated by genuine regime shifts faster than ~16 bars, this change
+could slow the response and cost more than it saves; the opposite
+("validation volatility is noisier at the single-bar level than
+development's") is the case the mechanism predicts this helps.

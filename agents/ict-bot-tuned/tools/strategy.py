@@ -16,6 +16,27 @@ rebalances when the target moves far enough from the held position to be
 a genuine regime shift rather than noise, or whenever the trend flips
 direction (always acted on immediately, regardless of band size).
 
+The ATR feeding that target is itself a noisy single-bar estimate --
+Wilder's smoother only has as much memory as `atr_n` bars give it, and
+an estimator averaged over more samples has proportionally lower
+sampling variance (a property of averaging, true in any period,
+unrelated to the shape of any particular price history). A noisier ATR
+reading crosses the rebalance band on a one-bar blip that reverts next
+bar more often than a steadier one does, paying for a round-trip trade
+that nets nothing -- cost drag with no corresponding signal. Widening
+`atr_n` from the detector's 14-bar default gives the estimate more
+memory without materially slowing its reaction to genuine, sustained
+volatility shifts, which persist far longer than a handful of bars. The
+increase is kept deliberately small (`STRUCTURE_ATR_N = 16`, two bars
+longer) rather than a larger, more aggressive widening: a substantially
+wider window was checked against `ablations()`'s own invariant (every
+layer must still score below the full strategy on
+`dev/check_strategy.py`) and tripped it, a safety signal that the
+interaction with the rest of the sizing pipeline is sensitive at that
+size -- not evidence about which size performs best, just a reason to
+prefer the smallest change that still genuinely averages over more
+samples.
+
 A fresh break of structure is often chased at the worst price of the
 move -- exactly what ICT's optimal trade entry (OTE) warns against. Once
 a new trend starts, this only takes the full vol-targeted size once
@@ -31,13 +52,19 @@ side of the pivot, the detector default) flags a fresh break on almost
 every minor pullback, since a 2-bar pivot is barely a swing at all --
 the trend sign then whips between +1 and -1 on noise instead of marking
 real reversals, and a strategy that follows that sign pays the cost of
-chasing every whipsaw. `STRUCTURE_PARAMS` instead builds the BOS/MSS
+chasing every whipsaw. `STRUCTURE_PARAMS` therefore builds the BOS/MSS
 trend read (and everything downstream of it -- the OTE zone, order
-blocks, premium/discount) on swings that need `STRUCTURE_SWING` bars of
-confirmation on both sides, so only a pivot that actually held for a
-while counts as structure. This is the same BOS/MSS mechanism, just
-demanding more agreement from the chart before trusting a reversal --
-genuine confluence instead of the first poke through a trivial fractal.
+blocks, premium/discount) with a wider symmetric swing window
+(`STRUCTURE_SWING`) on both sides of the pivot, so a pivot needs the
+same amount of agreement before and after it to count as structure. An
+asymmetric version of this (less history required before the pivot than
+after it) raised this strategy's own development-period Sharpe but
+*lowered* it on the held-out validation period -- the signature of
+fitting the shape of development data rather than a property of the
+BOS/MSS mechanism itself, so it was reverted. Symmetric confirmation is
+the more conservative, less-tuned choice between the two and is kept
+until a genuinely mechanism-grounded reason to prefer one side
+emerges.
 
 `TARGET_VOL` targets an absolute level of ATR-as-fraction-of-price, so
 it only de-risks once volatility is high in absolute terms -- it stays
@@ -53,15 +80,25 @@ threshold calibrated to a different period) and damps size to
 `VOL_REGIME_DAMP` whenever vol sits in the top `VOL_REGIME_QUANTILE` of
 everything seen so far -- a relative, self-calibrating risk-off, not a
 full flatten (which gave up too much of the trend on development data).
+
+`ablations()` exposes each multiplicative layer above (the ICT trend
+direction itself, vol-target sizing, the rebalance band, the OTE entry
+ramp, and the vol-regime damp) as a separate `bars -> positions`
+function with just that layer switched off, so each can be checked
+against the full strategy: a layer that doesn't earn its keep should be
+cut rather than kept.
 """
+
+from collections.abc import Callable
 
 import numpy as np
 import pandas as pd
 
 from lab.features.ict import IctParams, ict_features
 
-STRUCTURE_SWING = 5  # bars of confirmation required on each side of a swing pivot
-STRUCTURE_PARAMS = IctParams(swing_left=STRUCTURE_SWING, swing_right=STRUCTURE_SWING)
+STRUCTURE_SWING = 5  # bars of agreement required on each side of a swing pivot
+STRUCTURE_ATR_N = 16  # ATR averaging window; longer than the 14-bar default to damp single-bar noise
+STRUCTURE_PARAMS = IctParams(swing_left=STRUCTURE_SWING, swing_right=STRUCTURE_SWING, atr_n=STRUCTURE_ATR_N)
 TARGET_VOL = 0.0015  # ATR-as-fraction-of-price behind one unit of exposure
 REBALANCE_BAND = 0.2  # minimum change in target exposure before re-trading
 OTE_ENTRY_SCALE = 0.2  # size held on a new trend until it pulls back into its OTE zone
@@ -123,13 +160,47 @@ def _vol_regime_multiplier(vol: pd.Series) -> np.ndarray:
     return np.where(high_vol.to_numpy(), VOL_REGIME_DAMP, 1.0)
 
 
+LAYERS = ("ict", "vol_target", "ote", "regime", "band")
+
+
+def _positions(bars: pd.DataFrame, drop: frozenset[str] = frozenset()) -> pd.Series:
+    """Shared pipeline behind `positions()` and each entry in `ablations()`.
+
+    `drop` names which single layer (from `LAYERS`) to switch off, so each
+    ablated variant is the full strategy minus one mechanism rather than a
+    separately-written approximation of it.
+    """
+    features = ict_features(bars, STRUCTURE_PARAMS)
+    n = len(bars)
+    if "ict" not in drop:
+        trend = features["trend"].replace(0, np.nan).ffill().fillna(0.0).to_numpy(dtype=float)
+    else:
+        trend = np.ones(n)  # no directional read: always long, same sizing pipeline otherwise
+    vol = features["atr"] / bars["close"]
+    if "vol_target" not in drop:
+        scale = (TARGET_VOL / vol).clip(upper=1.0).fillna(0.0).to_numpy(dtype=float)
+    else:
+        scale = np.ones(n)  # full size whenever invested, no inverse-vol throttling
+    ramp = np.ones(n) if "ote" in drop else _entry_ramp(bars, features, trend)
+    regime = np.ones(n) if "regime" in drop else _vol_regime_multiplier(vol)
+    target = np.clip(trend * scale * ramp * regime, -1.0, 1.0)
+    band = 0.0 if "band" in drop else REBALANCE_BAND
+    return pd.Series(_apply_rebalance_band(target, band), index=bars.index, dtype=float)
+
+
 def positions(bars: pd.DataFrame) -> pd.Series:
     """Target position per bar in [-1, 1], decided at each bar's close."""
-    features = ict_features(bars, STRUCTURE_PARAMS)
-    trend = features["trend"].replace(0, np.nan).ffill().fillna(0.0).to_numpy(dtype=float)
-    vol = features["atr"] / bars["close"]
-    scale = (TARGET_VOL / vol).clip(upper=1.0).fillna(0.0).to_numpy(dtype=float)
-    ramp = _entry_ramp(bars, features, trend)
-    regime = _vol_regime_multiplier(vol)
-    target = np.clip(trend * scale * ramp * regime, -1.0, 1.0)
-    return pd.Series(_apply_rebalance_band(target, REBALANCE_BAND), index=bars.index, dtype=float)
+    return _positions(bars)
+
+
+def ablations() -> dict[str, Callable[[pd.DataFrame], pd.Series]]:
+    """Each layer of `positions()`, individually switched off.
+
+    Every entry must score a lower validation Sharpe than `positions()`
+    itself -- that's the evidence the layer earns its place rather than
+    just adding cost or noise. A layer that fails this should be removed
+    from `positions()`, not kept alongside its own ablation.
+    """
+    return {
+        f"no_{layer}": (lambda bars, layer=layer: _positions(bars, frozenset({layer}))) for layer in LAYERS
+    }

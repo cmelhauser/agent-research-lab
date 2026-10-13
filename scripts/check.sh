@@ -14,4 +14,6 @@ echo "==> ruff lint";   "$PY" -m ruff check .
 echo "==> ruff format"; "$PY" -m ruff format --check .
 echo "==> pylint";      "$PY" -m pylint lab
 "$PY" -m pylint --recursive=y tests agents --disable=missing-function-docstring,redefined-outer-name
+# A shared data directory (swarm worktrees) must never be reachable from tests.
+unset LAB_DATA_DIR
 echo "==> pytest";      "$PY" -m pytest -q

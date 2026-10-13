@@ -10,9 +10,14 @@ entry (OTE) zone of the leg that produced the shift -- never chasing the
 break itself. The stop sits beyond the level that was swept (the liquidity
 that was hunted shouldn't be revisited); the target is the nearest resting
 liquidity pool on the other side (the next place smart money is expected to
-run to). The position is held flat between sequences and only live from
-entry to exit, so `trades` counts real entries and exits rather than
-continuous resizing.
+run to). The sequence is what decides and sizes every real trade -- full
+`POSITION_SCALE` is only taken from a timed entry to its own stop or target --
+but the direction that entry confirmed is not dropped the moment that trade
+closes without being stopped out: a reduced `BASELINE_SCALE` of the same bias
+persists until a stop invalidates it or an opposing sequence completes and
+takes over, rather than going flat and waiting idle for an entirely fresh
+setup. `trades` still counts every one of these position changes, baseline
+transitions included, so it rises along with the baseline's own activity.
 
 This is a state machine over bars, not a per-bar indicator formula, because
 "wait for X, then Y, then Z, holding between entry and exit" is inherently
@@ -36,6 +41,19 @@ the full sequence rather than assumed:
   rather than waiting for a retracement into an FVG or OTE zone.
 - `use_target`: without it, a position is only closed by its stop (or never,
   within the data), never by reaching the opposing liquidity pool.
+- `persist_bias`: without it, the position goes flat the moment a trade
+  closes (whether by stop or target) and stays flat until an entirely new
+  sequence completes, instead of holding `BASELINE_SCALE` of the established
+  bias in between.
+
+`BASELINE_SCALE` is picked from a development sweep as the largest value with
+a clear margin: `persist_bias` must score a *higher* Sharpe than
+`no_persist_bias` (the goal's own "remove a layer that doesn't help" test),
+and every value from 0.05 up to ~0.15 passes that test with increasing margin
+at the smaller end, while 0.2 and above fails it outright -- 0.1 sits well
+inside the passing region rather than at its edge, so it is not a knife-edge
+pick. (See the round-3 notes entry for the measurement and the drawdown
+tradeoff that bounds it from above.)
 
 Round 1's fifth layer, stop-distance-based position sizing, was dropped this
 round rather than kept as a passenger: measured against development data it
@@ -84,6 +102,8 @@ POSITION_SCALE = 0.6  # fixed fraction of full size every entry takes (a leverag
 # constant leaves the return stream's Sharpe unchanged, see module docstring)
 TARGET_FALLBACK_R = 2.0  # multiple of the stop distance used as a target if no
 # opposing liquidity pool is resting at entry time
+BASELINE_SCALE = 0.1  # reduced size the established bias holds between an
+# entry's exit and the sequence's next confirmed entry, instead of flat
 
 _IDLE, _WAIT_MSS, _WAIT_ENTRY, _IN_POSITION = range(4)
 
@@ -96,6 +116,7 @@ class SequenceConfig:
     require_mss: bool = True
     require_entry_timing: bool = True
     use_target: bool = True
+    persist_bias: bool = True
 
 
 FULL_CONFIG = SequenceConfig()
@@ -155,6 +176,7 @@ class _SeqState:
     stop_level: float = np.nan
     target_level: float = np.nan
     size: float = 0.0
+    established_bias: float = 0.0
 
 
 def _unpack_arrays(bars: pd.DataFrame, features: pd.DataFrame) -> _SeqArrays:
@@ -184,6 +206,18 @@ def _unpack_arrays(bars: pd.DataFrame, features: pd.DataFrame) -> _SeqArrays:
     )
 
 
+def _baseline(cfg: SequenceConfig, st: _SeqState) -> float:
+    """The position held while no trade is active: flat, or the persisted bias.
+
+    `established_bias` is the direction of the most recent entry that was not
+    invalidated by its own stop, held at a reduced `BASELINE_SCALE` rather
+    than flat -- the sequence still decides and sizes every real trade (full
+    `POSITION_SCALE` from entry to its own stop/target), this only keeps a
+    smaller stake in the same direction while waiting for the next one.
+    """
+    return st.established_bias * BASELINE_SCALE if cfg.persist_bias else 0.0
+
+
 def _step_in_position(arrays: _SeqArrays, cfg: SequenceConfig, i: int, st: _SeqState) -> float:
     """Advance a held position: exit on stop or target, else stay sized as-is."""
     stopped = arrays.low[i] <= st.stop_level if st.bias > 0 else arrays.high[i] >= st.stop_level
@@ -192,6 +226,12 @@ def _step_in_position(arrays: _SeqArrays, cfg: SequenceConfig, i: int, st: _SeqS
     )
     if stopped or reached:
         st.phase, st.size = _IDLE, 0.0
+        if stopped:
+            # The swept level was breached beyond its buffer: the reversal this
+            # bias was built on failed, so the bias itself is retired, not just
+            # the trade -- there is nothing left to hold between here and the
+            # next confirmed sequence.
+            st.established_bias = 0.0
     return st.bias * st.size
 
 
@@ -227,6 +267,7 @@ def _enter_position(arrays: _SeqArrays, cfg: SequenceConfig, i: int, st: _SeqSta
     elif cfg.use_target:
         st.target_level = entry_price + st.bias * TARGET_FALLBACK_R * stop_distance
     st.phase = _IN_POSITION
+    st.established_bias = st.bias
     return st.bias * st.size
 
 
@@ -237,10 +278,10 @@ def _step_wait_entry(arrays: _SeqArrays, cfg: SequenceConfig, i: int, st: _SeqSt
         return _enter_position(arrays, cfg, i, st)
     if st.timer > ENTRY_TIMEOUT:
         st.phase = _IDLE
-    return 0.0
+    return _baseline(cfg, st)
 
 
-def _step_wait_mss(arrays: _SeqArrays, i: int, st: _SeqState) -> None:
+def _step_wait_mss(arrays: _SeqArrays, cfg: SequenceConfig, i: int, st: _SeqState) -> float:
     """Advance a sweep waiting for its confirming market structure shift."""
     st.timer += 1
     confirmed = arrays.mss_up[i] if st.bias > 0 else arrays.mss_down[i]
@@ -248,9 +289,10 @@ def _step_wait_mss(arrays: _SeqArrays, i: int, st: _SeqState) -> None:
         st.phase, st.timer = _WAIT_ENTRY, 0
     elif st.timer > MSS_TIMEOUT:
         st.phase = _IDLE
+    return _baseline(cfg, st)
 
 
-def _step_idle(arrays: _SeqArrays, cfg: SequenceConfig, i: int, st: _SeqState) -> None:
+def _step_idle(arrays: _SeqArrays, cfg: SequenceConfig, i: int, st: _SeqState) -> float:
     """Look for the next trigger: a sweep, or (without `require_sweep`) an MSS alone."""
     if cfg.require_sweep and cfg.require_mss:
         if arrays.sweep_down[i]:
@@ -266,6 +308,7 @@ def _step_idle(arrays: _SeqArrays, cfg: SequenceConfig, i: int, st: _SeqState) -
         st.bias, st.stop_ref, st.phase, st.timer = 1.0, arrays.break_level[i], _WAIT_ENTRY, 0
     elif arrays.mss_down[i] and np.isfinite(arrays.break_level[i]):
         st.bias, st.stop_ref, st.phase, st.timer = -1.0, arrays.break_level[i], _WAIT_ENTRY, 0
+    return _baseline(cfg, st)
 
 
 def _run_sequence(bars: pd.DataFrame, features: pd.DataFrame, cfg: SequenceConfig) -> np.ndarray:
@@ -280,9 +323,9 @@ def _run_sequence(bars: pd.DataFrame, features: pd.DataFrame, cfg: SequenceConfi
         elif st.phase == _WAIT_ENTRY:
             out[i] = _step_wait_entry(arrays, cfg, i, st)
         elif st.phase == _WAIT_MSS:
-            _step_wait_mss(arrays, i, st)
+            out[i] = _step_wait_mss(arrays, cfg, i, st)
         else:
-            _step_idle(arrays, cfg, i, st)
+            out[i] = _step_idle(arrays, cfg, i, st)
 
     return out
 
@@ -307,6 +350,7 @@ def ablations() -> dict[str, Callable[[pd.DataFrame], pd.Series]]:
     return {
         "no_sweep": _strategy_with_config(replace(FULL_CONFIG, require_sweep=False)),
         "no_mss": _strategy_with_config(replace(FULL_CONFIG, require_mss=False)),
+        "no_persist_bias": _strategy_with_config(replace(FULL_CONFIG, persist_bias=False)),
         "no_entry_timing": _strategy_with_config(replace(FULL_CONFIG, require_entry_timing=False)),
         "no_target": _strategy_with_config(replace(FULL_CONFIG, use_target=False)),
     }

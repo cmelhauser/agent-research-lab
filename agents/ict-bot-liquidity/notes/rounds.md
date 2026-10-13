@@ -512,3 +512,91 @@ sample, same caveat every prior round's parameter choices have carried.
 has cleared its threshold at all in this agent's history; it rests on
 only 4 long dev folds, so it is the number most likely to move on
 validation's differently-sized folds.
+
+## Round 3 (ict-bot-liquidity)
+
+Hypothesis: the scorecard's own diagnosis -- round 2 scored
+`fold_win_share=0.0` on the validation period despite `0.75` on
+development, and `exposure=0.1621`, because the strategy is flat ~84%
+of the time, held against a zero-cost always-long benchmark. Over a
+fold that rises substantially, a ~16%-exposed strategy has to make
+almost all of the benchmark's return from a sixth of the time in the
+market, which is not achievable at any realistic per-trade edge.
+Reconstructed this directly on development data (`dev/_scratch_trades*`
+and `dev/_fold_check*`, removed after use): median hold was 4 bars (16
+hours) and mean 12 bars, so most trades close at the first opposing
+liquidity pool almost immediately on a 4h chart -- exactly what the
+`use_target` design does by construction. Tried widening exits by
+trailing the target to each successively nearer-then-farther opposing
+pool as nearer ones are swept (reading `nearest_bsl`/`nearest_ssl` live
+every bar in `_step_in_position` instead of freezing the level seen at
+entry) first; it raised exposure to 0.73 but wrecked risk control on
+dev (`sharpe_annual` 1.28 -> -0.30, `max_drawdown` 0.146 -> 0.76, two
+ablations scored *higher* than the full strategy) -- a trailing target
+with no trailing stop just rides every reversal along with every
+continuation, so this was discarded.
+
+Change: `tools/strategy.py` adds a `persist_bias` layer instead. The
+sequence still decides and sizes every real trade (full
+`POSITION_SCALE` only from a timed entry to its own stop/target,
+unchanged), but the direction an entry confirmed is no longer dropped
+to flat the moment that trade closes without being stopped out: a new
+`established_bias` field (set at entry, reset to 0 only when a stop
+invalidates the setup) is held at a reduced `BASELINE_SCALE` through
+`_IDLE`/`_WAIT_MSS`/`_WAIT_ENTRY` until either a stop fires or an
+opposing sequence reaches its own entry and takes over. This is a
+narrower, mechanically bounded version of "let the bias persist" than
+the discarded trailing-target attempt -- it never increases the size of
+an already-open trade, only keeps a small stake between trades in the
+same direction the sequence already confirmed, so it can be and was
+ablated honestly (`no_persist_bias` reverts exactly to round 2's
+flat-between-trades behavior).
+
+Checked on `dev/check_strategy.py` plus a `BASELINE_SCALE` sweep
+(`dev/_scratch_sweep_baseline.py`-style, removed after use): swept
+0.05-0.6. Exposure jumps from 0.158 to 0.568 as soon as `persist_bias`
+is on at all (the backtester's exposure stat is whether a bar's position
+is nonzero, not its size, so this is a step, not a ramp), and stays at
+0.568 regardless of scale -- the real lever is `BASELINE_SCALE` itself,
+which trades off against Sharpe and drawdown continuously. `full`
+Sharpe is highest and `no_persist_bias` loses by the widest margin at
+the low end (0.05: 1.328 vs 1.282; 0.1: 1.324 vs 1.282), narrows to a
+near-tie at 0.15 (1.285 vs 1.282), and `no_persist_bias` wins outright
+from 0.2 up (1.226 and falling vs. 1.282 unchanged) -- so only
+`BASELINE_SCALE <~ 0.15` keeps the ablation requirement honestly
+satisfied at all, and I picked `0.1`, inside that region with a clear
+margin rather than at its edge. `max_drawdown` rises smoothly with scale
+(0.147 at 0.1, 0.199 at 0.25, 0.234 at 0.3) -- 0.1 leaves comfortable
+room under the 0.2 cap. `trades` rose from 301 to 371 (the new
+baseline/stop/handoff transitions are themselves counted), still well
+above the 100 floor. Re-checked all four other ablations at
+`BASELINE_SCALE=0.1`: all score lower than full. `assert_causal` passes
+(`established_bias` is only ever set from the current bar's own entry or
+stop condition).
+
+Per-fold decomposition (zero-cost strategy vs. the always-long
+benchmark, same 4 dev folds as prior rounds): `persist_bias` flips the
+*previously-losing* fold 2 (2016-2018-ish, a moderate rally the 16%-
+exposed strategy under-captured) to a win, but fold 3 -- developments's
+single biggest rally, +535% cumulative -- stays a loss at every scale
+from 0.05 to 0.6 tried, with the strategy-vs-benchmark Sharpe gap never
+closing (0.034-0.046 vs 0.046 at best). `fold_win_share` is therefore
+unchanged at 0.75 on development data, which I read as expected rather
+than as evidence against the change: a single, genuinely parabolic
+cost-free benchmark fold may simply be unbeatable by any partial-
+exposure, cost-paying strategy, and the goal here (per the scorecard)
+was specifically to raise exposure in a way the sequence still
+controls, not to force a win on this one dev fold.
+
+Risk: this is calibrated on only 4 long dev folds and the exact
+`BASELINE_SCALE` boundary (ablation-honest below ~0.15-0.2) is itself a
+dev-data measurement; if 2023-2024 is less persistently trending than
+development's multi-year bull runs, the added baseline exposure could
+show up mostly as whipsaw cost in choppier stretches rather than
+captured upside, since it is unconditional on *size* (always
+`BASELINE_SCALE` once established, not scaled to conviction or
+volatility). I did not add a volatility- or conviction-based baseline
+size this round to keep the change to one lever, as the instructions
+asked for a well-reasoned single change rather than a retune bundle; a
+future round could revisit the fixed `BASELINE_SCALE` if the eval shows
+it over- or under-shoots.

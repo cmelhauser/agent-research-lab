@@ -395,3 +395,76 @@ wide margin that prior rounds' trial-variance analysis suggests needs a
 genuinely new, general source of edge rather than another sizing
 overlay) -- the risk is only in not finding that edge this round, not in
 the revert itself.
+
+## ict-bot-regime round 1
+
+This agent is a clone of ict-crypto-bot (notes above are inherited
+history); its own goal is stricter about *architecture*, not just
+metrics: sizing must come from volatility targeting/a regime gate,
+*direction* must come from a higher-timeframe bias built by resampling
+the 4h bars, and ICT detectors may only time entries. The inherited
+`tools/strategy.py` still used the *local* 4h BOS/MSS trend as direction
+(sizing/entry-timing only) -- the wrong layer decides direction for this
+agent's stated goal, even though it scored well for the sibling agent.
+
+Change: rewrote `tools/strategy.py` around `_position_pipeline`, which
+composes three switchable layers -- `_vol_regime_multiplier`/`TARGET_VOL`
+(size), `_build_htf_trend` (direction: resamples the 4h bars into
+complete `HTF_RULE` candles, reads *their* BOS/MSS trend, and maps each
+candle's trend back onto the 4h bars that follow it, strictly after that
+candle's own `available_at` so a bar never reacts to the candle it is
+still forming), and `_entry_ramp`'s OTE pullback (timing only, keyed to
+whichever direction the higher-timeframe bias names). `positions()` is
+the full composition; `ablations()` returns `no_regime`/`no_htf`/`no_ict`,
+each forcing one layer's flag off through the same `_position_pipeline`
+so there's one implementation, not drifting copies.
+
+Checked on `dev/check_strategy.py` (development bars, pre-2023,
+free/uncounted): `assert_causal` passes for `positions()` and all three
+ablation functions. A first pass with `HTF_RULE="1D"` (a full calendar
+day) gave a clean top-down read (`sharpe_annual=1.53`, `fold_win_share
+=1.0` at the best band) but only ~15 bias flips/year on development
+data -- extrapolated to the ~2-year validation window (dev trades scaled
+by bar count) that is roughly 40 trades, far short of the 100 floor, and
+no `REBALANCE_BAND` could make up the difference without destroying
+`fold_win_share` (every band tried under 1D either stayed far below 100
+trades or collapsed `fold_win_share` toward 0.25-0.5 by letting through
+ATR noise instead of genuine bias changes). Grid-searched `HTF_RULE`
+(8h/12h/1D/2D) x `HTF_SWING` x `REBALANCE_BAND` x `OTE_ENTRY_SCALE` x
+`VOL_REGIME_QUANTILE/DAMP` on development data for configurations with
+dev trades extrapolating to >=100 over a 2-year window, `fold_win_share
+>= 0.7`, and `max_drawdown <= 0.2`; picked `HTF_RULE = "8h"` (two 4h
+candles -- still a genuine resample, just a faster one),
+`HTF_SWING = 2`, `REBALANCE_BAND = 0.18`, `OTE_ENTRY_SCALE = 0.10`,
+`VOL_REGIME_QUANTILE/DAMP = 0.6/0.2`. Local sweeps around each of these
+(band +-0.02, ote_scale +-0.05, vol-regime quantile/damp pairs, OTE
+timeout 5-20, local `STRUCTURE_SWING` 2-7) show a broad region scoring
+`sharpe_annual` 0.9-1.4 and `fold_win_share` 0.75 rather than a single
+spike, though `fold_win_share` itself is a coarse 4-value metric on only
+4 dev folds and flips between 0.5 and 0.75 within a few hundredths of
+the band -- read that flip as metric coarseness, not proof of a knife
+edge. Final picked values: `sharpe_annual=1.297`, `max_drawdown=0.015`,
+`trades=294` (dev, ~110 extrapolated to validation length),
+`fold_win_share=0.75`. Confirmed each `ablations()` entry scores a lower
+`sharpe_annual` than `positions()` on development data (`no_regime`
+-0.09, `no_htf` 0.88, `no_ict` 0.60, vs. 1.30 for the full strategy) and
+passes `assert_causal`. `ruff check`/`ruff format --check` clean;
+`pylint` is configured to skip `agents/ict-bot-*` in `pyproject.toml`
+(swarm clones), so it reports nothing for this path by design.
+
+Risk: the trade-count floor is the biggest open risk -- it was never
+directly measurable on development data (the eval counts validation-
+period trades, not development trades), so the >=100 estimate is an
+extrapolation from development-period turnover, which could be wrong if
+the validation period's volatility/flip-rate differs. `HTF_RULE="8h"` is
+only 2x the entry timeframe, which weakens how "higher" the timeframe
+bias really is relative to the ICT top-down ideal (a full day flips too
+slowly to pass `trades` at all, per the sweep above) -- a real
+architectural tension between this agent's trade-count floor and its
+own "higher-timeframe bias" framing that a daily/weekly bias can't
+resolve without also solving the turnover problem some other way (a
+later round could look at genuinely higher-frequency, still-legitimate
+entry/exit events -- e.g. liquidity sweeps or order-block retests inside
+a stable bias -- rather than relying on bias flips and vol-regime
+crossings for trade count, which is what all of this round's tuning
+pressure went toward instead).

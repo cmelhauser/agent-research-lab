@@ -14,3 +14,9 @@ Don't read market data any other way. `tools/strategy.py` must define `positions
 `lab.features.ict` (detectors, `IctParams`) and `lab.research.regime` (causal GARCH). It must not read
 files, data or the network itself: the eval suite rejects that, and it must give identical positions
 for a bar whether or not later bars exist.
+
+This agent is regime-first: `tools/strategy.py` keeps sizing (volatility targeting / regime gate),
+direction (a higher-timeframe bias resampled from the 4h bars) and entry timing (ICT's OTE pullback)
+as three separate, composable layers (`_position_pipeline`), and `ablations()` turns each off in turn
+so the eval can confirm every layer actually helps.
+

@@ -2,11 +2,14 @@
 
 Run from the repo root:
 
-    .venv/bin/python agents/ict-crypto-bot/dev/check_strategy.py
+    .venv/bin/python agents/ict-bot-tuned/dev/check_strategy.py
 
 Prints the backtest report (Sharpe, drawdown, trades, fold win share,
-exposure) and confirms the strategy's positions don't depend on bars
-that haven't happened yet.
+exposure) for the full strategy and for each ablation, confirms the
+strategy's positions don't depend on bars that haven't happened yet, and
+checks that every ablation scores a lower development Sharpe than the
+full strategy (a development-data proxy for the goal's validation-Sharpe
+requirement, since builders can't read validation data directly).
 """
 
 import importlib.util
@@ -18,21 +21,27 @@ from lab.research.dev import dev_bars, dev_report
 TOOLS = Path(__file__).resolve().parents[1] / "tools" / "strategy.py"
 
 
-def load_positions():
-    """Import `positions` from the sibling `tools/strategy.py`."""
+def load_module():
+    """Import the sibling `tools/strategy.py` module."""
     spec = importlib.util.spec_from_file_location("ict_strategy", TOOLS)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    return module.positions
+    return module
 
 
 def main() -> None:
     """Report backtest stats and confirm causality on development bars."""
-    positions = load_positions()
+    module = load_module()
     bars = dev_bars()
-    assert_causal(positions, bars)
+    assert_causal(module.positions, bars)
     print("causal: ok")
-    print(dev_report(positions))
+    full_report = dev_report(module.positions)
+    print("full", full_report)
+    full_sharpe = full_report["sharpe_annual"]
+    for name, variant in module.ablations().items():
+        report = dev_report(variant)
+        verdict = "ok" if report["sharpe_annual"] < full_sharpe else "WORSE THAN FULL -- investigate"
+        print(name, report, verdict)
 
 
 if __name__ == "__main__":

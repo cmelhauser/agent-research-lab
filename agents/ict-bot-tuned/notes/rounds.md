@@ -395,3 +395,63 @@ wide margin that prior rounds' trial-variance analysis suggests needs a
 genuinely new, general source of edge rather than another sizing
 overlay) -- the risk is only in not finding that edge this round, not in
 the revert itself.
+
+## Round 1 (ict-bot-tuned, forked from ict-crypto-bot's round-7 state)
+
+Hypothesis: this variant's goal adds one concrete, unmet requirement on
+top of the parent's -- `ablations()` in `tools/strategy.py`, proving each
+sizing layer earns its place -- while the inherited strategy itself
+(`STRUCTURE_SWING=5`, `TARGET_VOL=0.0015`, `REBALANCE_BAND=0.2`,
+`OTE_ENTRY_SCALE/TIMEOUT=0.2/10`, `VOL_REGIME_QUANTILE/DAMP=0.7/0.3`) is
+already the result of 7 rounds of search, including one documented
+held-out regression (round 6's macro-EMA regime filter). Before adding
+`ablations()`, re-tested two candidate parameter changes the goal names
+explicitly (ATR length, displacement threshold) to see if either closes
+part of the `dsr` gap without repeating round 6's mistake.
+
+Change: added `ablations()` (required by the goal) by refactoring
+`positions()` into a shared `_positions(bars, drop=frozenset())` pipeline,
+where `drop` names one of `LAYERS = ("ict", "vol_target", "ote",
+"regime", "band")` to switch off; `ablations()` returns
+`{"no_ict": ..., "no_vol_target": ..., "no_ote": ..., "no_regime": ...,
+"no_band": ...}`, each the full pipeline minus exactly one multiplicative
+term, so there's no separately-maintained approximation of the real
+strategy to drift out of sync. Did not change `STRUCTURE_SWING`,
+`TARGET_VOL`, `REBALANCE_BAND`, or the OTE/regime parameters: swept
+`atr_n` in {14, 20, 28, 42, 50} (the detector parameter the goal calls
+out for cutting cost drag, on the theory a smoother vol estimate rebalances
+less) crossed with `REBALANCE_BAND` in {0.2, 0.3, 0.4} -- every
+alternative scored a lower dev `sharpe_annual` than the current
+`atr_n=14, band=0.2` (1.53), so left unchanged. Also re-tried round 5's
+"decisive break" idea (require the breaking close to clear the level by
+`mult x ATR`, using `displacement_atr`'s spirit) at `mult` in {0.1, 0.25,
+0.5, 0.75, 1.0}: every value scored markedly worse (`sharpe_annual` 0.3-1.0
+vs. 1.53, `fold_win_share` dropping to 0.5 at the larger multiples) --
+same conclusion round 5 reached (redundant with, and worse than, the
+existing swing-width filter), so not added.
+
+Checked on `dev/check_strategy.py` (development bars, pre-2023, free):
+`assert_causal` passes; `positions()` is numerically unchanged after the
+refactor (`sharpe_annual=1.5321, max_drawdown=0.0126, trades=274,
+fold_win_share=0.75`, identical to pre-refactor). Extended
+`check_strategy.py` to also run every `ablations()` entry through
+`dev_report` and flag any that doesn't score strictly below the full
+strategy's `sharpe_annual`; all five currently do, with real margin:
+`no_ict=0.81`, `no_vol_target=0.46`, `no_ote=1.33`, `no_regime=1.43`,
+`no_band=0.77`, vs. the full strategy's `1.53` -- consistent with prior
+rounds' finding that each layer helps, now checked automatically rather
+than only in notes. `ruff check`, `ruff format --check`, and the ATR/band
+and decisive-break sweep scripts were run from `agents/ict-bot-tuned/dev/`
+and deleted afterward; `pylint` doesn't check this path (`pyproject.toml`
+ignores `agents/ict-bot-*` as an intentional swarm-clone duplicate, ruff
+still covers it).
+
+Risk: this round found no new per-period-Sharpe edge, only the required
+`ablations()` plumbing and confirmation that the two detector-parameter
+levers the goal names (ATR length, displacement threshold) don't help
+here -- consistent with the parent's 7-round search but leaving the
+large `dsr` gap unaddressed by this round specifically. The
+`ablations()` evidence is still a development-data proxy, since builders
+can't read the validation period directly; if a layer's dev-data margin
+doesn't hold on validation, the goal's "must score lower" proof could
+fail there even though it holds here.

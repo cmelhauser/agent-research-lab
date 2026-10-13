@@ -53,7 +53,16 @@ threshold calibrated to a different period) and damps size to
 `VOL_REGIME_DAMP` whenever vol sits in the top `VOL_REGIME_QUANTILE` of
 everything seen so far -- a relative, self-calibrating risk-off, not a
 full flatten (which gave up too much of the trend on development data).
+
+`ablations()` exposes each multiplicative layer above (the ICT trend
+direction itself, vol-target sizing, the rebalance band, the OTE entry
+ramp, and the vol-regime damp) as a separate `bars -> positions`
+function with just that layer switched off, so each can be checked
+against the full strategy: a layer that doesn't earn its keep should be
+cut rather than kept.
 """
+
+from collections.abc import Callable
 
 import numpy as np
 import pandas as pd
@@ -123,13 +132,47 @@ def _vol_regime_multiplier(vol: pd.Series) -> np.ndarray:
     return np.where(high_vol.to_numpy(), VOL_REGIME_DAMP, 1.0)
 
 
+LAYERS = ("ict", "vol_target", "ote", "regime", "band")
+
+
+def _positions(bars: pd.DataFrame, drop: frozenset[str] = frozenset()) -> pd.Series:
+    """Shared pipeline behind `positions()` and each entry in `ablations()`.
+
+    `drop` names which single layer (from `LAYERS`) to switch off, so each
+    ablated variant is the full strategy minus one mechanism rather than a
+    separately-written approximation of it.
+    """
+    features = ict_features(bars, STRUCTURE_PARAMS)
+    n = len(bars)
+    if "ict" not in drop:
+        trend = features["trend"].replace(0, np.nan).ffill().fillna(0.0).to_numpy(dtype=float)
+    else:
+        trend = np.ones(n)  # no directional read: always long, same sizing pipeline otherwise
+    vol = features["atr"] / bars["close"]
+    if "vol_target" not in drop:
+        scale = (TARGET_VOL / vol).clip(upper=1.0).fillna(0.0).to_numpy(dtype=float)
+    else:
+        scale = np.ones(n)  # full size whenever invested, no inverse-vol throttling
+    ramp = np.ones(n) if "ote" in drop else _entry_ramp(bars, features, trend)
+    regime = np.ones(n) if "regime" in drop else _vol_regime_multiplier(vol)
+    target = np.clip(trend * scale * ramp * regime, -1.0, 1.0)
+    band = 0.0 if "band" in drop else REBALANCE_BAND
+    return pd.Series(_apply_rebalance_band(target, band), index=bars.index, dtype=float)
+
+
 def positions(bars: pd.DataFrame) -> pd.Series:
     """Target position per bar in [-1, 1], decided at each bar's close."""
-    features = ict_features(bars, STRUCTURE_PARAMS)
-    trend = features["trend"].replace(0, np.nan).ffill().fillna(0.0).to_numpy(dtype=float)
-    vol = features["atr"] / bars["close"]
-    scale = (TARGET_VOL / vol).clip(upper=1.0).fillna(0.0).to_numpy(dtype=float)
-    ramp = _entry_ramp(bars, features, trend)
-    regime = _vol_regime_multiplier(vol)
-    target = np.clip(trend * scale * ramp * regime, -1.0, 1.0)
-    return pd.Series(_apply_rebalance_band(target, REBALANCE_BAND), index=bars.index, dtype=float)
+    return _positions(bars)
+
+
+def ablations() -> dict[str, Callable[[pd.DataFrame], pd.Series]]:
+    """Each layer of `positions()`, individually switched off.
+
+    Every entry must score a lower validation Sharpe than `positions()`
+    itself -- that's the evidence the layer earns its place rather than
+    just adding cost or noise. A layer that fails this should be removed
+    from `positions()`, not kept alongside its own ablation.
+    """
+    return {
+        f"no_{layer}": (lambda bars, layer=layer: _positions(bars, frozenset({layer}))) for layer in LAYERS
+    }

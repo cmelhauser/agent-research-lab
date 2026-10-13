@@ -13,7 +13,6 @@ requirement, which is judged on the validation Sharpe the eval suite scores.
 """
 
 import importlib.util
-import sys
 from pathlib import Path
 
 from lab.backtest.engine import assert_causal
@@ -23,10 +22,14 @@ TOOLS = Path(__file__).resolve().parents[1] / "tools" / "strategy.py"
 
 
 def load_module():
-    """Import the sibling `tools/strategy.py` module."""
-    spec = importlib.util.spec_from_file_location("ict_strategy", TOOLS)
+    """Import the sibling `tools/strategy.py` module the same way the scorer does.
+
+    `lab.backtest.acceptance.load_strategy` never registers the module in
+    `sys.modules`, so this check must not either -- otherwise it could pass on
+    a strategy the scorer can't actually import.
+    """
+    spec = importlib.util.spec_from_file_location("agent_strategy", TOOLS)
     module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module  # dataclasses needs the module registered to resolve types
     spec.loader.exec_module(module)
     return module
 

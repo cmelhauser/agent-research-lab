@@ -47,8 +47,6 @@ a 2-bar pivot is barely a swing, so sweeps and shifts built on it fire on
 every minor pullback instead of real reversals.
 """
 
-from __future__ import annotations
-
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 

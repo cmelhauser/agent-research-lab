@@ -395,3 +395,39 @@ wide margin that prior rounds' trial-variance analysis suggests needs a
 genuinely new, general source of edge rather than another sizing
 overlay) -- the risk is only in not finding that edge this round, not in
 the revert itself.
+
+## Round 1 fix-up (ict-bot-liquidity): import failure under the scorer's loader
+
+Hypothesis (given, not self-discovered): round 1's committed
+`tools/strategy.py` scored nothing because the scorer's loader
+(`lab.backtest.acceptance.load_strategy`) never registers the module in
+`sys.modules` before `exec_module`, and on Python 3.14
+`dataclasses.dataclass` resolves annotations by looking the class's
+module up in `sys.modules`, which returns `None` under that loader and
+raises `AttributeError` at import time. `dev/check_strategy.py` masked
+this because it registered the module in `sys.modules` itself before
+`exec_module`, which the scorer does not do.
+
+Change: dropped `from __future__ import annotations` from
+`tools/strategy.py` (the root cause -- it made every annotation a string
+that needs module-lookup resolution; every annotation in this file is
+already a real, already-imported runtime object, so evaluating them
+eagerly needs no lookup). No other line changed: `SequenceConfig`,
+`_SeqArrays`, `_SeqState` keep their `@dataclass` decorators and field
+order, and no strategy logic, parameter, or ablation changed. Also fixed
+`dev/check_strategy.py` to load the module the same way the scorer does
+(no `sys.modules` registration), so this check can't pass again on
+something the scorer can't import.
+
+Checked: (1) imported `tools/strategy.py` with the exact three-line
+`importlib` sequence `load_strategy` uses (no `sys.modules` write) --
+imports cleanly, `positions` callable, `ablations()` returns all five
+keys. (2) `dev/check_strategy.py` (now loading the same way): `causal:
+ok`, full-strategy `sharpe_annual=-0.6277566059307053` and all five
+ablations' metrics match the pre-fix values exactly (bitwise), so
+behavior is unchanged. (3) `ruff check .` and `ruff format --check .`:
+clean. (4) `pylint --recursive=y agents`: 10.00/10.
+
+Risk: none expected -- this only changes how annotations are evaluated
+at class-definition time, not any runtime value or control flow; the
+exact-match Sharpe/ablation check above confirms no behavioral drift.

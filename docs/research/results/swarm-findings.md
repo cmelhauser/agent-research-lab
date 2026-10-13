@@ -38,6 +38,6 @@ Counted over every evaluation of every family member plus the 162 research trial
 
 ## Decisions for the owner
 
-1. Is Deflated Sharpe ≥ 0.95 with `fold_win_share ≥ 0.7` the right bar for a two-year validation window at this trial count? Relaxing either is a change to the locked eval spec and starts a new lineage.
-2. Whether to start a new line of work (new signal sources such as funding and open interest, or a different timeframe) instead of more rounds on these four.
+1. Is Deflated Sharpe ≥ 0.95 with `fold_win_share ≥ 0.7` the right bar? Simulated in `docs/research/acceptance-bar.md`: no, a two-stage bar is recommended. Adopting it starts a new lineage.
+2. ~~Whether to start a new line of work with new signal sources.~~ Done for Binance funding, open interest, positioning, taker flow and basis: no confirmed signal (`derivs-signals.md`, `derivs-confirmation.md`), so no new agent was trained.
 3. Which results branches to merge into `main`.

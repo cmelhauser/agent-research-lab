@@ -9,7 +9,7 @@ from fakes import random_bars
 from lab.cli import EXIT_OK
 from lab.data.store import AVAILABLE_AT, EVENT_TIME, Store, utc
 from lab.features import derivs
-from lab.research import derivs_report, dev, timeframe
+from lab.research import derivs_confirm, derivs_report, dev, timeframe
 
 HOURS = 14000  # 2022-01-01 to 2023-08: spans the development / validation boundary
 
@@ -164,3 +164,52 @@ def test_preregistered_leads_are_chosen_by_rule():
     assert leads["horizon"].tolist() == [4, 1]
     assert derivs_report.lead_text(leads.iloc[0]) == "a at 4 bars, expected IC sign -"
     assert derivs_report.detectable_ic(400, 4) == pytest.approx(0.25)
+
+
+def test_one_sided_p():
+    assert derivs_confirm.one_sided_p(0.05, 0.04, 1.0) == pytest.approx(0.02)
+    assert derivs_confirm.one_sided_p(-0.05, 0.04, 1.0) == pytest.approx(0.98)
+    assert derivs_confirm.one_sided_p(-0.05, 0.04, -1.0) == pytest.approx(0.02)
+
+
+def test_confirmation_uses_validation_only(derivs_store):
+    table = derivs_confirm.confirm_leads(derivs_store, cost_bps=20)
+    assert len(table) == 2
+    assert table["p"].between(0, 1).all()
+    inside = dev.training_bars("4h", derivs_store)
+    expected_bars = int((inside[derivs_confirm.EVENT_TIME] >= derivs_confirm.VALIDATION_START).sum())
+    assert (table["n"] <= expected_bars).all()
+
+
+def test_confirmation_report_verdicts(derivs_store, tmp_path, monkeypatch, capsys):
+    out = tmp_path / "c.md"
+
+    def run():
+        code = lab(
+            tmp_path, "research", "--data-dir", str(derivs_store.root), "derivs-confirm", "--out", str(out)
+        )
+        capsys.readouterr()
+        return code, out.read_text(encoding="utf-8")
+
+    monkeypatch.setattr(
+        derivs_confirm,
+        "confirm_leads",
+        lambda *_a: pd.DataFrame(
+            {
+                "signal": ["funding_contrarian"],
+                "horizon": [4],
+                "dev_ic": [0.05],
+                "val_ic": [0.06],
+                "n": [4000],
+                "p": [0.01],
+                "events": [900],
+                "net_bps": [12.0],
+            }
+        ),
+    )
+    code, text = run()
+    assert code == EXIT_OK
+    assert "Confirmed on validation: funding_contrarian." in text
+    monkeypatch.undo()
+    _, text = run()
+    assert "# Perpetual-market leads on validation data" in text

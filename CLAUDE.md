@@ -26,7 +26,7 @@ scripts/check.sh                                             # every gate: ruff,
 .venv/bin/lab train start|status|stop <a>  |  check-diff <a>  |  review <a> --verdict pass|fail --note ...
 .venv/bin/lab promote <a> --note "..."                     # user's decision; needs a passing review of the latest trial
 .venv/bin/lab data status                                  # datasets in data/ with rows, ranges, hashes
-.venv/bin/lab research scan|leads|regime|forecast|thresholds  # reports -> docs/research/results/
+.venv/bin/lab research scan|leads|regime|forecast|thresholds|derivs|derivs-confirm  # reports -> docs/research/results/
 .venv/bin/lab data <source> --help                         # coinbase-candles, coinbase-perp, coinbase-intx-funding, binance-{klines,funding,metrics}, defillama-stablecoins, coinmetrics-mcap, coingecko-global, fred, record
 scripts/backfill.sh                                        # full historical backfill (slow; safe to re-run)
 scripts/install-recorder.sh [--uninstall]                  # hourly launchd recorder for snapshots that can't be backfilled
@@ -83,6 +83,12 @@ The quality bar is enforced, not aspirational. `scripts/check.sh` runs in the pr
 - **Causal models.** GARCH (`regime.py`) and ARIMA (`forecast.py`) refit on expanding windows and hold parameters fixed between refits; tests check truncation invariance.
 - **Reports are regenerated, not hand-edited.** `lab research <report>` rewrites `docs/research/results/*.md` with the input data hashes. Re-run and commit them when the data or method changes. `scan` takes about four minutes.
 - Timeframe scan data is Binance spot (5m, 15m, 1h native; 4h and 1d resampled from 1h) so the five timeframes are measured identically. `scripts/backfill.sh` fetches it.
+
+## Perpetual-market features (`lab/features/derivs.py`)
+
+- Binance perpetual funding, open interest, long/short ratios, taker flow and basis, joined **point in time** to spot bars (`join_derivatives`): funding and metrics use the latest row available strictly before the bar's close, and the perp price is the same period's bar. Metrics rows with zero open interest (Binance outages) are skipped.
+- Binance perps are signals only; US users trade spot (Coinbase). Coverage for the full feature set starts 2020-10, so development data has only about 1.7 years of it.
+- Workflow used: hypotheses written down first (`derivative_signals`), one development study, a rule that picks the leads (`derivs_report.preregistered_leads`), commit, then a one-shot confirmation on validation (`lab research derivs-confirm`). Follow it for any new signal source.
 
 ## Backtests and trading agents (`lab/backtest/`)
 

@@ -38,7 +38,7 @@ The first real agent will be a Bitcoin trading bot built on ICT ("Inner Circle T
 | M5 Time-series / macro layer, timeframe scan | ✅ (reports in `docs/research/results/`) |
 | M6 Backtest and overfitting controls | ✅ |
 | M7 Bot training | parent plus a swarm of three clones trained; criteria not met (best Deflated Sharpe 0.44 vs 0.95); see `docs/research/results/swarm-findings.md` |
-| M8–M9 Paper trading, more agents | planned |
+| M8–M9 Paper trading, more agents | planned (no signal has cleared the bar yet; funding/open-interest signals did not confirm) |
 
 ## Setup
 
@@ -67,7 +67,7 @@ FRED needs a free API key. Keep it in the macOS Keychain and export it as `FRED_
 .venv/bin/lab train start|status|stop <agent>  |  check-diff <agent>  |  review <agent> ...
 .venv/bin/lab promote <agent> --note "..."
 .venv/bin/lab data <source> --help
-.venv/bin/lab research scan|leads|regime|forecast|thresholds    # reports
+.venv/bin/lab research scan|leads|regime|forecast|thresholds|derivs|derivs-confirm    # reports
 .venv/bin/lab backtest baseline                      # baseline ICT strategies, deflated by the search
 .venv/bin/lab backtest accept <agent>                # every gate before the one-shot holdout
 .venv/bin/lab backtest holdout <agent> --confirm-one-shot

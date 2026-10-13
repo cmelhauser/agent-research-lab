@@ -150,6 +150,8 @@ Libraries: `statsmodels`, `arch`, `scipy`, `pandas`, `numpy`.
 - **Macro leads:** no series leads BTC daily returns after correcting for the search (2y yields are the closest, q = 0.26).
 - **Volatility:** a causal GARCH forecast ranks next-day absolute returns (rank correlation 0.23), so it is usable as a risk gate and for sizing, but not for direction.
 - **ARIMA:** no skill over a zero forecast, with or without macro inputs.
+- **Perpetual-market signals** (Binance funding, open interest, long/short ratios, taker flow, basis; `docs/research/results/derivs-signals.md`): none of seven pre-registered hypotheses survives correction on development data. The two most consistent (funding and basis contrarian, IC about 0.05) did not hold on validation (IC 0.017 and -0.010, net edge negative), so no derivatives agent was trained (`docs/research/results/derivs-confirmation.md`).
+- **The acceptance bar** (`docs/research/acceptance-bar.md`): Deflated Sharpe 0.95 over two years needs a true Sharpe near 3.8, and the fold test rewards BTC beta, not skill. A two-stage bar is recommended for any new lineage.
 
 ### Phase 3: Strategy composition
 

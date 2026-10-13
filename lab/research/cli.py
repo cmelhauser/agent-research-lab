@@ -12,8 +12,8 @@ import pandas as pd
 from lab.data.cli import store_for
 from lab.data.store import Store
 from lab.research import forecast, leads, regime, timeframe
-from lab.research.derivs_confirm import derivs_confirm_report
-from lab.research.derivs_report import derivs_report
+from lab.research.derivs_report import derivs_confirm_report, derivs_report
+from lab.research.onchain_report import onchain_confirm_report, onchain_report
 from lab.research.report import markdown_table, write_report
 from lab.research.split import HOLDOUT_START, training
 from lab.research.stats import ALPHA, stationarity
@@ -192,6 +192,8 @@ REPORTS: dict[str, Callable[[Store, argparse.Namespace], str]] = {
     "thresholds": thresholds_report,
     "derivs": derivs_report,
     "derivs-confirm": derivs_confirm_report,
+    "onchain": onchain_report,
+    "onchain-confirm": onchain_confirm_report,
 }
 NAMES = {
     "scan": "timeframe-scan",
@@ -201,6 +203,8 @@ NAMES = {
     "thresholds": "acceptance-thresholds",
     "derivs": "derivs-signals",
     "derivs-confirm": "derivs-confirmation",
+    "onchain": "onchain-signals",
+    "onchain-confirm": "onchain-confirmation",
 }
 
 
@@ -226,6 +230,8 @@ def register(sub: argparse._SubParsersAction) -> None:
         ("thresholds", "simulate what the acceptance bar detects and lets through"),
         ("derivs", "do perpetual funding/open-interest signals predict BTC (development data)"),
         ("derivs-confirm", "confirm the pre-registered perpetual leads on validation data"),
+        ("onchain", "do on-chain metrics predict BTC (development data)"),
+        ("onchain-confirm", "confirm the pre-registered on-chain leads on validation data"),
     ):
         p = cmds.add_parser(name, help=help_text)
         p.set_defaults(func=cmd_report)
@@ -233,7 +239,7 @@ def register(sub: argparse._SubParsersAction) -> None:
         if name == "scan":
             p.add_argument("--timeframes", default=",".join(timeframe.TIMEFRAMES))
             p.add_argument("--cost-bps", type=float, default=20.0, help="round-trip cost assumption")
-        if name in {"derivs", "derivs-confirm"}:
+        if name in {"derivs", "derivs-confirm", "onchain", "onchain-confirm"}:
             p.add_argument("--cost-bps", type=float, default=20.0, help="round-trip cost assumption")
         if name == "thresholds":
             p.add_argument("--reps", type=int, default=300, help="simulated runs per table cell")

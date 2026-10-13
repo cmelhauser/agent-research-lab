@@ -135,6 +135,12 @@ def cmd_coinmetrics_mcap(root: Path, args: argparse.Namespace) -> int:
     return _save(store_for(root, args), "coinmetrics/market_cap", frame, market.MARKET_CAP_KEY)
 
 
+def cmd_coinmetrics_onchain(root: Path, args: argparse.Namespace) -> int:
+    """Fetch daily BTC on-chain metrics."""
+    frame = market.onchain_metrics(make_client(), args.start)
+    return _save(store_for(root, args), "coinmetrics/onchain/btc", frame, market.ONCHAIN_KEY)
+
+
 def cmd_coingecko_global(root: Path, args: argparse.Namespace) -> int:
     """Record one global-market snapshot (run hourly)."""
     frame = market.coingecko_global(make_client(), now())
@@ -208,6 +214,8 @@ def register(sub: argparse._SubParsersAction) -> None:
     _add(cmds, "defillama-stablecoins", cmd_defillama_stablecoins, "total stablecoin supply (daily)")
     p = _add(cmds, "coinmetrics-mcap", cmd_coinmetrics_mcap, "daily market caps (CoinMetrics community)")
     p.add_argument("--assets", default="btc,eth")
+    p.add_argument("--start", default="2015-01-01")
+    p = _add(cmds, "coinmetrics-onchain", cmd_coinmetrics_onchain, "daily BTC on-chain metrics (CoinMetrics)")
     p.add_argument("--start", default="2015-01-01")
     _add(cmds, "coingecko-global", cmd_coingecko_global, "record a global-market snapshot (run hourly)")
     p = _add(cmds, "fred", cmd_fred, "FRED macro series, first releases (needs FRED_API_KEY)")

@@ -1,143 +1,34 @@
-"""The `lab research derivs` report: do perpetual-market signals predict BTC, on development data only?
-
-Seven hypotheses written down in advance (`derivative_signals`), three horizons,
-one timeframe: 21 tests, FDR-corrected together. Development data stops at
-2023-01-01, so the validation period stays unseen by this study. The sample is
-short (Binance publishes open interest and ratios from 2020-09), so the report
-also states how large an effect it could have detected.
-"""
+"""The perpetual-market signal family (`lab research derivs` and `derivs-confirm`)."""
 
 from __future__ import annotations
 
 import argparse
-import math
 
 import pandas as pd
 
 from lab.data.store import Store
 from lab.features import derivs
-from lab.research import dev, timeframe
-from lab.research.report import markdown_table
-from lab.research.split import VALIDATION_START
-from lab.research.stats import ALPHA, benjamini_hochberg, directional_edge, information_coefficient
-
-HORIZONS = (1, 4, 12)  # 4-hour bars: 4h, 16h, 48h
-Z_DETECT = 2.5
+from lab.research import signal_study
 
 
-def halves_agree(score: pd.Series, forward: pd.Series, horizon: int) -> bool:
-    """True if the IC has the same sign in the first and second half of the usable sample."""
-    valid = pd.concat([score, forward], axis=1).dropna().index
-    half = len(valid) // 2
-    first, second = valid[:half], valid[half:]
-    ic_first = information_coefficient(score.loc[first], forward.loc[first], horizon).ic
-    ic_second = information_coefficient(score.loc[second], forward.loc[second], horizon).ic
-    return bool(ic_first * ic_second > 0)
+def derivative_signals(bars: pd.DataFrame, store: Store) -> pd.DataFrame:
+    """Every pre-registered perpetual-market hypothesis as a directional score per bar."""
+    return derivs.derivative_signals(derivs.derivative_features(derivs.join_derivatives(bars, store)))
 
 
-def study_row(name: str, score: pd.Series, forward: pd.Series, horizon: int, cost_bps: float) -> dict:
-    """One hypothesis at one horizon."""
-    ic = information_coefficient(score, forward, horizon)
-    edge = directional_edge(derivs.trigger(score), forward)
-    return {
-        "signal": name,
-        "horizon": horizon,
-        "n": ic.n,
-        "ic": ic.ic,
-        "p": ic.p_value,
-        "events": edge.events,
-        "edge_bps": edge.mean_bps,
-        "net_bps": edge.mean_bps - cost_bps if edge.events else 0.0,
-        "stable": halves_agree(score, forward, horizon),
-    }
-
-
-def study_table(bars: pd.DataFrame, store: Store, cost_bps: float) -> pd.DataFrame:
-    """IC, directional edge and half-sample sign stability for every hypothesis and horizon."""
-    joined = derivs.join_derivatives(bars, store)
-    signals = derivs.derivative_signals(derivs.derivative_features(joined))
-    rows = [
-        study_row(
-            name, signals[name], timeframe.forward_log_return(bars["close"], horizon), horizon, cost_bps
-        )
-        for horizon in HORIZONS
-        for name in signals
-    ]
-    table = pd.DataFrame(rows)
-    table["q"] = benjamini_hochberg(table["p"].tolist())
-    return table
-
-
-def preregistered_leads(table: pd.DataFrame, count: int = 2) -> pd.DataFrame:
-    """The leads to confirm on validation, chosen mechanically from development results.
-
-    For each signal take the horizon with the largest absolute IC among those whose sign agreed in both
-    halves of the sample, then keep the `count` signals with the largest absolute IC. Choosing by rule
-    (and committing the choice before validation is read) keeps the confirmation to `count` tests.
-    """
-    stable = table[table["stable"]]
-    best = stable.loc[stable.groupby("signal")["ic"].apply(lambda s: s.abs().idxmax())]
-    return (
-        best.reindex(best["ic"].abs().sort_values(ascending=False).index).head(count).reset_index(drop=True)
-    )
-
-
-def lead_text(lead) -> str:
-    """One pre-registered lead, with the sign its development IC predicts."""
-    return f"{lead.signal} at {lead.horizon} bars, expected IC sign {'+' if lead.ic > 0 else '-'}"
-
-
-def detectable_ic(n: int, horizon: int) -> float:
-    """Smallest rank correlation a sample of `n` bars can show at about 99% significance."""
-    return Z_DETECT / math.sqrt(max(n // horizon, 1))
+FAMILY = signal_study.Family(
+    title="Perpetual-market signals",
+    description=("Binance perpetual funding, open interest, long/short ratios, taker flow and basis"),
+    signals=derivative_signals,
+    command="derivs",
+)
 
 
 def derivs_report(store: Store, args: argparse.Namespace) -> str:
-    """Pre-registered perpetual-market hypotheses against BTC returns, development data only."""
-    bars = dev.dev_bars("4h", store)
-    table = study_table(bars, store, args.cost_bps)
-    survivors = table[table["q"] < ALPHA]
-    verdict = (
-        "Hypotheses that survive correction: "
-        + ", ".join(f"{r.signal} (h={r.horizon}, IC {r.ic:+.3f})" for r in survivors.itertuples())
-        + "."
-        if len(survivors)
-        else "**No hypothesis survives correction for the 21 tests.**"
-    )
-    leads = preregistered_leads(table)
-    typical_n = int(table["n"].median())
-    ordered = table.reindex(table["ic"].abs().sort_values(ascending=False).index)
-    columns = ["signal", "horizon", "n", "ic", "q", "events", "edge_bps", "net_bps", "stable"]
-    return "\n\n".join(
-        [
-            "# Perpetual-market signals (development data)",
-            "Generated by `lab research derivs`. "
-            f"Development bars only (before {VALIDATION_START:%Y-%m-%d}); Binance perpetual funding, "
-            "open interest, long/short ratios, taker flow and basis, joined point "
-            f"in time to 4-hour spot bars. {len(table)} tests, FDR-corrected together. Net edge assumes "
-            f"{args.cost_bps:g} bps round trip.",
-            verdict,
-            f"With a median of {typical_n} usable bars, a rank correlation of about "
-            f"{detectable_ic(typical_n, 1):.3f} (4h), {detectable_ic(typical_n, 4):.3f} (16h) or "
-            f"{detectable_ic(typical_n, 12):.3f} (48h) is the smallest this sample could reliably show; "
-            "smaller effects would not be detected.",
-            markdown_table(
-                [
-                    "signal",
-                    "horizon",
-                    "n",
-                    "IC",
-                    "q",
-                    "events",
-                    "edge bps",
-                    "net bps",
-                    "same sign in both halves",
-                ],
-                ordered[columns].to_numpy().tolist(),
-            ),
-            "## Leads pre-registered for confirmation on validation data",
-            "Chosen by rule, before the validation period was read: "
-            + "; ".join(lead_text(r) for r in leads.itertuples())
-            + ". They are not significant on development data; they are the most consistent.",
-        ]
-    )
+    """Development-period study of the perpetual-market hypotheses."""
+    return signal_study.study_report(FAMILY, store, args)
+
+
+def derivs_confirm_report(store: Store, args: argparse.Namespace) -> str:
+    """Validation-period confirmation of the pre-registered perpetual-market leads."""
+    return signal_study.confirm_report(FAMILY, store, args)

@@ -25,6 +25,18 @@ COINGECKO_API = "https://api.coingecko.com/api/v3"
 DAILY_LAG = pd.Timedelta(days=1)
 STABLECOIN_KEY = [EVENT_TIME]
 MARKET_CAP_KEY = ["asset", EVENT_TIME]
+ONCHAIN_KEY = [EVENT_TIME]
+ONCHAIN_LAG = pd.Timedelta(days=2)
+ONCHAIN_METRICS = {
+    "AdrActCnt": "active_addresses",
+    "CapMVRVCur": "mvrv",
+    "FeeTotNtv": "fees_btc",
+    "FlowInExNtv": "exchange_inflow",
+    "FlowOutExNtv": "exchange_outflow",
+    "HashRate": "hash_rate",
+    "SplyExNtv": "exchange_supply",
+    "TxCnt": "transactions",
+}
 GLOBAL_KEY = [EVENT_TIME]
 
 
@@ -43,12 +55,12 @@ def stablecoin_supply(client: HttpClient) -> pd.DataFrame:
     )
 
 
-def market_caps(client: HttpClient, assets: list[str], start: str) -> pd.DataFrame:
-    """Daily market cap in USD per asset (CoinMetrics community API, no key)."""
+def _coinmetrics_rows(client: HttpClient, assets: list[str], metrics: list[str], start: str) -> list[dict]:
+    """Every daily row for `assets` and `metrics`, following the API's page links."""
     url: str | None = f"{COINMETRICS_API}/timeseries/asset-metrics"
     params: dict | None = {
         "assets": ",".join(assets),
-        "metrics": "CapMrktCurUSD",
+        "metrics": ",".join(metrics),
         "frequency": "1d",
         "start_time": start,
         "paging_from": "start",
@@ -61,7 +73,12 @@ def market_caps(client: HttpClient, assets: list[str], start: str) -> pd.DataFra
             raise DataError(f"coinmetrics: unexpected response {str(page)[:200]}")
         rows.extend(page["data"])
         url, params = page.get("next_page_url"), None  # the next-page URL carries its own query
-    rows = [r for r in rows if r.get("CapMrktCurUSD") not in (None, "")]
+    return rows
+
+
+def market_caps(client: HttpClient, assets: list[str], start: str) -> pd.DataFrame:
+    """Daily market cap in USD per asset (CoinMetrics community API, no key)."""
+    rows = [r for r in _coinmetrics_rows(client, assets, ["CapMrktCurUSD"], start) if r.get("CapMrktCurUSD")]
     event = utc([r["time"] for r in rows])
     return pd.DataFrame(
         {
@@ -71,6 +88,21 @@ def market_caps(client: HttpClient, assets: list[str], start: str) -> pd.DataFra
             "market_cap_usd": [float(r["CapMrktCurUSD"]) for r in rows],
         }
     )
+
+
+def onchain_metrics(client: HttpClient, start: str) -> pd.DataFrame:
+    """Daily BTC on-chain metrics (CoinMetrics community API, no key), one column per metric.
+
+    On-chain data is reconstructed and sometimes revised after the fact, and this store keeps the
+    first value fetched, not the first value the provider published. To soften that, each day is
+    treated as available `ONCHAIN_LAG` after it ends (one day later than prices).
+    """
+    rows = _coinmetrics_rows(client, ["btc"], list(ONCHAIN_METRICS), start)
+    event = utc([r["time"] for r in rows])
+    frame = pd.DataFrame({EVENT_TIME: event, AVAILABLE_AT: event + ONCHAIN_LAG})
+    for metric, column in ONCHAIN_METRICS.items():
+        frame[column] = pd.to_numeric(pd.Series([r.get(metric) for r in rows]), errors="coerce")
+    return frame.dropna(subset=list(ONCHAIN_METRICS.values()), how="all").reset_index(drop=True)
 
 
 def coingecko_global(client: HttpClient, now: datetime) -> pd.DataFrame:

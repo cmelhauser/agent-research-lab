@@ -20,6 +20,7 @@ import pandas as pd
 
 from lab.data.pit import asof_join
 from lab.data.store import AVAILABLE_AT, EVENT_TIME, Store
+from lab.features.scoring import rolling_z
 from lab.research.timeframe import resample_bars
 
 FUNDING = "binance/um/funding/BTCUSDT"
@@ -32,8 +33,6 @@ METRIC_COLUMNS = (
     "taker_buy_sell_ratio",
 )
 RAW_COLUMNS = ("funding_rate", *METRIC_COLUMNS, "perp_close")
-WINDOW = 540  # three months of 4-hour bars: the lookback for z-scores
-MIN_PERIODS = 180
 DAY = 6  # 4-hour bars per day
 
 
@@ -59,12 +58,6 @@ def join_derivatives(bars: pd.DataFrame, store: Store) -> pd.DataFrame:
     perp = perp.rename(columns={"close": "perp_close"})
     merged = bars[[EVENT_TIME]].merge(perp, on=EVENT_TIME, how="left")["perp_close"].set_axis(bars.index)
     return pd.concat([bars, funding, metrics, merged], axis=1)
-
-
-def rolling_z(values: pd.Series, window: int = WINDOW, min_periods: int = MIN_PERIODS) -> pd.Series:
-    """How many trailing standard deviations each value sits from its trailing mean (backward only)."""
-    roll = values.rolling(window, min_periods=min_periods)
-    return (values - roll.mean()) / roll.std().replace(0.0, np.nan)
 
 
 def derivative_features(joined: pd.DataFrame) -> pd.DataFrame:
@@ -110,8 +103,3 @@ def derivative_signals(features: pd.DataFrame) -> pd.DataFrame:
         },
         index=features.index,
     )
-
-
-def trigger(signal: pd.Series, z: float = 1.0) -> pd.Series:
-    """+1/-1 where the score is at least `z` in size (ternary scores pass through), else 0."""
-    return np.sign(signal).where(signal.abs() >= z, 0.0).fillna(0.0)

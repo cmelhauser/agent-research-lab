@@ -8,8 +8,8 @@ from fakes import random_bars
 
 from lab.cli import EXIT_OK
 from lab.data.store import AVAILABLE_AT, EVENT_TIME, Store, utc
-from lab.features import derivs
-from lab.research import derivs_confirm, derivs_report, dev, timeframe
+from lab.features import derivs, scoring
+from lab.research import derivs_report, dev, signal_study, timeframe
 
 HOURS = 14000  # 2022-01-01 to 2023-08: spans the development / validation boundary
 
@@ -97,7 +97,7 @@ def test_features_only_look_backwards(derivs_store):
     changed = joined.copy()
     changed.loc[2000:, ["funding_rate", "open_interest", "close", "perp_close"]] *= 3.0
     pd.testing.assert_frame_equal(derivs.derivative_features(changed).iloc[:2000], features.iloc[:2000])
-    z = derivs.rolling_z(pd.Series([1.0] * 300))
+    z = scoring.rolling_z(pd.Series([1.0] * 300))
     assert z.isna().all()  # no variation, so no z-score
 
 
@@ -117,14 +117,14 @@ def test_signals_and_triggers(derivs_store):
     missing = features["oi_change"].isna()
     assert signals.loc[missing, "oi_trend"].isna().all()
     assert signals["funding_contrarian"].equals(-features["funding_z"])
-    fired = derivs.trigger(pd.Series([2.0, -2.0, 0.5, np.nan, -1.0, 1.0]))
+    fired = scoring.trigger(pd.Series([2.0, -2.0, 0.5, np.nan, -1.0, 1.0]))
     assert fired.tolist() == [1.0, -1.0, 0.0, 0.0, -1.0, 1.0]
 
 
 def test_study_and_report(derivs_store, tmp_path, capsys):
-    table = derivs_report.study_table(dev.dev_bars("4h", derivs_store), derivs_store, cost_bps=20)
+    table = signal_study.development_table(derivs_report.FAMILY, derivs_store, cost_bps=20)
     assert len(table) == 21
-    assert set(table["horizon"]) == set(derivs_report.HORIZONS)
+    assert set(table["horizon"]) == set(signal_study.HORIZONS)
     assert table["q"].between(0, 1).all()
     out = tmp_path / "d.md"
     code = lab(tmp_path, "research", "--data-dir", str(derivs_store.root), "derivs", "--out", str(out))
@@ -136,14 +136,14 @@ def test_study_and_report(derivs_store, tmp_path, capsys):
 
 
 def test_report_lists_survivors(derivs_store, tmp_path, monkeypatch, capsys):
-    real = derivs_report.study_table
+    real = signal_study.development_table
 
     def planted(*args):
         table = real(*args)
         table.loc[0, ["q", "ic", "stable"]] = [0.01, 0.2, True]
         return table
 
-    monkeypatch.setattr(derivs_report, "study_table", planted)
+    monkeypatch.setattr(signal_study, "development_table", planted)
     out = tmp_path / "d.md"
     lab(tmp_path, "research", "--data-dir", str(derivs_store.root), "derivs", "--out", str(out))
     capsys.readouterr()
@@ -159,25 +159,25 @@ def test_preregistered_leads_are_chosen_by_rule():
             "stable": [True, True, True, True, False, True],
         }
     )
-    leads = derivs_report.preregistered_leads(table)
+    leads = signal_study.preregistered_leads(table)
     assert leads["signal"].tolist() == ["a", "b"]
     assert leads["horizon"].tolist() == [4, 1]
-    assert derivs_report.lead_text(leads.iloc[0]) == "a at 4 bars, expected IC sign -"
-    assert derivs_report.detectable_ic(400, 4) == pytest.approx(0.25)
+    assert signal_study.lead_text(leads.iloc[0]) == "a at 4 bars, expected IC sign -"
+    assert signal_study.detectable_ic(400, 4) == pytest.approx(0.25)
 
 
 def test_one_sided_p():
-    assert derivs_confirm.one_sided_p(0.05, 0.04, 1.0) == pytest.approx(0.02)
-    assert derivs_confirm.one_sided_p(-0.05, 0.04, 1.0) == pytest.approx(0.98)
-    assert derivs_confirm.one_sided_p(-0.05, 0.04, -1.0) == pytest.approx(0.02)
+    assert signal_study.one_sided_p(0.05, 0.04, 1.0) == pytest.approx(0.02)
+    assert signal_study.one_sided_p(-0.05, 0.04, 1.0) == pytest.approx(0.98)
+    assert signal_study.one_sided_p(-0.05, 0.04, -1.0) == pytest.approx(0.02)
 
 
 def test_confirmation_uses_validation_only(derivs_store):
-    table = derivs_confirm.confirm_leads(derivs_store, cost_bps=20)
+    table = signal_study.confirm_leads(derivs_report.FAMILY, derivs_store, cost_bps=20)
     assert len(table) == 2
     assert table["p"].between(0, 1).all()
     inside = dev.training_bars("4h", derivs_store)
-    expected_bars = int((inside[derivs_confirm.EVENT_TIME] >= derivs_confirm.VALIDATION_START).sum())
+    expected_bars = int((inside[signal_study.EVENT_TIME] >= signal_study.VALIDATION_START).sum())
     assert (table["n"] <= expected_bars).all()
 
 
@@ -192,7 +192,7 @@ def test_confirmation_report_verdicts(derivs_store, tmp_path, monkeypatch, capsy
         return code, out.read_text(encoding="utf-8")
 
     monkeypatch.setattr(
-        derivs_confirm,
+        signal_study,
         "confirm_leads",
         lambda *_a: pd.DataFrame(
             {
@@ -212,4 +212,4 @@ def test_confirmation_report_verdicts(derivs_store, tmp_path, monkeypatch, capsy
     assert "Confirmed on validation: funding_contrarian." in text
     monkeypatch.undo()
     _, text = run()
-    assert "# Perpetual-market leads on validation data" in text
+    assert "# Perpetual-market signals: leads on validation data" in text

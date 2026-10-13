@@ -128,6 +128,34 @@ def test_market_caps_follows_pages():
         market.market_caps(FakeClient(lambda u, p: []), ["btc"], "2026-10-01")
 
 
+def test_onchain_metrics_keep_columns_lag_and_drop_empty_days():
+    body = {
+        "data": [
+            {
+                "asset": "btc",
+                "time": "2026-10-01T00:00:00.000000000Z",
+                "AdrActCnt": "650000",
+                "CapMVRVCur": "1.8",
+            },
+            {"asset": "btc", "time": "2026-10-02T00:00:00.000000000Z", "AdrActCnt": "", "HashRate": "9.1e8"},
+            {"asset": "btc", "time": "2026-10-03T00:00:00.000000000Z"},
+        ]
+    }
+    client = FakeClient(lambda u, p: body)
+    frame = market.onchain_metrics(client, "2026-10-01")
+    assert len(frame) == 2  # the third day has no data at all
+    assert set(market.ONCHAIN_METRICS.values()) <= set(frame.columns)
+    assert frame["active_addresses"].iloc[0] == 650000
+    assert math.isnan(frame["active_addresses"].iloc[1])
+    assert frame["hash_rate"].iloc[1] == pytest.approx(9.1e8)
+    assert (frame[AVAILABLE_AT] - frame[EVENT_TIME] == pd.Timedelta(days=2)).all()
+    assert client.calls[0][1]["assets"] == "btc"
+    assert "CapMVRVCur" in client.calls[0][1]["metrics"]
+    validate(frame, market.ONCHAIN_KEY)
+    with pytest.raises(DataError, match="coinmetrics"):
+        market.onchain_metrics(FakeClient(lambda u, p: {"error": 1}), "2026-10-01")
+
+
 def test_coingecko_global():
     body = {
         "data": {

@@ -112,17 +112,32 @@ def test_context_sources(tmp_path, offline, capsys):
     offline["api"] = {
         "stablecoincharts": [{"date": "1767225600", "totalCirculatingUSD": {"peggedUSD": 3.0e11}}],
         "asset-metrics": {
-            "data": [{"asset": "btc", "time": "2026-01-01T00:00:00Z", "CapMrktCurUSD": "1.7e12"}]
+            "data": [
+                {
+                    "asset": "btc",
+                    "time": "2026-01-01T00:00:00Z",
+                    "CapMrktCurUSD": "1.7e12",
+                    "AdrActCnt": "650000",
+                    "CapMVRVCur": "1.9",
+                }
+            ]
         },
         "/global": GLOBAL,
         "/funding": lambda u, p: {"results": intx_rows(5, 6) if p["result_offset"] == 0 else []},
     }
-    for command in ("defillama-stablecoins", "coinmetrics-mcap", "coingecko-global", "coinbase-intx-funding"):
+    for command in (
+        "defillama-stablecoins",
+        "coinmetrics-mcap",
+        "coinmetrics-onchain",
+        "coingecko-global",
+        "coinbase-intx-funding",
+    ):
         assert lab(tmp_path, "data", command) == EXIT_OK
     # Incremental refresh starts from the last stored hour: only that boundary row comes back.
     assert lab(tmp_path, "data", "coinbase-intx-funding") == EXIT_OK
     assert lab(tmp_path, "data", "coinbase-intx-funding", "--full") == EXIT_OK
     out = capsys.readouterr().out
+    assert "coinmetrics/onchain/btc: fetched 1 rows, 1 new" in out
     assert "coinbase/intx_funding/BTC-PERP: fetched 6 rows, 6 new" in out
     assert "coinbase/intx_funding/BTC-PERP: fetched 1 rows, 0 new" in out
     assert "coinbase/intx_funding/BTC-PERP: fetched 6 rows, 0 new" in out

@@ -6,7 +6,7 @@ The first real agent will be a Bitcoin trading bot built on ICT ("Inner Circle T
 
 ## Credit
 
-The idea for this lab, an agent testbed that trains agents by iterating on their files against hidden acceptance tests, and the inspiration for the repository come primarily from **bvanhou**. The implementation and its design choices here (the ledger, the guard, the overfitting controls, the trading research) are this project's own, and any mistakes are ours.
+The idea for this lab, an agent testbed that trains agents by iterating on their files against hidden acceptance tests, and the inspiration for the repository come primarily from **[bvanhou](https://github.com/bvanhou)**. The implementation and its design choices here (the ledger, the guard, the overfitting controls, the trading research) are this project's own, and any mistakes are ours. See [NOTICE](NOTICE).
 
 ## How it works
 
@@ -78,5 +78,9 @@ FRED needs a free API key. Keep it in the macOS Keychain and export it as `FRED_
 ```
 
 More detail for contributors (and for Claude Code) is in [CLAUDE.md](CLAUDE.md). Research notes are in [docs/research/](docs/research/).
+
+## License
+
+MIT, see [LICENSE](LICENSE). The acknowledgement to bvanhou is in [NOTICE](NOTICE).
 
 This is research software, not investment advice.

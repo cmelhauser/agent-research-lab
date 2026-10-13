@@ -1,6 +1,6 @@
 # Agent Research Lab: Plan
 
-The idea for this lab and the inspiration for the repository come primarily from bvanhou.
+The idea for this lab and the inspiration for the repository come primarily from [bvanhou](https://github.com/bvanhou) (see `NOTICE`).
 
 ## 1. What "training" means here
 

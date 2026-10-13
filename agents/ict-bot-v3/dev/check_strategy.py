@@ -13,6 +13,7 @@ requirement, since builders can't read validation data directly).
 """
 
 import importlib.util
+import sys
 from pathlib import Path
 
 from lab.backtest.engine import assert_causal
@@ -23,6 +24,7 @@ TOOLS = Path(__file__).resolve().parents[1] / "tools" / "strategy.py"
 
 def load_module():
     """Import the sibling `tools/strategy.py` module."""
+    sys.path.insert(0, str(TOOLS.parent))
     spec = importlib.util.spec_from_file_location("ict_strategy", TOOLS)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

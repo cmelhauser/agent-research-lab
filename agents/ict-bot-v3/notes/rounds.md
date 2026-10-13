@@ -633,3 +633,9 @@ premium/discount extremes. Rejected; strategy.py unchanged (identical to round 1
 ablations unchanged). Only addition: dev/probe_pd.py. Expect no score change.
 Next: untried ICT ideas are session/kill-zone timing (weak on 4h bars) and
 breaker/mitigation exits; sizing and structure-width are exhausted.
+
+## ict-bot-v3 round 1
+
+Hypothesis: diversification. Components (trend, regime, liquidity) have dev return correlations 0.62/0.09/0.03.
+Change: strategy.positions() is an inverse-volatility blend (expanding std of each component own lagged-position return stream, weights sum to 1, equal until 250 bars). Components untouched; old single strategy kept as trend_positions. ablations() drop each component with renormalised weights.
+Dev: ensemble Sharpe 1.68 (components 1.55/1.30/1.28), dd 0.023, fold_win 1.0, causal ok; all 3 ablations worse (1.45/1.58/1.59). Trades ~11500 (weights drift each bar, tiny cost). Risk: dev gains were not predictive in past rounds; liquidity has a lower exposure so its weight is smaller.

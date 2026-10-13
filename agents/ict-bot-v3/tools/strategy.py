@@ -66,6 +66,8 @@ from collections.abc import Callable
 
 import numpy as np
 import pandas as pd
+from component_liquidity import positions as liquidity_positions
+from component_regime import positions as regime_positions
 
 from lab.features.ict import IctParams, ict_features
 
@@ -162,19 +164,51 @@ def _positions(bars: pd.DataFrame, drop: frozenset[str] = frozenset()) -> pd.Ser
     return pd.Series(_apply_rebalance_band(target, band), index=bars.index, dtype=float)
 
 
-def positions(bars: pd.DataFrame) -> pd.Series:
-    """Target position per bar in [-1, 1], decided at each bar's close."""
+def trend_positions(bars: pd.DataFrame) -> pd.Series:
+    """The single-strategy ICT trend/OTE position (first ensemble component)."""
     return _positions(bars)
 
 
-def ablations() -> dict[str, Callable[[pd.DataFrame], pd.Series]]:
-    """Each layer of `positions()`, individually switched off.
+COMPONENTS: dict[str, Callable[[pd.DataFrame], pd.Series]] = {
+    "trend": trend_positions,
+    "regime": regime_positions,
+    "liquidity": liquidity_positions,
+}
+RISK_MIN_PERIODS = 250  # bars of a component's own history before its risk estimate is trusted
 
-    Every entry must score a lower validation Sharpe than `positions()`
-    itself -- that's the evidence the layer earns its place rather than
-    just adding cost or noise. A layer that fails this should be removed
-    from `positions()`, not kept alongside its own ablation.
+
+def _risk_weights(bars: pd.DataFrame, comps: dict[str, pd.Series]) -> pd.DataFrame:
+    """Inverse-volatility weights summing to 1, from each component's own realised
+    return stream (previous bar's position times this bar's return -- causal).
+    Expanding std, so weights drift slowly; equal weights until history exists.
     """
+    ret = bars["close"].pct_change().fillna(0.0)
+    inv = pd.DataFrame(index=bars.index)
+    for name, pos in comps.items():
+        stream = pos.shift(1).fillna(0.0) * ret
+        risk = stream.expanding(min_periods=RISK_MIN_PERIODS).std()
+        inv[name] = 1.0 / risk.where(risk > 0)
+    inv = inv.where(inv.notna().all(axis=1), 1.0)
+    return inv.div(inv.sum(axis=1), axis=0)
+
+
+def _ensemble(bars: pd.DataFrame, names: tuple[str, ...]) -> pd.Series:
+    comps = {name: COMPONENTS[name](bars) for name in names}
+    weights = _risk_weights(bars, comps)
+    combined = sum(weights[name] * comps[name] for name in names)
+    return combined.clip(-1.0, 1.0).astype(float)
+
+
+def positions(bars: pd.DataFrame) -> pd.Series:
+    """Target position per bar in [-1, 1], decided at each bar's close:
+    the risk-weighted blend of the three component strategies.
+    """
+    return _ensemble(bars, tuple(COMPONENTS))
+
+
+def ablations() -> dict[str, Callable[[pd.DataFrame], pd.Series]]:
+    """The ensemble with each component removed in turn (weights renormalised)."""
     return {
-        f"no_{layer}": (lambda bars, layer=layer: _positions(bars, frozenset({layer}))) for layer in LAYERS
+        f"no_{name}": (lambda bars, name=name: _ensemble(bars, tuple(c for c in COMPONENTS if c != name)))
+        for name in COMPONENTS
     }

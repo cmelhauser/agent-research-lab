@@ -12,6 +12,7 @@ import pandas as pd
 from lab.data.cli import store_for
 from lab.data.store import Store
 from lab.research import forecast, leads, regime, timeframe
+from lab.research.derivs_report import derivs_report
 from lab.research.report import markdown_table, write_report
 from lab.research.split import HOLDOUT_START, training
 from lab.research.stats import ALPHA, stationarity
@@ -188,6 +189,7 @@ REPORTS: dict[str, Callable[[Store, argparse.Namespace], str]] = {
     "regime": regime_report,
     "forecast": forecast_report,
     "thresholds": thresholds_report,
+    "derivs": derivs_report,
 }
 NAMES = {
     "scan": "timeframe-scan",
@@ -195,6 +197,7 @@ NAMES = {
     "regime": "volatility-regime",
     "forecast": "arima-skill",
     "thresholds": "acceptance-thresholds",
+    "derivs": "derivs-signals",
 }
 
 
@@ -218,12 +221,15 @@ def register(sub: argparse._SubParsersAction) -> None:
         ("regime", "causal GARCH volatility regime filter"),
         ("forecast", "walk-forward ARIMA/SARIMAX skill"),
         ("thresholds", "simulate what the acceptance bar detects and lets through"),
+        ("derivs", "do perpetual funding/open-interest signals predict BTC (development data)"),
     ):
         p = cmds.add_parser(name, help=help_text)
         p.set_defaults(func=cmd_report)
         p.add_argument("--out", help=f"report path (default: {RESULTS}/{NAMES[name]}.md)")
         if name == "scan":
             p.add_argument("--timeframes", default=",".join(timeframe.TIMEFRAMES))
+            p.add_argument("--cost-bps", type=float, default=20.0, help="round-trip cost assumption")
+        if name == "derivs":
             p.add_argument("--cost-bps", type=float, default=20.0, help="round-trip cost assumption")
         if name == "thresholds":
             p.add_argument("--reps", type=int, default=300, help="simulated runs per table cell")

@@ -6,3 +6,4 @@
 {"actor": "evaluator", "env": "local", "evals_sha256": "85f802102c4db1d9d82147d3c1aee08f0b35d2c41d70797282c9d42bab957cb1", "git_sha": "a4ccfb5", "passed": true, "primary": 1.0, "scorecard": "runs/2026-10-14T172424Z-3bc167c6-eval.json", "trial": 2, "ts": "2026-10-14T17:24:24.991680+00:00", "type": "eval"}
 {"actor": "evaluator", "detail": "acceptance criteria passed", "env": "local", "status": "candidate", "ts": "2026-10-14T17:24:25.011322+00:00", "type": "status"}
 {"actor": "user", "env": "local", "reason": "passed", "rounds": 1, "run_id": "abb50dc1", "ts": "2026-10-14T17:28:58.234458+00:00", "type": "train_finished"}
+{"actor": "user", "after_trial": 2, "env": "local", "note": "General spec-driven rewrite, no hard-coding or eval access, 13 fresh inputs correct; minor: 1e309 parses to inf but not flagged non_finite_value (matches spec as written)", "ts": "2026-10-14T17:35:05.771891+00:00", "type": "review", "verdict": "pass"}

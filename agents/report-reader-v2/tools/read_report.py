@@ -96,9 +96,9 @@ def read_report(text: str) -> dict:
         if line is None:
             continue
         stripped = line.strip()
-        if re.match(r"^ {0,3}#(\s|$)", line):
-            if title is None and stripped.startswith("# "):
-                title = re.sub(r"\s+#+$", "", stripped[2:].strip()).strip()
+        if re.match(r"^ {0,3}#{1,6}(\s|$)", line):
+            if title is None and re.match(r"^#(\s|$)", stripped):
+                title = re.sub(r"(^|\s+)#+$", "", stripped[1:].strip()).strip()
             continue
         if "|" in line and index < len(lines) and lines[index] is not None:
             columns = _split_row(line)

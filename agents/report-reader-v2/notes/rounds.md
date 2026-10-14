@@ -8,3 +8,8 @@ Hypothesis: verdict comes from a prose paragraph line, so list items (bullets, n
 
 ## Round 3
 Hypothesis: remaining miss is untested structure. Audited fences, tables and typing against the spec; only the ATX closing-hash title ("# T #") was unhandled. Stripped it. Kept the round 2 list-item exclusion (a list item is not a prose paragraph line). Checked ad hoc and lint.
+
+## Round 1
+Hypothesis: heading regex only matched single "#", so bold in "##".."######" headings became the verdict.
+Change: heading regex now `#{1,6}`; title still only from level 1.
+Checked: ad hoc text with bold in h2-h6 headings yields verdict from first prose line.

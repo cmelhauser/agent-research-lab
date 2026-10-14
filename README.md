@@ -78,7 +78,7 @@ FRED needs a free API key. Keep it in the macOS Keychain and export it as `FRED_
 .venv/bin/lab backtest holdout <agent> --confirm-one-shot
 ```
 
-More detail for contributors (and for Claude Code) is in [CLAUDE.md](CLAUDE.md). Research notes are in [docs/research/](docs/research/).
+More detail for contributors (and for Claude Code) is in [CLAUDE.md](CLAUDE.md); how to contribute is in [CONTRIBUTING.md](CONTRIBUTING.md). Research notes are in [docs/research/](docs/research/).
 
 ## License
 

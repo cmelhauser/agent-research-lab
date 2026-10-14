@@ -5,16 +5,22 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import numpy as np
+import pandas as pd
 import pytest
+from fakes import random_bars
 
 from lab.cli import main
+from lab.data.store import AVAILABLE_AT, EVENT_TIME, Store, utc
 
 FIXTURES = Path(__file__).parent / "fixtures"
+DAYS = 900
 
 
 @pytest.fixture(autouse=True)
 def _clean_env(monkeypatch):
-    for var in ("LAB_PLAN", "LAB_ENV", "LAB_ACTOR", "CLAUDE_CODE_REMOTE"):
+    # LAB_DATA_DIR points at the real store when a swarm worktree shares one; no test may reach it.
+    for var in ("LAB_PLAN", "LAB_ENV", "LAB_ACTOR", "CLAUDE_CODE_REMOTE", "LAB_DATA_DIR"):
         monkeypatch.delenv(var, raising=False)
     # Git hooks export GIT_INDEX_FILE, GIT_DIR, etc. (`git commit -a` points
     # GIT_INDEX_FILE at a temporary index). If the scratch repos in these tests
@@ -75,3 +81,42 @@ def fix_agent(agent_dir):
 
 def lab(root, *args):
     return main(["--root", str(root), *args])
+
+
+def daily(values: dict, start="2023-01-01T00:00Z", lag_days=1):
+    event = utc(pd.date_range(start, periods=len(next(iter(values.values()))), freq="D"))
+    frame = pd.DataFrame(values)
+    frame.insert(0, AVAILABLE_AT, event + pd.Timedelta(days=lag_days))
+    frame.insert(0, EVENT_TIME, event)
+    return frame
+
+
+@pytest.fixture
+def research_store(tmp_path):
+    """BTC returns are driven by yesterday's change in `dollar`; every other series is noise."""
+    rng = np.random.default_rng(3)
+    dollar_chg = rng.normal(0, 0.01, DAYS)
+    btc_ret = np.concatenate(([0.0], -0.8 * dollar_chg[:-1])) + rng.normal(0, 0.005, DAYS)
+    st = Store(tmp_path)
+    for name, freq in ("5m", "5min"), ("15m", "15min"), ("1h", "1h"):
+        st.write(
+            f"binance/spot/klines/BTCUSDT/{name}",
+            random_bars(3000, start="2024-10-01T00:00Z", freq=freq),
+            [EVENT_TIME],
+        )
+    close = 100 * np.exp(np.cumsum(btc_ret))
+    candles = daily({"open": close, "high": close, "low": close, "close": close, "volume": np.ones(DAYS)})
+    candles[AVAILABLE_AT] = candles[EVENT_TIME] + pd.Timedelta(days=1)
+    st.write("coinbase/candles/BTC-USD/86400", candles, [EVENT_TIME])
+    levels = {
+        "DTWEXBGS": 100 * np.exp(np.cumsum(dollar_chg)),
+        "NASDAQCOM": 100 * np.exp(np.cumsum(rng.normal(0, 0.01, DAYS))),
+        "VIXCLS": 20 * np.exp(np.cumsum(rng.normal(0, 0.01, DAYS) * 0.2)),
+        "DGS2": 3 + np.cumsum(rng.normal(0, 0.01, DAYS)) * 0.1,
+        "DGS10": 4 + np.cumsum(rng.normal(0, 0.01, DAYS)) * 0.1,
+    }
+    for series, level in levels.items():
+        st.write(f"fred/{series}", daily({"value": level}), [EVENT_TIME])
+    supply = 1e11 * np.exp(np.cumsum(rng.normal(0, 0.001, DAYS)))
+    st.write("defillama/stablecoins/total", daily({"supply_usd": supply}), [EVENT_TIME])
+    return st

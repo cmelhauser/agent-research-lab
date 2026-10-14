@@ -1,0 +1,44 @@
+{
+  "agent": "ict-bot-regime",
+  "trial": 1,
+  "timestamp": "2026-10-13T01:43:24+00:00",
+  "git_sha": "8433e42",
+  "evals_sha256": "7b9b5cf8be08c6918ea6d7b29d7bec81661851ece32f5511236c9707fc2ae005",
+  "python": "3.14.8",
+  "duration_s": 8.716,
+  "primary_metric": "dsr",
+  "metrics": {
+    "dsr": 0.07520306346263082,
+    "psr": 0.9239169386766398,
+    "sharpe_annual": 0.9512782051302264,
+    "sharpe_period": 0.020327571122550958,
+    "max_drawdown": 0.04939081980509763,
+    "trades": 112.0,
+    "fold_win_share": 0.5,
+    "exposure": 0.9979514557079894,
+    "observations": 4385.0
+  },
+  "criteria": [
+    {
+      "criterion": "dsr >= 0.95",
+      "value": 0.07520306346263082,
+      "passed": false
+    },
+    {
+      "criterion": "max_drawdown <= 0.2",
+      "value": 0.04939081980509763,
+      "passed": true
+    },
+    {
+      "criterion": "trades >= 100.0",
+      "value": 112.0,
+      "passed": true
+    },
+    {
+      "criterion": "fold_win_share >= 0.7",
+      "value": 0.5,
+      "passed": false
+    }
+  ],
+  "passed": false
+}

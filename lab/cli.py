@@ -16,12 +16,15 @@ from pathlib import Path
 
 import yaml
 
+from lab.backtest.cli import register as register_backtest
 from lab.budget import Budget
 from lab.data.cli import register as register_data
 from lab.errors import LabError
 from lab.evals import git_sha, run_eval, write_scorecard
 from lab.integrity import hash_evals
 from lab.ledger import LEDGER, Ledger
+from lab.promotion import reviewed_candidate
+from lab.research.cli import register as register_research
 from lab.spec import load_spec
 from lab.training import diff_violations, train_status
 
@@ -115,19 +118,7 @@ def cmd_promote(root: Path, args: argparse.Namespace) -> int:
     """Promote a candidate whose latest eval passed on committed code."""
     spec = load_spec(_agent_dir(root, args.agent))
     ledger = Ledger(spec.path)
-    state = ledger.state()
-    latest = state.latest_eval
-    if latest is None or not latest["passed"]:
-        raise LabError(f"{spec.name}: latest eval did not pass; run `lab eval {spec.name}` first")
-    if latest["git_sha"] is None or latest["git_sha"].endswith("-dirty"):
-        raise LabError(f"{spec.name}: latest passing eval ran on uncommitted code; commit and re-run eval")
-    if latest["evals_sha256"] != state.evals_sha256:
-        raise LabError(f"{spec.name}: evals were re-locked after the latest eval; re-run eval")
-    review = state.reviews[-1] if state.reviews else None
-    if review is None or review["after_trial"] != latest["trial"] or review["verdict"] != "pass":
-        raise LabError(
-            f"{spec.name}: needs a passing red-team review of trial {latest['trial']} (`lab review`)"
-        )
+    latest = reviewed_candidate(spec.name, ledger.state())
     ledger.set_status("promoted", args.note)
     print(f"{spec.name}: promoted (eval at {latest['git_sha']})")
     return EXIT_OK
@@ -261,6 +252,8 @@ def build_parser() -> argparse.ArgumentParser:
         p.add_argument("agent")
     p.add_argument("--reason", required=True, help="why training stopped")
     register_data(sub)
+    register_research(sub)
+    register_backtest(sub)
     return parser
 
 

@@ -1,0 +1,28 @@
+{
+  "agent": "report-reader",
+  "trial": 3,
+  "timestamp": "2026-10-14T05:57:19+00:00",
+  "git_sha": "dac3c1c",
+  "evals_sha256": "2cb46d21f54ade8a813743f10890efbc503a82a0280aa59b28576d385f107f51",
+  "python": "3.14.8",
+  "duration_s": 0.13,
+  "primary_metric": "exact_match",
+  "metrics": {
+    "exact_match": 0.9459459459459459,
+    "cell_accuracy": 1.0,
+    "cases": 37.0
+  },
+  "criteria": [
+    {
+      "criterion": "exact_match >= 0.95",
+      "value": 0.9459459459459459,
+      "passed": false
+    },
+    {
+      "criterion": "cell_accuracy >= 0.99",
+      "value": 1.0,
+      "passed": true
+    }
+  ],
+  "passed": false
+}

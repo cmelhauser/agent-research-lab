@@ -1,0 +1,33 @@
+name: ict-bot-v3
+goal: 'Bitcoin 4-hour position strategy built as an ensemble of the lineage''s complementary
+  strategies, judged by the two-stage acceptance bar (docs/research/acceptance-bar.md):
+  Deflated Sharpe that beats the luck of the search, beta-neutral alpha t-stat of
+  at least 1, drawdown at most 20%, at least 100 trades. tools/strategy.py is the
+  current best single strategy; tools/component_regime.py and tools/component_liquidity.py
+  are verbatim copies of two other trained strategies whose returns are only moderately
+  correlated with it. Combine them (for example risk-weighted so each contributes
+  equal volatility), changing the components themselves as little as possible: the
+  hypothesis is diversification, not retuning. The target position is in [-1, 1] per
+  bar, decided at that bar''s close; costs are 10 bps per side. ablations() must remove
+  each component in turn, and every component must make the ensemble worse when removed,
+  so drop any that does not. Prefer a few principled changes; every evaluation counts
+  as a trial.'
+primary_metric: dsr
+acceptance:
+- metric: dsr
+  op: '>='
+  threshold: 0.5
+- metric: alpha_t
+  op: '>='
+  threshold: 1.0
+- metric: max_drawdown
+  op: <=
+  threshold: 0.2
+- metric: trades
+  op: '>='
+  threshold: 100
+budget:
+  max_parallel: 1
+  max_iterations: 8
+  plateau_patience: 2
+eval_timeout_s: 900

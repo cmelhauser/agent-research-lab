@@ -1,0 +1,28 @@
+name: ict-bot-v2
+goal: 'Bitcoin 4-hour position strategy built on ICT concepts, judged by the two-stage
+  acceptance bar (docs/research/acceptance-bar.md): a Deflated Sharpe that beats the
+  luck of the whole search, positive beta-neutral alpha against buy and hold, drawdown
+  at most 20%, at least 100 trades. The target position is in [-1, 1] per bar, decided
+  at that bar''s close; costs are 10 bps per side. Start from the best-scoring commit
+  of ict-bot-tuned. Keep ablations() accurate: every layer must make the strategy
+  worse when removed, so drop layers that do not. Prefer a few principled changes
+  over many tweaks, since every evaluation counts as a trial.'
+primary_metric: dsr
+acceptance:
+- metric: dsr
+  op: '>='
+  threshold: 0.5
+- metric: alpha_t
+  op: '>='
+  threshold: 1.0
+- metric: max_drawdown
+  op: <=
+  threshold: 0.2
+- metric: trades
+  op: '>='
+  threshold: 100
+budget:
+  max_parallel: 1
+  max_iterations: 8
+  plateau_patience: 2
+eval_timeout_s: 900

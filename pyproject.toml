@@ -1,16 +1,19 @@
 [build-system]
-requires = ["setuptools>=69"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "agent-research-lab"
 version = "0.1.0"
 description = "Testbed for training, evaluating, and deploying agents"
+license = "MIT"
+license-files = ["LICENSE", "NOTICE"]
+authors = [{ name = "Christopher Melhauser" }]
 requires-python = ">=3.12"
-dependencies = ["pyyaml>=6", "pandas>=2.2", "pyarrow>=17"]
+dependencies = ["pyyaml>=6", "pandas>=2.2", "pyarrow>=17", "scipy>=1.13", "statsmodels>=0.14.4", "arch>=7.0"]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "pytest-cov>=5", "ruff>=0.6", "pylint>=3.3"]
+dev = ["pytest>=8", "pytest-cov>=5", "pytest-xdist>=3.5", "ruff>=0.6", "pylint>=3.3"]
 
 [project.scripts]
 lab = "lab.cli:run"
@@ -42,8 +45,8 @@ ignore = ["PLR2004"]  # magic numbers are fine in tests and thresholds
 
 [tool.pylint.main]
 fail-under = 10.0
-# Frozen snapshot of the toy agent; intentionally duplicates agents/hello-agent. Ruff still lints it.
-ignore-paths = ["tests/fixtures/hello-agent/.*"]
+# Frozen agent baselines and swarm clones intentionally duplicate their originals. Ruff still lints them.
+ignore-paths = ["tests/fixtures/hello-agent/.*", "tests/fixtures/baseline_read_report.py", "agents/ict-bot-.*"]
 py-version = "3.12"
 
 [tool.pylint.format]

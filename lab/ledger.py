@@ -58,6 +58,7 @@ class AgentState:
     evals_sha256: str | None = None
     evals: list[dict] = field(default_factory=list)
     reviews: list[dict] = field(default_factory=list)
+    holdouts: list[dict] = field(default_factory=list)
     train_run: dict | None = None
     events: list[dict] = field(default_factory=list)
 
@@ -128,6 +129,8 @@ class Ledger:
                 state.evals.append(r)
             elif kind == "review":
                 state.reviews.append(r)
+            elif kind == "holdout":
+                state.holdouts.append(r)
             elif kind == "train_started":
                 state.train_run = r
             elif kind == "train_finished":

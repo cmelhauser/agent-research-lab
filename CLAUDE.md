@@ -4,11 +4,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Purpose
 
-A testbed for training agents by iteration: improving their prompts, skills, tools and configs against fixed acceptance criteria. No model weights are trained. The first real agent will be an ICT-strategy Bitcoin trading bot. Design and milestones are in `docs/PLAN.md`. Research notes that later milestones depend on are in `docs/research/`:
+A testbed for training agents by iteration (the idea and inspiration come primarily from bvanhou; see `NOTICE`; MIT-licensed, see `LICENSE`): improving their prompts, skills, tools and configs against fixed acceptance criteria. No model weights are trained. The first real agent will be an ICT-strategy Bitcoin trading bot. Design and milestones are in `docs/PLAN.md`. Research notes that later milestones depend on are in `docs/research/`:
 - `claude-code-orchestration.md`
 - `data-sources.md`
 - `quant-validation.md`: overfitting formulas and look-ahead guardrails.
 - `ict-definitions.md`: the exact detector rules.
+- `acceptance-bar.md`: simulations of what the Deflated Sharpe and fold-win criteria can detect, and the recommended bar.
 
 Read the relevant note before extending that area.
 
@@ -17,7 +18,7 @@ Read the relevant note before extending that area.
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -e '.[dev]'   # setup
 git config core.hooksPath .githooks                          # enable the pre-commit gate
-scripts/check.sh                                             # every gate: ruff, ruff format, pylint 10/10, pytest at 100% coverage
+scripts/check.sh [lint|test]                                 # every gate (or half): ruff, ruff format, pylint 10/10, pytest at 100% coverage
 .venv/bin/pytest tests/test_cli.py::test_promote_guards      # single test (coverage gate applies to full runs)
 .venv/bin/pytest --no-cov -k ledger                          # subset without the coverage gate
 .venv/bin/ruff format .                                      # auto-format
@@ -25,14 +26,17 @@ scripts/check.sh                                             # every gate: ruff,
 .venv/bin/lab train start|status|stop <a>  |  check-diff <a>  |  review <a> --verdict pass|fail --note ...
 .venv/bin/lab promote <a> --note "..."                     # user's decision; needs a passing review of the latest trial
 .venv/bin/lab data status                                  # datasets in data/ with rows, ranges, hashes
-.venv/bin/lab data <source> --help                         # coinbase-candles, coinbase-perp, coinbase-intx-funding, binance-{klines,funding,metrics}, defillama-stablecoins, coinmetrics-mcap, coingecko-global, fred, record
+.venv/bin/lab research scan|leads|regime|forecast|thresholds|derivs|derivs-confirm|onchain|onchain-confirm  # reports -> docs/research/results/
+.venv/bin/lab data <source> --help                         # coinbase-candles, coinbase-perp, coinbase-intx-funding, binance-{klines,funding,metrics}, defillama-stablecoins, coinmetrics-mcap, coinmetrics-onchain, coingecko-global, fred, record
 scripts/backfill.sh                                        # full historical backfill (slow; safe to re-run)
 scripts/install-recorder.sh [--uninstall]                  # hourly launchd recorder for snapshots that can't be backfilled
 ```
 
 To train an agent, use the `/train-agent <name>` skill (`.claude/skills/train-agent/SKILL.md`). It runs builder rounds, the `check-diff` audit, a commit, and `lab eval` until `lab train status` says stop, then a red-team review.
 
-The quality bar is enforced, not aspirational. `scripts/check.sh` runs in the pre-commit hook and in CI (`.github/workflows/ci.yml`: Ubuntu and macOS × Python 3.12–3.14), and fails on any ruff finding, unformatted file, pylint score below 10, or less than 100% line+branch coverage of `lab/`. Code that can only run as a subprocess entry point is excluded from coverage via `exclude_also` in `pyproject.toml`. Test its body in-process instead (see `test_worker_in_process`).
+The quality bar is enforced, not aspirational. `scripts/check.sh` runs every gate in the pre-commit hook: ruff, ruff format, pylint 10/10 and pytest (parallel, with xdist) at 100% line+branch coverage of `lab/`. `scripts/check.sh lint` and `scripts/check.sh test [pytest args]` run the halves. CI (`.github/workflows/ci.yml`) splits them to save minutes: one `lint` job, `test` on Ubuntu with Python 3.12 (no coverage) and 3.14 (the 100% coverage gate), and a weekly or manual `portability` job on macOS (3.14) and Ubuntu (3.13). Code that can only run as a subprocess entry point is excluded from coverage via `exclude_also` in `pyproject.toml`. Test its body in-process instead (see `test_worker_in_process`).
+
+Test ids must be deterministic for xdist: give `parametrize` cases explicit `ids` when the values contain timestamps or object addresses.
 
 ## Architecture
 
@@ -74,6 +78,40 @@ The quality bar is enforced, not aspirational. `scripts/check.sh` runs in the pr
 - **Bearish logic is the bullish helper on `Chart.mirror()`** (negated prices, highs and lows swapped). Don't write separate bear code.
 - **Behaviour check after refactors:** the detector counts on the full Coinbase hourly history are recorded in `docs/research/ict-definitions.md`. Re-run them and confirm they're unchanged.
 
+## Research (`lab/research/`)
+
+- **The holdout.** `split.HOLDOUT_START` (2025-01-01) divides research from the locked final test. Every analysis starts with `split.training(...)`, which cuts on `available_at`, and computes forward returns only afterwards, so no label reaches into the holdout. Tests prove that rewriting holdout rows doesn't change results. Never read data after that date before M6.
+- **Every search is counted.** Reports state how many tests were run and report false-discovery-adjusted `q` values. "Best" results are only drawn from tests that survive correction.
+- **Causal models.** GARCH (`regime.py`) and ARIMA (`forecast.py`) refit on expanding windows and hold parameters fixed between refits; tests check truncation invariance.
+- **Reports are regenerated, not hand-edited.** `lab research <report>` rewrites `docs/research/results/*.md` with the input data hashes. Re-run and commit them when the data or method changes. `scan` takes about four minutes.
+- Timeframe scan data is Binance spot (5m, 15m, 1h native; 4h and 1d resampled from 1h) so the five timeframes are measured identically. `scripts/backfill.sh` fetches it.
+
+## Signal families (`lab/features/derivs.py`, `onchain.py`, `lab/research/signal_study.py`)
+
+- On-chain: CoinMetrics daily BTC metrics (`lab data coinmetrics-onchain`), joined point in time with a two-day availability lag because on-chain series are reconstructed and revised (`join_onchain`). The store keeps the first value we fetched, not the first published, so results on this data are somewhat optimistic.
+- Both families run through `signal_study`: `Family` (signals from bars and store), `study_report` (development data) and `confirm_report` (validation, one-sided, Bonferroni). Add a family by writing a `Family` and registering its two reports in `lab/research/cli.py`.
+
+### Perpetual-market features
+
+- Binance perpetual funding, open interest, long/short ratios, taker flow and basis, joined **point in time** to spot bars (`join_derivatives`): funding and metrics use the latest row available strictly before the bar's close, and the perp price is the same period's bar. Metrics rows with zero open interest (Binance outages) are skipped.
+- Binance perps are signals only; US users trade spot (Coinbase). Coverage for the full feature set starts 2020-10, so development data has only about 1.7 years of it.
+- Workflow used: hypotheses written down first (`derivative_signals`), one development study, a rule that picks the leads (`derivs_report.preregistered_leads`), commit, then a one-shot confirmation on validation (`lab research derivs-confirm`). Follow it for any new signal source.
+
+## Backtests and trading agents (`lab/backtest/`)
+
+- **Engine** (`engine.py`): a strategy returns target positions in [-1, 1] decided at each bar's close. They are filled at the next open, with fees and slippage per side and optional perpetual funding. `assert_causal` re-runs the strategy on truncated data and fails if any earlier position changes.
+- **Statistics** (`metrics.py`, `pbo.py`, `cv.py`): PSR, Deflated Sharpe, MinTRL, drawdown, CSCV Probability of Backtest Overfitting, purged k-fold and CPCV. Formulas are in `docs/research/quant-validation.md`.
+- **Three periods** (`lab/research/split.py`): development (before 2023-01-01, builders may use freely), validation (2023-2024, scored by the eval suite on every trial), and the holdout (2025-01-01 on, never read until the final acceptance run).
+- **Scoring** (`acceptance.py`): each trading agent's `evals/run.py` is a thin locked wrapper over `acceptance.evaluate`. Metrics include `dsr`, `alpha_t` (beta-neutral alpha t-statistic against buy and hold), drawdown, trades and `fold_win_share`. The Deflated Sharpe's trial count is 162 research trials plus every earlier evaluation of the agent's whole family (`lineage.py`: parent and clones), and its trial variance is floored at 1/T.
+- **Two-stage bar** (`docs/research/acceptance-bar.md`). Stage A is the spec: `ict-bot-v2` needs `dsr >= 0.5`, `alpha_t >= 1`, drawdown <= 20%, trades >= 100 on validation. Stage B is `lab backtest accept` then `holdout`: red-team review, family-wide `dsr >= 0.5`, PBO < 0.2, ablations, then after the one-shot holdout the agent is **certified** only if pooled validation-plus-holdout `dsr >= 0.75` and `alpha_t >= 2` and the holdout alone has a positive Sharpe. The two older lineages (`ict-crypto-bot` and its first three clones) keep the original `dsr >= 0.95` / `fold_win_share >= 0.7` specs.
+- `lab backtest baseline` regenerates `docs/research/results/baseline-backtest.md`.
+- **Final acceptance** (`overfit.py`, `ablation.py`, `holdout.py`). `lab backtest accept <agent>` checks every gate and `lab backtest holdout <agent> --confirm-one-shot` runs the 2025+ holdout once, then records it in the ledger (a second run is refused). The gates:
+  - the latest eval passed on committed code and was red-team reviewed (`lab/promotion.py`, shared with `lab promote`);
+  - the Deflated Sharpe is at least the screening level (0.5) when counted over **every evaluation of the whole family** (parent plus clones, found through ledger lineage) plus the 162 research trials;
+  - the Probability of Backtest Overfitting across all of the family's distinct strategies is below 0.2 (each strategy's validation returns are rebuilt from the git commit in its scorecard);
+  - every layer in the strategy's `ablations()` makes it worse when removed (a strategy with none fails).
+- **Swarms.** `lab clone` with `--goal` makes a variant with a different hypothesis. Run each clone in its own git worktree with its own `.venv` and `LAB_DATA_DIR` pointing at the shared data (`scripts/cloud-data.sh` fetches the needed bars in a cloud session). Clones are exempt from pylint's duplicate-code check.
+
 ## Roles and the guard
 
 - Three subagents live in `.claude/agents/`: `builder` (sonnet), `evaluator` (sonnet) and `red-team` (opus, read-only).
@@ -85,10 +123,12 @@ The quality bar is enforced, not aspirational. `scripts/check.sh` runs in the pr
 - `tests/test_claude_config.py` keeps the role names, hook matcher and skill commands in sync with the code.
 - The guard is a tripwire, not a sandbox. `lab check-diff` after each builder round and the eval hash lock are the backstops.
 - Public examples for builders go in `agents/<name>/dev/`. They must not overlap the hidden `evals/` cases.
+- Builders may not read `data/` at all. Trading agents get development bars from `lab.research.dev` (data before 2023-01-01).
 
 ## Rules for training work
 
 - Never put eval-suite contents into a builder prompt. Locked holdout data is never read during training.
+- `agents/report-reader` is the second real agent (not trading): reads lab reports into structured data. Its suite is `agents/report-reader/evals/`; the reference solution is `tests/fixtures/report_reader_reference.py` and a frozen baseline is `tests/fixtures/baseline_read_report.py`, so training the live agent can't change what the lab's tests expect. If you must correct a suite case after a run, re-lock with a note naming it, as was done for `no_edge_pipes`.
 - `agents/hello-agent` is the toy agent for exercising the training loop. Improving it through `/train-agent` is exactly what a builder is for. What's off-limits is the main session hand-editing its `tools/` outside a training run, which would bypass the ledger and review.
 - The lab's own tests never use the live agent. `tests/fixtures/hello-agent/` is a frozen copy of the original 0.6 toy, and `tests/fixtures/fixed_words_to_number.py` simulates a successful builder. Training the live agent can't change what the tests expect. To re-run the loop from the 0.6 baseline, copy the fixture to a new agent name.
 - During a training run the orchestrating session must not change the harness. If the harness blocks a run, stop the run and propose the fix as a separate change (see the train-agent skill).

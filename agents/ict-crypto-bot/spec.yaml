@@ -1,0 +1,26 @@
+name: ict-crypto-bot
+goal: >
+  Bitcoin position-sizing strategy built on ICT concepts (liquidity sweeps, market
+  structure shifts, fair value gaps, order blocks, optimal trade entry), optionally
+  gated by volatility regimes. Given 4-hour BTC bars it returns a target position
+  in [-1, 1] per bar, decided from information available at that bar's close.
+  Spot and perpetual futures are both in scope; costs are 10 bps per side.
+primary_metric: dsr
+acceptance:
+  - metric: dsr
+    op: ">="
+    threshold: 0.95
+  - metric: max_drawdown
+    op: "<="
+    threshold: 0.20
+  - metric: trades
+    op: ">="
+    threshold: 100
+  - metric: fold_win_share
+    op: ">="
+    threshold: 0.7
+budget:
+  max_parallel: 1
+  max_iterations: 8
+  plateau_patience: 2
+eval_timeout_s: 900

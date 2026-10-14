@@ -4,6 +4,10 @@ A testbed for training AI agents by iteration, then cloning, swarming and deploy
 
 The first real agent will be a Bitcoin trading bot built on ICT ("Inner Circle Trader") concepts, combined with crypto-wide and macroeconomic signals. The plan is in [docs/PLAN.md](docs/PLAN.md).
 
+## Credit
+
+The idea for this lab, an agent testbed that trains agents by iterating on their files against hidden acceptance tests, and the inspiration for the repository come primarily from **[bvanhou](https://github.com/bvanhou)**. The implementation and its design choices here (the ledger, the guard, the overfitting controls, the trading research) are this project's own, and any mistakes are ours. See [NOTICE](NOTICE).
+
 ## How it works
 
 - **Agents** live in `agents/<name>/`:
@@ -23,6 +27,8 @@ The first real agent will be a Bitcoin trading bot built on ICT ("Inner Circle T
 - **Data** (`lab/data/`) is stored point in time: every row records when it could first have been known, and features may only use data available before each decision.
   - Coinbase is the primary venue, the Binance public archive is secondary, plus DefiLlama, CoinMetrics, CoinGecko and FRED.
   - An hourly recorder captures the series that have no free history.
+- **Research** (`lab/research/`) runs the training-data analyses: which timeframe carries a signal, which macro series lead BTC, a causal GARCH volatility filter and ARIMA skill. Each writes a report to `docs/research/results/`. Data from 2025-01-01 on is a locked holdout that these never read.
+- **Backtests** (`lab/backtest/`) run strategies bar by bar with fees, slippage and funding, and score them with the Deflated Sharpe Ratio, the probability of backtest overfitting and purged cross-validation. Trading agents are scored on a validation period; the final holdout is run once.
 - **Features** (`lab/features/`) are causal ICT detectors: swings, market structure, liquidity sweeps, fair value gaps, order blocks, optimal trade entry, premium/discount, killzones and prior-day levels. Each is proven by truncation-invariance tests to never look ahead.
 
 ## Status
@@ -33,8 +39,11 @@ The first real agent will be a Bitcoin trading bot built on ICT ("Inner Circle T
 | M2 Training loop | ✅ (toy agent trained 0.6 → 1.0, red-team passed) |
 | M3 Data layer | ✅ (12 crypto datasets since 2015, 9 FRED series, hourly recorder) |
 | M4 ICT detectors | ✅ |
-| M5 Time-series / macro layer, timeframe scan | next |
-| M6–M9 Backtest and overfitting controls, bot training, paper trading, more agents | planned |
+| M5 Time-series / macro layer, timeframe scan | ✅ (reports in `docs/research/results/`) |
+| M6 Backtest and overfitting controls | ✅ |
+| M7 Bot training | parent plus a swarm of three clones trained; criteria not met (best Deflated Sharpe 0.44 vs 0.95); see `docs/research/results/swarm-findings.md` |
+| M8 Paper trading | not started (no trading signal has cleared the bar: perpetual-market and on-chain leads did not confirm) |
+| M9 A second kind of agent | ✅ `report-reader` reads the lab's reports into structured data; trained 0.108 → 0.973, red-team passed |
 
 ## Setup
 
@@ -63,8 +72,16 @@ FRED needs a free API key. Keep it in the macOS Keychain and export it as `FRED_
 .venv/bin/lab train start|status|stop <agent>  |  check-diff <agent>  |  review <agent> ...
 .venv/bin/lab promote <agent> --note "..."
 .venv/bin/lab data <source> --help
+.venv/bin/lab research scan|leads|regime|forecast|thresholds|derivs|derivs-confirm|onchain|onchain-confirm    # reports
+.venv/bin/lab backtest baseline                      # baseline ICT strategies, deflated by the search
+.venv/bin/lab backtest accept <agent>                # every gate before the one-shot holdout
+.venv/bin/lab backtest holdout <agent> --confirm-one-shot
 ```
 
 More detail for contributors (and for Claude Code) is in [CLAUDE.md](CLAUDE.md). Research notes are in [docs/research/](docs/research/).
+
+## License
+
+MIT, see [LICENSE](LICENSE). The acknowledgement to bvanhou is in [NOTICE](NOTICE).
 
 This is research software, not investment advice.

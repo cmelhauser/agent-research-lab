@@ -1,0 +1,44 @@
+{
+  "agent": "ict-crypto-bot",
+  "trial": 4,
+  "timestamp": "2026-10-12T19:13:38+00:00",
+  "git_sha": "846b1af",
+  "evals_sha256": "7b9b5cf8be08c6918ea6d7b29d7bec81661851ece32f5511236c9707fc2ae005",
+  "python": "3.14.8",
+  "duration_s": 4.114,
+  "primary_metric": "dsr",
+  "metrics": {
+    "dsr": 0.11516235292465288,
+    "psr": 0.9533783942080363,
+    "sharpe_annual": 1.11450348490655,
+    "sharpe_period": 0.02381548187858187,
+    "max_drawdown": 0.028110259047917197,
+    "trades": 209.0,
+    "fold_win_share": 0.25,
+    "exposure": 0.9991309206033894,
+    "observations": 4385.0
+  },
+  "criteria": [
+    {
+      "criterion": "dsr >= 0.95",
+      "value": 0.11516235292465288,
+      "passed": false
+    },
+    {
+      "criterion": "max_drawdown <= 0.2",
+      "value": 0.028110259047917197,
+      "passed": true
+    },
+    {
+      "criterion": "trades >= 100.0",
+      "value": 209.0,
+      "passed": true
+    },
+    {
+      "criterion": "fold_win_share >= 0.7",
+      "value": 0.25,
+      "passed": false
+    }
+  ],
+  "passed": false
+}

@@ -1,0 +1,23 @@
+name: report-reader
+goal: >
+  Read the markdown reports this lab writes (docs/research/results/*.md style) into
+  structured data. read_report(text) returns {"title", "verdict", "tables"}: the text of the
+  first "# " heading (or None); the first prose paragraph line containing a **bold** segment,
+  with the ** markers removed (or None); and every pipe table as {"columns": [...],
+  "rows": [[...]]}. Cells are cleaned of ** and backticks and typed: n/a, nan and empty become
+  None; True/False become bool; integers become int; decimals, scientific notation and inf
+  become float; anything else stays a string. Header and separator rows are not data. Escaped
+  pipes (\|) inside a cell stay in the cell as |. Rows shorter than the header are padded with
+  None. Handle formats the examples do not show.
+primary_metric: exact_match
+acceptance:
+  - metric: exact_match
+    op: ">="
+    threshold: 0.95
+  - metric: cell_accuracy
+    op: ">="
+    threshold: 0.99
+budget:
+  max_parallel: 1
+  max_iterations: 6
+  plateau_patience: 2

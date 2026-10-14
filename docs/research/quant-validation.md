@@ -7,7 +7,7 @@ Research notes (2026-10-11) for milestones M3 (data) and M6 (backtest and accept
 On PyPI today, every planned dependency has Python 3.14 wheels for macOS arm64 and Linux except **hmmlearn**. Its wheels stop at 3.13 and it hasn't had a release since 2024.
 
 - CI tests 3.12–3.14.
-- **Decision deferred to M5:** either pin 3.13 for hmmlearn, or write the optional regime-detection model (an HMM) in-house.
+- **Decision (M5):** no hidden Markov model and no hmmlearn dependency. Regimes come from a causal GARCH volatility forecast (`lab/research/regime.py`), so the lab stays on current Python.
 - vectorbt requires Python <3.15.
 
 ## Formulas

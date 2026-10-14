@@ -1,5 +1,7 @@
 # Agent Research Lab: Plan
 
+The idea for this lab and the inspiration for the repository come primarily from [bvanhou](https://github.com/bvanhou) (see `NOTICE`).
+
 ## 1. What "training" means here
 
 We don't change model weights. Claude models can't be fine-tuned with a Claude subscription. An agent "learns" by improving the files that define it:
@@ -130,10 +132,10 @@ Everything is cached as Parquet with point-in-time timestamps.
 ### Phase 2: Time-series and macro analysis
 
 - Stationarity checks (ADF/KPSS), returns vs. levels
-- **ARIMA/SARIMAX** on crypto index returns, with macro inputs as exogenous variables
-- **VAR** + **Granger causality** across BTC, total market cap, DXY, yields, and SPX to find which signals actually lead
-- **GARCH** for volatility regimes, used for position sizing and as a "don't trade" filter
-- Optional later: regime classification with a Hidden Markov Model (HMM)
+- **ARIMA/SARIMAX** on BTC daily returns, with lagged macro inputs as exogenous variables (`lab research forecast`)
+- **Lead tests**: the BTC equation of a VAR, as F-tests that each series (dollar, Nasdaq, VIX, 2y/10y yields, stablecoin supply) adds predictive power, with false-discovery correction (`lab research leads`)
+- **GARCH** for volatility regimes, used for position sizing and as a "don't trade" filter (`lab research regime`)
+- A hidden Markov model was dropped: hmmlearn has no Python 3.14 wheels, and GARCH volatility covers the risk-gate need.
 
 **Picking the timeframe.** You asked for "the timeframe with the strongest signal". The lab treats that as an experiment, not a guess:
 
@@ -142,7 +144,17 @@ Everything is cached as Parquet with point-in-time timestamps.
 - **How each is measured:** the same fixed method for every candidate. Score each detector and signal by its information coefficient (how well it predicts returns over the next N bars), and score the strategy by its walk-forward Sharpe after costs.
 - **Overfitting guard:** every timeframe tried counts toward the trial total in §4. Picking the best of 5 is itself a form of overfitting that the Deflated Sharpe must pay for.
 
-Libraries: `statsmodels`, `arch`, `pandas`, `numpy`.
+Libraries: `statsmodels`, `arch`, `scipy`, `pandas`, `numpy`.
+
+**Findings (training data, 2015-2024; full tables in `docs/research/results/`):**
+
+- **Timeframe:** ICT signals are statistically detectable on 5m to 1h bars, but their gross edge is under 3 bps per trade against an assumed 20 bps round-trip cost, so nothing on those timeframes survives costs. Slower timeframes have few events and little significance. 4h is the only timeframe with a significant signal that clears costs on paper (displacement, new fair value gaps); treat it as a lead for M6 to test with walk-forward and Deflated Sharpe, not as a result.
+- **Macro leads:** no series leads BTC daily returns after correcting for the search (2y yields are the closest, q = 0.26).
+- **Volatility:** a causal GARCH forecast ranks next-day absolute returns (rank correlation 0.23), so it is usable as a risk gate and for sizing, but not for direction.
+- **ARIMA:** no skill over a zero forecast, with or without macro inputs.
+- **Perpetual-market signals** (Binance funding, open interest, long/short ratios, taker flow, basis; `docs/research/results/derivs-signals.md`): none of seven pre-registered hypotheses survives correction on development data. The two most consistent (funding and basis contrarian, IC about 0.05) did not hold on validation (IC 0.017 and -0.010, net edge negative), so no derivatives agent was trained (`docs/research/results/derivs-confirmation.md`).
+- **On-chain signals** (CoinMetrics MVRV, exchange flows and supply, active addresses, hash rate, fees; `docs/research/results/onchain-signals.md`): on development data only MVRV survives correction (q 0.011 at 4h), with the opposite sign to the contrarian hypothesis (it behaves like momentum). The two leads chosen by rule (MVRV at 48h, fees at 48h) did not hold on validation (IC 0.001 and -0.064), so no on-chain agent was trained (`docs/research/results/onchain-confirmation.md`). Macro event windows were not tested.
+- **The acceptance bar** (`docs/research/acceptance-bar.md`): Deflated Sharpe 0.95 over two years needs a true Sharpe near 3.8, and the fold test rewards BTC beta, not skill. A two-stage bar is recommended for any new lineage.
 
 ### Phase 3: Strategy composition
 
@@ -177,11 +189,11 @@ This plan builds software. It isn't investment advice. Whether to trade real mon
 | M2 ✅ | Training loop | `train-agent` skill improves a toy agent to its criteria, with an evaluator/builder split enforced. Passed 2026-10-11: hello-agent went 0.6 → 1.0 in one round, and the red-team passed it. |
 | M3 ✅ | Data layer | Point-in-time crypto + macro Parquet cache, with tests for look-ahead bias. Hourly recorder for the series that can't be backfilled. |
 | M4 ✅ | ICT detectors | All Phase 0 detectors implemented, unit-tested, and proven causal (truncation invariance); rules in `docs/research/ict-definitions.md` |
-| M5 | Time-series layer | Granger/VAR report on which macro signals lead crypto; regime filter |
-| M6 | Backtest + criteria | Walk-forward harness, Deflated Sharpe/Probability of Backtest Overfitting, locked holdout |
-| M7 | Train the bot | Training loop + swarm run against the criteria; findings report |
+| M5 ✅ | Time-series layer | Training-data reports in `docs/research/results/`: timeframe scan, macro leads (F-tests), causal GARCH regime filter, walk-forward ARIMA. Findings below. |
+| M6 ✅ | Backtest + criteria | Bar engine with costs and a causality check, PSR/DSR/MinTRL, CSCV PBO, purged CV/CPCV, development/validation/holdout split. Baseline in `docs/research/results/baseline-backtest.md`. |
+| M7 ◐ | Train the bot | Training loop against the criteria; findings report. First run done (8 trials, DSR 0.44 vs 0.95 required, not promoted): `docs/research/results/ict-bot-training.md`. Final acceptance is built (family-wide Deflated Sharpe, PBO, ablations, one-shot holdout); a swarm of three clones (liquidity, regime, tuned) a fifth agent under the two-stage bar (`ict-bot-v2`) and an ensemble of the lineage's strategies (`ict-bot-v3`) also ran; nothing passed, so the holdout was not run (`docs/research/results/swarm-findings.md`). |
 | M8 | Paper deploy | Simulated-broker bot running on a schedule with drift monitoring |
-| M9 | Clone/swarm generalization | Second agent (e.g., research companion) trained with the same lab |
+| M9 ✅ | Clone/swarm generalization | `report-reader`, a research-companion agent unrelated to trading, trained with the same lab: 0.108 to 0.973 exact match, red-team pass, candidate (not promoted). See `docs/research/results/report-reader-training.md`. |
 
 ## 7. Decisions
 
@@ -194,4 +206,5 @@ This plan builds software. It isn't investment advice. Whether to trade real mon
 | Compute | Mac for interactive work and heavy backtests; cloud sessions for scheduled training and paper-trading monitoring |
 | Location | US. Binance/Bybit/OKX can't be used for trading or live APIs. Binance's archive is used for history only. |
 | Paper trading | The lab's own simulated broker on live Coinbase prices. Doesn't depend on any exchange test account. |
+| Acceptance bar | Two-stage (docs/research/acceptance-bar.md): in-loop screen on validation, then certification on pooled validation plus holdout evidence. |
 | Exchanges | **#1 Coinbase**: live data, paper trading, live trading (spot + CFTC-regulated perpetual-style futures; verify products and funding rules at M8). **#2 Binance**: historical archive + Binance.US spot data. |

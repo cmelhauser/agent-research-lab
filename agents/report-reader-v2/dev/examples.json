@@ -1,0 +1,67 @@
+[
+ {
+  "text": "# Demo one\n\n**All good.**\n\n| k | v |\n|---|---|\n| a | 1 |\n| b | n/a |\n",
+  "expected": {
+   "title": "Demo one",
+   "verdict": "All good.",
+   "tables": [
+    {
+     "columns": [
+      "k",
+      "v"
+     ],
+     "rows": [
+      [
+       "a",
+       1
+      ],
+      [
+       "b",
+       null
+      ]
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "text": "# Demo two\n\n| x | y |\n|:---|---:|\n| p\\|q | 2.5e-3 |\n",
+  "expected": {
+   "title": "Demo two",
+   "verdict": null,
+   "tables": [
+    {
+     "columns": [
+      "x",
+      "y"
+     ],
+     "rows": [
+      [
+       "p|q",
+       0.0025
+      ]
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "text": "No heading here\n\n| flag |\n|---|\n| True |\n",
+  "expected": {
+   "title": null,
+   "verdict": null,
+   "tables": [
+    {
+     "columns": [
+      "flag"
+     ],
+     "rows": [
+      [
+       true
+      ]
+     ]
+    }
+   ]
+  }
+ }
+]

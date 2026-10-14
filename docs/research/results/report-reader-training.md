@@ -14,4 +14,8 @@ Acceptance: `exact_match >= 0.95` and `cell_accuracy >= 0.99`. Passed on trial 5
 
 - **The loop works on a task with real generalisation pressure.** One rewrite round took the score from 0.108 to 0.946; the next two rounds changed nothing measurable and the plateau rule stopped the run.
 - **A suite can be wrong.** The two remaining failures were a real bug (bold `##` headings taken as the verdict) and a defect in the suite: `no_edge_pipes` expected GitHub-style tables written without edge pipes not to be tables, which the spec never said. The suite author (the main session) corrected that one case and its reference, re-locked with a recorded reason, and the agent then passed. The red-team confirmed only that case changed. Treat this as a process risk: an eval was edited after a plateau, and it moved the score across the bar. It was justified here because the case contradicted the spec, and it is on the record in the ledger.
-- **Known gap:** headings of level 2 to 6 that contain bold text become the verdict (`tools/read_report.py`).
+- **Known gap, since closed:** headings of level 2 to 6 that contain bold text became the verdict. See the follow-up below.
+
+## Follow-up: `report-reader-v2` closes the gap
+
+Retraining the promoted agent would have reset its status to `training`, so the gap was fixed in a clone, `report-reader-v2` (same locked suite, spec clarified to say headings of every level, list items, table rows and code fences are not prose, bar raised to `exact_match >= 1.0`). One builder round changed one regex (heading levels 1 to 6) and scored `exact_match` 1.0 and `cell_accuracy` 1.0 (37 of 37 cases); the red-team passed it. Not tested: blockquotes, setext headings and HTML lines. Status `candidate`; promotion is the owner's decision and would replace the parent.

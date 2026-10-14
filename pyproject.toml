@@ -46,7 +46,7 @@ ignore = ["PLR2004"]  # magic numbers are fine in tests and thresholds
 [tool.pylint.main]
 fail-under = 10.0
 # Frozen agent baselines and swarm clones intentionally duplicate their originals. Ruff still lints them.
-ignore-paths = ["tests/fixtures/hello-agent/.*", "tests/fixtures/baseline_read_report.py", "agents/ict-bot-.*"]
+ignore-paths = ["tests/fixtures/hello-agent/.*", "tests/fixtures/baseline_read_report.py", "agents/ict-bot-.*", "agents/[^/]+-v[0-9]+/.*"]
 py-version = "3.12"
 
 [tool.pylint.format]

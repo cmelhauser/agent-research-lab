@@ -1,0 +1,296 @@
+[
+ {
+  "name": "clean_ohlcv",
+  "csv": "event_time,available_at,open,high,low,close,volume\n2026-02-01T00:00:00Z,2026-02-01T04:00:00Z,100,105,98,103,10\n2026-02-01T04:00:00Z,2026-02-01T08:00:00Z,101,106,99,104,11\n2026-02-01T08:00:00Z,2026-02-01T12:00:00Z,102,107,100,105,12\n",
+  "expected": []
+ },
+ {
+  "name": "clean_long",
+  "csv": "event_time,available_at,open,high,low,close,volume\n2026-02-01T00:00:00Z,2026-02-01T04:00:00Z,100,105,98,103,10\n2026-02-01T04:00:00Z,2026-02-01T08:00:00Z,101,106,99,104,11\n2026-02-01T08:00:00Z,2026-02-01T12:00:00Z,102,107,100,105,12\n2026-02-01T12:00:00Z,2026-02-01T16:00:00Z,103,108,101,106,13\n2026-02-01T16:00:00Z,2026-02-01T20:00:00Z,104,109,102,107,14\n2026-02-01T20:00:00Z,2026-02-02T00:00:00Z,105,110,103,108,15\n2026-02-02T00:00:00Z,2026-02-02T04:00:00Z,106,111,104,109,16\n2026-02-02T04:00:00Z,2026-02-02T08:00:00Z,107,112,105,110,17\n2026-02-02T08:00:00Z,2026-02-02T12:00:00Z,108,113,106,111,18\n2026-02-02T12:00:00Z,2026-02-02T16:00:00Z,109,114,107,112,19\n2026-02-02T16:00:00Z,2026-02-02T20:00:00Z,110,115,108,113,20\n2026-02-02T20:00:00Z,2026-02-03T00:00:00Z,111,116,109,114,21\n",
+  "expected": []
+ },
+ {
+  "name": "clean_no_ohlc",
+  "csv": "event_time,available_at,funding_rate,symbol\n2026-03-01T00:00:00Z,2026-03-01T00:00:00Z,0.0001,BTCUSDT\n2026-03-01T08:00:00Z,2026-03-01T08:00:00Z,-0.0002,BTCUSDT\n",
+  "expected": []
+ },
+ {
+  "name": "clean_offset_zero",
+  "csv": "event_time,available_at,value\n2026-03-01T00:00:00+00:00,2026-03-02T00:00:00+00:00,5\n",
+  "expected": []
+ },
+ {
+  "name": "clean_columns_reordered",
+  "csv": "close,high,low,open,available_at,event_time\n103,105,98,100,2026-03-01T04:00:00Z,2026-03-01T00:00:00Z\n",
+  "expected": []
+ },
+ {
+  "name": "clean_equal_times",
+  "csv": "event_time,available_at,v\n2026-03-01T00:00:00Z,2026-03-01T00:00:00Z,1\n",
+  "expected": []
+ },
+ {
+  "name": "no_rows_header_only",
+  "csv": "event_time,available_at,open,high,low,close,volume\n",
+  "expected": [
+   "no_rows"
+  ]
+ },
+ {
+  "name": "no_rows_empty",
+  "csv": "",
+  "expected": [
+   "no_rows"
+  ]
+ },
+ {
+  "name": "no_rows_blank_lines",
+  "csv": "\n\n  \n",
+  "expected": [
+   "no_rows"
+  ]
+ },
+ {
+  "name": "missing_available",
+  "csv": "event_time,open,close\n2026-03-01T00:00:00Z,1,2\n",
+  "expected": [
+   "missing_column:available_at"
+  ]
+ },
+ {
+  "name": "missing_event",
+  "csv": "available_at,open,close\n2026-03-01T00:00:00Z,1,2\n",
+  "expected": [
+   "missing_column:event_time"
+  ]
+ },
+ {
+  "name": "missing_both",
+  "csv": "open,close\n1,2\n",
+  "expected": [
+   "missing_column:available_at",
+   "missing_column:event_time"
+  ]
+ },
+ {
+  "name": "available_before",
+  "csv": "event_time,available_at,open,high,low,close,volume\n2026-03-01T04:00:00Z,2026-03-01T03:59:59Z,100,105,99,104,1\n",
+  "expected": [
+   "available_before_event"
+  ]
+ },
+ {
+  "name": "available_before_second_row",
+  "csv": "event_time,available_at,open,high,low,close,volume\n2026-02-01T00:00:00Z,2026-02-01T04:00:00Z,100,105,98,103,10\n2026-02-01T04:00:00Z,2026-02-01T08:00:00Z,101,106,99,104,11\n2026-03-02T00:00:00Z,2026-03-01T23:00:00Z,100,105,99,104,1\n",
+  "expected": [
+   "available_before_event"
+  ]
+ },
+ {
+  "name": "duplicate_event",
+  "csv": "event_time,available_at,open,high,low,close,volume\n2026-02-01T00:00:00Z,2026-02-01T04:00:00Z,100,105,98,103,10\n2026-02-01T04:00:00Z,2026-02-01T08:00:00Z,101,106,99,104,11\n2026-02-01T04:00:00Z,2026-02-01T08:00:00Z,101,106,99,104,11\n",
+  "expected": [
+   "duplicate_event_time"
+  ]
+ },
+ {
+  "name": "not_sorted",
+  "csv": "event_time,available_at,open,high,low,close,volume\n2026-02-01T08:00:00Z,2026-02-01T12:00:00Z,102,107,100,105,12\n2026-02-01T04:00:00Z,2026-02-01T08:00:00Z,101,106,99,104,11\n2026-02-01T00:00:00Z,2026-02-01T04:00:00Z,100,105,98,103,10\n",
+  "expected": [
+   "not_sorted"
+  ]
+ },
+ {
+  "name": "not_sorted_and_available_before",
+  "csv": "event_time,available_at,v\n2026-03-02T00:00:00Z,2026-03-02T01:00:00Z,1\n2026-03-01T00:00:00Z,2026-02-28T00:00:00Z,2\n",
+  "expected": [
+   "available_before_event",
+   "not_sorted"
+  ]
+ },
+ {
+  "name": "unparseable_event",
+  "csv": "event_time,available_at,open,high,low,close,volume\nyesterday,2026-03-01T04:00:00Z,100,105,99,104,1\n",
+  "expected": [
+   "unparseable_time"
+  ]
+ },
+ {
+  "name": "unparseable_available",
+  "csv": "event_time,available_at,open,high,low,close,volume\n2026-03-01T00:00:00Z,soon,100,105,99,104,1\n",
+  "expected": [
+   "unparseable_time"
+  ]
+ },
+ {
+  "name": "unparseable_both",
+  "csv": "event_time,available_at,v\nx,y,1\n",
+  "expected": [
+   "unparseable_time"
+  ]
+ },
+ {
+  "name": "naive_space",
+  "csv": "event_time,available_at,open,high,low,close,volume\n2026-03-01 00:00:00,2026-03-01 04:00:00,100,105,99,104,1\n",
+  "expected": [
+   "not_utc"
+  ]
+ },
+ {
+  "name": "naive_t",
+  "csv": "event_time,available_at,open,high,low,close,volume\n2026-03-01T00:00:00,2026-03-01T04:00:00Z,100,105,99,104,1\n",
+  "expected": [
+   "not_utc"
+  ]
+ },
+ {
+  "name": "date_only",
+  "csv": "event_time,available_at,v\n2026-03-01,2026-03-02,1\n",
+  "expected": [
+   "not_utc"
+  ]
+ },
+ {
+  "name": "offset_plus_one",
+  "csv": "event_time,available_at,open,high,low,close,volume\n2026-03-01T00:00:00+01:00,2026-03-01T04:00:00Z,100,105,99,104,1\n",
+  "expected": [
+   "not_utc"
+  ]
+ },
+ {
+  "name": "nan_cell",
+  "csv": "event_time,available_at,open,high,low,close,volume\n2026-03-01T00:00:00Z,2026-03-01T04:00:00Z,100,105,99,NaN,1\n",
+  "expected": [
+   "non_finite_value"
+  ]
+ },
+ {
+  "name": "inf_upper",
+  "csv": "event_time,available_at,open,high,low,close,volume\n2026-03-01T00:00:00Z,2026-03-01T04:00:00Z,100,105,99,104,INF\n",
+  "expected": [
+   "non_finite_value"
+  ]
+ },
+ {
+  "name": "neg_inf",
+  "csv": "event_time,available_at,open,high,low,close,volume\n2026-03-01T00:00:00Z,2026-03-01T04:00:00Z,100,105,99,104,-Inf\n",
+  "expected": [
+   "non_finite_value"
+  ]
+ },
+ {
+  "name": "empty_cell",
+  "csv": "event_time,available_at,open,high,low,close,volume\n2026-03-01T00:00:00Z,2026-03-01T04:00:00Z,100,,99,104,1\n",
+  "expected": [
+   "non_finite_value"
+  ]
+ },
+ {
+  "name": "short_row",
+  "csv": "event_time,available_at,open,high,low,close,volume\n2026-03-01T00:00:00Z,2026-03-01T04:00:00Z,100,105,99\n",
+  "expected": [
+   "non_finite_value"
+  ]
+ },
+ {
+  "name": "zero_price",
+  "csv": "event_time,available_at,open,high,low,close,volume\n2026-03-01T00:00:00Z,2026-03-01T04:00:00Z,0,5,0,3,1\n",
+  "expected": [
+   "negative_price"
+  ]
+ },
+ {
+  "name": "negative_close",
+  "csv": "event_time,available_at,open,high,low,close,volume\n2026-03-01T00:00:00Z,2026-03-01T04:00:00Z,100,105,99,-4,1\n",
+  "expected": [
+   "negative_price",
+   "ohlc_inconsistent"
+  ]
+ },
+ {
+  "name": "negative_volume_is_fine",
+  "csv": "event_time,available_at,open,high,low,close,volume\n2026-03-01T00:00:00Z,2026-03-01T04:00:00Z,100,105,99,104,-1\n",
+  "expected": []
+ },
+ {
+  "name": "high_below_low",
+  "csv": "event_time,available_at,open,high,low,close,volume\n2026-03-01T00:00:00Z,2026-03-01T04:00:00Z,100,95,99,98,1\n",
+  "expected": [
+   "ohlc_inconsistent"
+  ]
+ },
+ {
+  "name": "high_below_close",
+  "csv": "event_time,available_at,open,high,low,close,volume\n2026-03-01T00:00:00Z,2026-03-01T04:00:00Z,100,101,99,104,1\n",
+  "expected": [
+   "ohlc_inconsistent"
+  ]
+ },
+ {
+  "name": "low_above_open",
+  "csv": "event_time,available_at,open,high,low,close,volume\n2026-03-01T00:00:00Z,2026-03-01T04:00:00Z,100,105,101,104,1\n",
+  "expected": [
+   "ohlc_inconsistent"
+  ]
+ },
+ {
+  "name": "partial_ohlc_skips_check",
+  "csv": "event_time,available_at,high,low\n2026-03-01T00:00:00Z,2026-03-01T04:00:00Z,1,5\n",
+  "expected": []
+ },
+ {
+  "name": "whitespace_cells",
+  "csv": "event_time , available_at ,open,high,low,close\n 2026-03-01T00:00:00Z , 2026-03-01T04:00:00Z , 100 , 105 , 99 , 104 \n",
+  "expected": []
+ },
+ {
+  "name": "crlf",
+  "csv": "event_time,available_at,open,high,low,close,volume\r\n2026-02-01T00:00:00Z,2026-02-01T04:00:00Z,100,105,98,103,10\r\n2026-02-01T04:00:00Z,2026-02-01T08:00:00Z,101,106,99,104,11\r\n2026-02-01T08:00:00Z,2026-02-01T12:00:00Z,102,107,100,105,12\r\n",
+  "expected": []
+ },
+ {
+  "name": "combo_unsorted_dup_neg",
+  "csv": "event_time,available_at,open,high,low,close,volume\n2026-03-01T04:00:00Z,2026-03-01T08:00:00Z,-1,5,-3,2,1\n2026-03-01T00:00:00Z,2026-03-01T04:00:00Z,1,5,0,2,1\n2026-03-01T00:00:00Z,2026-03-01T04:00:00Z,1,5,0,2,1\n",
+  "expected": [
+   "duplicate_event_time",
+   "negative_price",
+   "not_sorted"
+  ]
+ },
+ {
+  "name": "combo_naive_nan_ohlc",
+  "csv": "event_time,available_at,open,high,low,close,volume\n2026-03-01 00:00:00,2026-03-01 04:00:00,100,90,99,nan,1\n",
+  "expected": [
+   "non_finite_value",
+   "not_utc"
+  ]
+ },
+ {
+  "name": "combo_missing_and_nan",
+  "csv": "event_time,price\n2026-03-01T00:00:00Z,nan\n",
+  "expected": [
+   "missing_column:available_at",
+   "non_finite_value"
+  ]
+ },
+ {
+  "name": "combo_unparseable_and_nan",
+  "csv": "event_time,available_at,v\nsoon,2026-03-01T00:00:00Z,\n",
+  "expected": [
+   "non_finite_value",
+   "unparseable_time"
+  ]
+ },
+ {
+  "name": "combo_everything",
+  "csv": "event_time,available_at,open,high,low,close\n2026-03-02 00:00,2026-03-01 00:00,0,-1,5,inf\n2026-03-01 00:00,2026-03-01 00:00,1,2,3,4\n",
+  "expected": [
+   "available_before_event",
+   "negative_price",
+   "non_finite_value",
+   "not_sorted",
+   "not_utc",
+   "ohlc_inconsistent"
+  ]
+ }
+]

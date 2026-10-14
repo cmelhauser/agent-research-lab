@@ -1,0 +1,28 @@
+name: data-checker
+goal: >
+  Check a point-in-time dataset given as plain comma-separated text (a header row, then rows; no
+  quoting) against this lab's invariants. check_dataset(csv_text) returns the sorted list of unique
+  issue codes found. Codes: "no_rows" (no data rows; returned alone); "missing_column:event_time"
+  and "missing_column:available_at"; "unparseable_time" (any value in a time column is not an ISO
+  8601 timestamp); "not_utc" (a time value lacks an explicit UTC marker, a trailing Z or +00:00);
+  "duplicate_event_time"; "not_sorted" (event_time decreases anywhere); "available_before_event"
+  (any row whose available_at is earlier than its event_time); "non_finite_value" (any cell outside
+  the two time columns that is empty, nan, inf or -inf, in any case); "negative_price" (open, high,
+  low or close that is zero or negative); "ohlc_inconsistent" (when open, high, low and close are all
+  present: any row where high is below the largest of open, close and low, or low is above the
+  smallest of open, close and high). Time checks that need parseable times are skipped for a column
+  that fails to parse. Whitespace around header names and cells is ignored, blank lines are ignored, and
+  both LF and CRLF line endings occur. A row shorter than the header counts its missing cells as empty.
+  Handle inputs the examples do not show.
+primary_metric: exact_match
+acceptance:
+  - metric: exact_match
+    op: ">="
+    threshold: 0.95
+  - metric: f1
+    op: ">="
+    threshold: 0.98
+budget:
+  max_parallel: 1
+  max_iterations: 6
+  plateau_patience: 2

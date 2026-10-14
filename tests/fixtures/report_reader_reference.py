@@ -39,13 +39,11 @@ def read_report(text: str) -> dict:
     tables, verdict, i = [], None, 0
     while i < len(lines):
         line = lines[i]
-        is_table_start = (
-            line.lstrip().startswith("|") and i + 1 < len(lines) and SEPARATOR.match(lines[i + 1])
-        )
+        is_table_start = "|" in line and i + 1 < len(lines) and SEPARATOR.match(lines[i + 1])
         if is_table_start:
             columns = [c.strip().replace("**", "").replace("`", "") for c in split_row(line)]
             rows, i = [], i + 2
-            while i < len(lines) and lines[i].lstrip().startswith("|"):
+            while i < len(lines) and "|" in lines[i]:
                 cells = [parse_cell(c) for c in split_row(lines[i])]
                 rows.append((cells + [None] * len(columns))[: len(columns)])
                 i += 1

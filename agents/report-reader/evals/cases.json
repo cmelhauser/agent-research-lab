@@ -297,7 +297,20 @@
   "expected": {
    "title": "E",
    "verdict": null,
-   "tables": []
+   "tables": [
+    {
+     "columns": [
+      "a",
+      "b"
+     ],
+     "rows": [
+      [
+       1,
+       2
+      ]
+     ]
+    }
+   ]
   }
  },
  {

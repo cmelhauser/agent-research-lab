@@ -57,6 +57,10 @@ def git(cwd, *args):
             "user.email=lab@example.invalid",
             "-c",
             "commit.gpgsign=false",
+            "-c",
+            "maintenance.auto=false",  # background maintenance would race with copies of the repo
+            "-c",
+            "gc.auto=0",
             *args,
         ],
         cwd=cwd,

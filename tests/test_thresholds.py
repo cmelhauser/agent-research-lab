@@ -65,7 +65,7 @@ def test_required_years():
     easy = th.required_years(s, 3.0, 10, 0.5)
     hard = th.required_years(s, 3.0, 170, 0.95)
     assert easy <= hard
-    assert th.required_years(s, 0.0, 170, 0.95, power=0.99) == math.inf
+    assert th.required_years(s, 0.0, 170, 0.95, max_years=1.5) == math.inf
 
 
 def test_best_of_many_luck_is_deflated_away():
@@ -116,7 +116,15 @@ def test_mean_correlation():
     assert 0.3 < report.mean_correlation(matrix) < 0.4  # one pair at ~1, two pairs at ~0
 
 
-def test_report_end_to_end(research_store, tmp_path, capsys):
+def test_report_end_to_end(research_store, tmp_path, capsys, monkeypatch):
+    # The tables are exercised in full by the tests above; here only the wiring matters, so shrink the grids.
+    monkeypatch.setattr(report, "YEARS", (0.5,))
+    monkeypatch.setattr(report, "TRIAL_COUNTS", (1, 10))
+    monkeypatch.setattr(report, "CORRELATIONS", (0.0,))
+    monkeypatch.setattr(report, "TRUE_SHARPES", (2.0,))
+    monkeypatch.setattr(report, "SKILLS", report.SKILLS[:2])
+    monkeypatch.setattr(th, "required_sharpe", lambda *_a, **_k: 3.0)
+    monkeypatch.setattr(th, "required_years", lambda *_a, **_k: 4.5)
     out = tmp_path / "t.md"
     code = lab(
         tmp_path,

@@ -18,7 +18,7 @@ Read the relevant note before extending that area.
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -e '.[dev]'   # setup
 git config core.hooksPath .githooks                          # enable the pre-commit gate
-scripts/check.sh                                             # every gate: ruff, ruff format, pylint 10/10, pytest at 100% coverage
+scripts/check.sh [lint|test]                                 # every gate (or half): ruff, ruff format, pylint 10/10, pytest at 100% coverage
 .venv/bin/pytest tests/test_cli.py::test_promote_guards      # single test (coverage gate applies to full runs)
 .venv/bin/pytest --no-cov -k ledger                          # subset without the coverage gate
 .venv/bin/ruff format .                                      # auto-format
@@ -34,7 +34,9 @@ scripts/install-recorder.sh [--uninstall]                  # hourly launchd reco
 
 To train an agent, use the `/train-agent <name>` skill (`.claude/skills/train-agent/SKILL.md`). It runs builder rounds, the `check-diff` audit, a commit, and `lab eval` until `lab train status` says stop, then a red-team review.
 
-The quality bar is enforced, not aspirational. `scripts/check.sh` runs in the pre-commit hook and in CI (`.github/workflows/ci.yml`: Ubuntu and macOS × Python 3.12–3.14), and fails on any ruff finding, unformatted file, pylint score below 10, or less than 100% line+branch coverage of `lab/`. Code that can only run as a subprocess entry point is excluded from coverage via `exclude_also` in `pyproject.toml`. Test its body in-process instead (see `test_worker_in_process`).
+The quality bar is enforced, not aspirational. `scripts/check.sh` runs every gate in the pre-commit hook: ruff, ruff format, pylint 10/10 and pytest (parallel, with xdist) at 100% line+branch coverage of `lab/`. `scripts/check.sh lint` and `scripts/check.sh test [pytest args]` run the halves. CI (`.github/workflows/ci.yml`) splits them to save minutes: one `lint` job, `test` on Ubuntu with Python 3.12 (no coverage) and 3.14 (the 100% coverage gate), and a weekly or manual `portability` job on macOS (3.14) and Ubuntu (3.13). Code that can only run as a subprocess entry point is excluded from coverage via `exclude_also` in `pyproject.toml`. Test its body in-process instead (see `test_worker_in_process`).
+
+Test ids must be deterministic for xdist: give `parametrize` cases explicit `ids` when the values contain timestamps or object addresses.
 
 ## Architecture
 

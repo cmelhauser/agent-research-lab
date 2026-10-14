@@ -1,5 +1,6 @@
 """Family-wide overfitting checks, ablations and the one-shot holdout, on a scratch repository."""
 
+import shutil
 import subprocess
 
 import numpy as np
@@ -96,10 +97,10 @@ def record_eval(root, name, trial, passed=True, review=True):
     return head(root)
 
 
-@pytest.fixture
-def family(tmp_path):
-    """A parent and a clone with four distinct strategies between them, all scored."""
-    root = tmp_path / "repo"
+@pytest.fixture(scope="module")
+def family_template(tmp_path_factory):
+    """A parent and a clone with five distinct strategies between them, all scored (built once)."""
+    root = tmp_path_factory.mktemp("family") / "repo"
     root.mkdir()
     git(root, "init", "-q")
     write_agent(root, "bot", None, 6)
@@ -110,7 +111,15 @@ def family(tmp_path):
     write_agent(root, "bot-clone", "bot", 3)
     record_eval(root, "bot-clone", 1, review=False)
     write_agent(root, "bot-clone", "bot", 5)
-    candidate = record_eval(root, "bot-clone", 2)
+    return root, record_eval(root, "bot-clone", 2)
+
+
+@pytest.fixture
+def family(family_template, tmp_path):
+    """A private copy of the template repository, so tests may change it."""
+    template, candidate = family_template
+    root = tmp_path / "repo"
+    shutil.copytree(template, root)
     return root, candidate
 
 

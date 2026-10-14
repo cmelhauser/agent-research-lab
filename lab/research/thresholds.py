@@ -20,6 +20,7 @@ from lab.backtest.metrics import EULER_GAMMA
 
 DF = 4  # tail thickness of simulated returns
 DSR_REQUIRED = 0.95
+POWER = 0.8
 
 
 class Study(NamedTuple):
@@ -91,7 +92,7 @@ def dsr_power(study: Study, sharpes: Sequence[float], n_trials: float) -> dict[f
     }
 
 
-def required_sharpe(study: Study, n_trials: float, power: float = 0.8, top: float = 6.0) -> float:
+def required_sharpe(study: Study, n_trials: float, power: float = POWER, top: float = 6.0) -> float:
     """Smallest true annual Sharpe (to 0.1) that clears the gate with probability `power`."""
     grid = np.arange(0.0, top + 0.05, 0.1)
     rng, floor = study.rng, 1.0 / study.bars
@@ -145,12 +146,12 @@ def power_at(study: Study, sharpe: float, n_trials: float, threshold: float) -> 
 
 
 def required_years(
-    study: Study, sharpe: float, n_trials: float, threshold: float, power: float = 0.8
+    study: Study, sharpe: float, n_trials: float, threshold: float, max_years: float = 30.0
 ) -> float:
-    """Years of data (searched in half-year steps) for a true annual `sharpe` to clear `threshold`."""
-    for half_years in range(1, 61):
+    """Years of data (half-year steps up to `max_years`) for `sharpe` to clear `threshold` 80% of the time."""
+    for half_years in range(1, int(max_years * 2) + 1):
         longer = Study(int(study.per_year * half_years / 2), study.per_year, study.reps, study.seed)
-        if power_at(longer, sharpe, n_trials, threshold) >= power:
+        if power_at(longer, sharpe, n_trials, threshold) >= POWER:
             return half_years / 2
     return math.inf
 

@@ -82,6 +82,7 @@ def test_read_csv_handles_headers():
         (make_zip(FUNDING, names=("a.csv", "b.csv")), None, "expected one file"),
         (make_zip(FUNDING), binance.KLINE_COLUMNS, "expected 12 columns"),
     ],
+    ids=["no-header", "two-files", "wrong-columns"],  # zip bytes carry a timestamp, so ids must be explicit
 )
 def test_read_csv_errors(archive, columns, message):
     with pytest.raises(DataError, match=message):

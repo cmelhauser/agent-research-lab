@@ -8,7 +8,7 @@
 | After 3 builder rounds (trials 2 to 4) | 0.946 | 1.000 |
 | After correcting one defective case (trial 5) | 0.973 | 1.000 |
 
-Acceptance: `exact_match >= 0.95` and `cell_accuracy >= 0.99`. Passed on trial 5; red-team verdict: pass; status `candidate`, not promoted (your call: `lab promote report-reader --note ...`).
+Acceptance: `exact_match >= 0.95` and `cell_accuracy >= 0.99`. Passed on trial 5; red-team verdict: pass; status `promoted` by the owner on 2026-10-14 (ledger note records the disclosed case fix and the known gap).
 
 ## What it shows
 

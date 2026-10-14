@@ -119,7 +119,7 @@ def family(family_template, tmp_path):
     """A private copy of the template repository, so tests may change it."""
     template, candidate = family_template
     root = tmp_path / "repo"
-    shutil.copytree(template, root)
+    shutil.copytree(template, root, ignore=shutil.ignore_patterns("*.lock"))
     return root, candidate
 
 

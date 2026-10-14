@@ -6,6 +6,7 @@ _FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 _SEPARATOR_CELL = re.compile(r"^:?-+:?$")
 _INT = re.compile(r"^[+-]?\d+$")
 _FLOAT = re.compile(r"^[+-]?(\d+\.\d*|\.\d+|\d+)([eE][+-]?\d+)?$")
+_NOT_PROSE = re.compile(r"^\s*(\||[-*+]\s|\d+[.)]\s)")
 _INF = re.compile(r"^[+-]?inf(inity)?$", re.IGNORECASE)
 
 
@@ -114,6 +115,6 @@ def read_report(text: str) -> dict:
                     index += 1
                 tables.append({"columns": [_clean(c) for c in columns], "rows": rows})
                 continue
-        if verdict is None and re.search(r"\*\*.+?\*\*", line) and not stripped.startswith("|"):
+        if verdict is None and re.search(r"\*\*.+?\*\*", line) and not _NOT_PROSE.match(line):
             verdict = stripped.replace("**", "")
     return {"title": title, "verdict": verdict, "tables": tables}

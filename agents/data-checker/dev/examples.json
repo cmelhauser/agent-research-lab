@@ -1,0 +1,25 @@
+[
+ {
+  "csv": "event_time,available_at,open,high,low,close,volume\n2026-02-01T00:00:00Z,2026-02-01T04:00:00Z,50,55,48,53,10\n2026-02-01T04:00:00Z,2026-02-01T08:00:00Z,51,56,49,54,11\n",
+  "expected": []
+ },
+ {
+  "csv": "event_time,available_at,open,high,low,close,volume\n2026-04-01T00:00:00Z,2026-03-31T00:00:00Z,10,11,9,10,5\n",
+  "expected": [
+   "available_before_event"
+  ]
+ },
+ {
+  "csv": "event_time,available_at,x\n2026-04-01T00:00:00Z,2026-04-01T01:00:00Z,nan\n",
+  "expected": [
+   "non_finite_value"
+  ]
+ },
+ {
+  "csv": "available_at,close\n2026-04-01T00:00:00Z,-3\n",
+  "expected": [
+   "missing_column:event_time",
+   "negative_price"
+  ]
+ }
+]

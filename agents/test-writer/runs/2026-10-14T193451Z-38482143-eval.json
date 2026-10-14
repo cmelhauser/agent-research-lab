@@ -1,0 +1,28 @@
+{
+  "agent": "test-writer",
+  "trial": 1,
+  "timestamp": "2026-10-14T19:34:51+00:00",
+  "git_sha": "a260a3d-dirty",
+  "evals_sha256": "5f0b660e9c1d6b78b151cf28057b96b77721c4a57c9a4c26688cebc978c93368",
+  "python": "3.14.8",
+  "duration_s": 0.134,
+  "primary_metric": "mutation_score",
+  "metrics": {
+    "mutation_score": 0.38571428571428573,
+    "validity": 1.0,
+    "functions": 14.0
+  },
+  "criteria": [
+    {
+      "criterion": "mutation_score >= 0.9",
+      "value": 0.38571428571428573,
+      "passed": false
+    },
+    {
+      "criterion": "validity >= 0.99",
+      "value": 1.0,
+      "passed": true
+    }
+  ],
+  "passed": false
+}

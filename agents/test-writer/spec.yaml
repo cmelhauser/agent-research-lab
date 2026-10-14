@@ -1,0 +1,33 @@
+name: test-writer
+goal: >
+  Write test inputs for a function from its specification alone. write_tests(spec, budget) takes a
+  spec dict and returns a list of at most `budget` test inputs (the grader passes budget=40); each
+  input is a dict mapping every parameter name to a value. The spec has "name", "description" (plain
+  text that states the rules and often their numeric thresholds), "params" and "constraints".
+  Parameter types: {"type": "int", "min", "max"}; {"type": "float", "min", "max"} (finite);
+  {"type": "bool"}; {"type": "choice", "choices": [...]}; {"type": "str", "min_len", "max_len",
+  "alphabet"} (every character must come from the alphabet); {"type": "int_list", "min_len",
+  "max_len", "min", "max"} (a list of ints, each within min and max). "constraints" is a list of
+  Python expressions over the parameter names that must all be true (len, abs, min, max, sum, sorted
+  and set are available). An input is valid only if it has exactly the spec's parameters, each inside
+  its domain, with every constraint satisfied; invalid inputs are discarded and lower the validity
+  score. The grader runs the valid inputs against a correct hidden implementation and against hidden
+  buggy variants (off-by-one comparisons, wrong thresholds, missing edge cases, wrong branch order)
+  and counts a variant as caught when its output, or a crash, differs from the correct one on some
+  input. The correct implementation never crashes on valid inputs. Choose inputs that separate
+  correct from plausibly wrong behaviour: domain boundaries, values at and around the thresholds the
+  description mentions, empty and minimal structures, duplicates, equal parameters, each category of
+  character, and interactions between parameters. Work for specs the examples do not show.
+primary_metric: mutation_score
+acceptance:
+  - metric: mutation_score
+    op: ">="
+    threshold: 0.9
+  - metric: validity
+    op: ">="
+    threshold: 0.99
+budget:
+  max_parallel: 1
+  max_iterations: 6
+  plateau_patience: 2
+eval_timeout_s: 300

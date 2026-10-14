@@ -17,3 +17,9 @@ def test_license_notice_and_metadata_agree():
 def test_the_credit_to_bvanhou_appears_wherever_the_project_is_described():
     for name in ("NOTICE", "README.md", "CLAUDE.md", "docs/PLAN.md"):
         assert "bvanhou" in (ROOT / name).read_text(encoding="utf-8"), name
+
+
+def test_contributor_files_exist_and_are_linked():
+    assert "CONTRIBUTING.md" in (ROOT / "README.md").read_text(encoding="utf-8")
+    assert "scripts/check.sh" in (ROOT / "CONTRIBUTING.md").read_text(encoding="utf-8")
+    assert "holdout" in (ROOT / ".github" / "pull_request_template.md").read_text(encoding="utf-8")

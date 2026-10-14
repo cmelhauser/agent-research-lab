@@ -181,6 +181,31 @@ Draft acceptance criteria, recorded in `agents/ict-crypto-bot/spec.yaml` (you se
 
 This plan builds software. It isn't investment advice. Whether to trade real money is your decision.
 
+## 5b. Trading research: where it stands (parked 2026-10-14)
+
+The trading line is parked, not abandoned. The code, reports and ledgers stay; no more training budget goes to it until something below changes.
+
+**What was tried, all on development and validation data (the 2025 holdout was never read):**
+
+| Idea | Outcome |
+|---|---|
+| ICT detectors on five timeframes | Detectable on 5m to 1h bars but under 3 bps gross against about 20 bps of costs; 4h displacement and fair value gaps cleared costs on paper only. |
+| Macro leads (dollar, Nasdaq, VIX, yields, stablecoins) | No series leads BTC daily returns after correction. |
+| Volatility regime (GARCH) and ARIMA | Volatility is forecastable and usable as a risk gate; direction is not (ARIMA has no skill). |
+| Five trained trading agents (trend, regime, liquidity sequence, tuned, v2, ensemble) | Best Deflated Sharpe 0.44 against a 0.95 bar, then 0.43 against the relaxed 0.5 screen. Low-exposure, low-drawdown strategies with a real alpha t-stat near 2, but not separable from the luck of a 180-trial search. |
+| Perpetual-market signals (funding, open interest, positioning, basis) | None survived correction; the two best leads failed on validation. |
+| On-chain signals (MVRV, exchange flows, activity, hash rate, fees) | One development survivor with the wrong sign (momentum); both leads failed on validation. |
+
+**Why:** a two-year validation window cannot certify a strategy with a true Sharpe near 1.5 at this trial count (`docs/research/acceptance-bar.md`: roughly 7.5 years needed at 170 trials). The ICT strategies are risk-managed, not better than buy and hold in the 2023-24 bull market.
+
+**What would change the answer:**
+- **More out-of-sample time.** Paper trading (M8) or a longer history; evidence grows with the square root of years.
+- **Fewer, sharper hypotheses.** Ten independent trials instead of 170 cut the needed history roughly in half.
+- **A genuinely new information source** confirmed on validation by the pre-registered workflow (`lab/research/signal_study.py`) before any agent is trained. Untested: macro event windows (about 70 CPI releases in development data, so only large effects are detectable), order-book or flow data, cross-asset signals.
+- **Different goals**, such as a volatility-managed or hedged allocation judged on risk-adjusted return, not on beating buy and hold.
+
+The holdout from 2025-01-01 is untouched and should stay that way until a candidate passes `lab backtest accept`.
+
 ## 6. Milestones
 
 | # | Milestone | Done when |

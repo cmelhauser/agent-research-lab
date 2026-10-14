@@ -1,3 +1,5 @@
 {"actor": "evaluator", "env": "local", "parent": null, "ts": "2026-10-14T17:04:42.805924+00:00", "type": "registered"}
 {"actor": "evaluator", "env": "local", "note": "43 cases: clean, single-issue, multi-issue and odd-format datasets", "previous": null, "sha256": "85f802102c4db1d9d82147d3c1aee08f0b35d2c41d70797282c9d42bab957cb1", "ts": "2026-10-14T17:04:42.864120+00:00", "type": "evals_locked"}
 {"actor": "evaluator", "env": "local", "evals_sha256": "85f802102c4db1d9d82147d3c1aee08f0b35d2c41d70797282c9d42bab957cb1", "git_sha": "4b0dd88", "passed": false, "primary": 0.32558139534883723, "scorecard": "runs/2026-10-14T170505Z-dacebf1f-eval.json", "trial": 1, "ts": "2026-10-14T17:05:05.315034+00:00", "type": "eval"}
+{"actor": "user", "detail": "training run started", "env": "local", "status": "training", "ts": "2026-10-14T17:14:25.029870+00:00", "type": "status"}
+{"actor": "user", "base_sha": "19c7b02", "budget": {"max_iterations": 6, "max_parallel": 1, "min_delta": 1e-09, "plateau_patience": 2}, "env": "local", "run_id": "abb50dc1", "ts": "2026-10-14T17:14:25.033824+00:00", "type": "train_started"}

@@ -5,3 +5,6 @@ Hypothesis: baseline lacks verdict, typing, fences, escaped pipes, CRLF, pipe-le
 
 ## Round 2
 Hypothesis: verdict comes from a prose paragraph line, so list items (bullets, numbered) with bold must not win over later prose. Change: _NOT_PROSE regex excludes table rows and list items from verdict candidates. Real report verdicts precede bullets, so unchanged there.
+
+## Round 3
+Hypothesis: remaining miss is untested structure. Audited fences, tables and typing against the spec; only the ATX closing-hash title ("# T #") was unhandled. Stripped it. Kept the round 2 list-item exclusion (a list item is not a prose paragraph line). Checked ad hoc and lint.

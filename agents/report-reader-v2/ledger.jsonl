@@ -1,3 +1,5 @@
 {"actor": "user", "env": "local", "parent": "report-reader", "ts": "2026-10-14T14:37:46.099417+00:00", "type": "registered"}
 {"actor": "user", "env": "local", "note": "inherited from report-reader", "previous": null, "sha256": "7078141d99c865fc288a1062e6bf11cc2aff3f901c0b814f402d8f908fbf1c17", "ts": "2026-10-14T14:37:46.104645+00:00", "type": "evals_locked"}
 {"actor": "evaluator", "env": "local", "evals_sha256": "7078141d99c865fc288a1062e6bf11cc2aff3f901c0b814f402d8f908fbf1c17", "git_sha": "9c7c114-dirty", "passed": false, "primary": 0.972972972972973, "scorecard": "runs/2026-10-14T143841Z-7546771d-eval.json", "trial": 1, "ts": "2026-10-14T14:38:41.626321+00:00", "type": "eval"}
+{"actor": "user", "detail": "training run started", "env": "local", "status": "training", "ts": "2026-10-14T14:45:26.432296+00:00", "type": "status"}
+{"actor": "user", "base_sha": "7434b03", "budget": {"max_iterations": 4, "max_parallel": 1, "min_delta": 1e-09, "plateau_patience": 2}, "env": "local", "run_id": "1cfbd3ab", "ts": "2026-10-14T14:45:26.432803+00:00", "type": "train_started"}

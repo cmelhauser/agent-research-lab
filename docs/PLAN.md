@@ -193,7 +193,7 @@ This plan builds software. It isn't investment advice. Whether to trade real mon
 | M6 ✅ | Backtest + criteria | Bar engine with costs and a causality check, PSR/DSR/MinTRL, CSCV PBO, purged CV/CPCV, development/validation/holdout split. Baseline in `docs/research/results/baseline-backtest.md`. |
 | M7 ◐ | Train the bot | Training loop against the criteria; findings report. First run done (8 trials, DSR 0.44 vs 0.95 required, not promoted): `docs/research/results/ict-bot-training.md`. Final acceptance is built (family-wide Deflated Sharpe, PBO, ablations, one-shot holdout); a swarm of three clones (liquidity, regime, tuned) a fifth agent under the two-stage bar (`ict-bot-v2`) and an ensemble of the lineage's strategies (`ict-bot-v3`) also ran; nothing passed, so the holdout was not run (`docs/research/results/swarm-findings.md`). |
 | M8 | Paper deploy | Simulated-broker bot running on a schedule with drift monitoring |
-| M9 ✅ | Clone/swarm generalization | `report-reader`, a research-companion agent unrelated to trading, trained with the same lab: 0.108 to 0.973 exact match, red-team pass, promoted. See `docs/research/results/report-reader-training.md`. |
+| M9 ✅ | Clone/swarm generalization | `report-reader`, a research-companion agent unrelated to trading, trained with the same lab: 0.108 to 0.973 exact match, then 1.0 in the `report-reader-v2` clone; both red-team passed and promoted. See `docs/research/results/report-reader-training.md`. |
 
 ## 7. Decisions
 

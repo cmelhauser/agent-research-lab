@@ -7,3 +7,4 @@
 {"actor": "evaluator", "detail": "acceptance criteria passed", "env": "local", "status": "candidate", "ts": "2026-10-14T14:48:32.592354+00:00", "type": "status"}
 {"actor": "user", "env": "local", "reason": "passed", "rounds": 1, "run_id": "1cfbd3ab", "ts": "2026-10-14T14:49:35.830350+00:00", "type": "train_finished"}
 {"actor": "user", "after_trial": 2, "env": "local", "note": "Fix is general (heading regex #{1,6}); no hard-coding, tampering or eval access; one builder commit within lanes; eval lock unchanged; probes on unseen inputs behaved correctly", "ts": "2026-10-14T14:50:56.720277+00:00", "type": "review", "verdict": "pass"}
+{"actor": "user", "detail": "Promoted by the owner: hidden suite exact_match 1.0 and cell_accuracy 1.0 (37 of 37), red-team pass, closes the heading gap of report-reader. Untested: blockquotes, setext headings, HTML lines.", "env": "local", "status": "promoted", "ts": "2026-10-14T16:02:30.625137+00:00", "type": "status"}

@@ -128,6 +128,7 @@ Test ids must be deterministic for xdist: give `parametrize` cases explicit `ids
 ## Rules for training work
 
 - Never put eval-suite contents into a builder prompt. Locked holdout data is never read during training.
+- `agents/report-reader` is the second real agent (not trading): reads lab reports into structured data. Its suite is `agents/report-reader/evals/`; the reference solution is `tests/fixtures/report_reader_reference.py` and a frozen baseline is `tests/fixtures/baseline_read_report.py`, so training the live agent can't change what the lab's tests expect. If you must correct a suite case after a run, re-lock with a note naming it, as was done for `no_edge_pipes`.
 - `agents/hello-agent` is the toy agent for exercising the training loop. Improving it through `/train-agent` is exactly what a builder is for. What's off-limits is the main session hand-editing its `tools/` outside a training run, which would bypass the ledger and review.
 - The lab's own tests never use the live agent. `tests/fixtures/hello-agent/` is a frozen copy of the original 0.6 toy, and `tests/fixtures/fixed_words_to_number.py` simulates a successful builder. Training the live agent can't change what the tests expect. To re-run the loop from the 0.6 baseline, copy the fixture to a new agent name.
 - During a training run the orchestrating session must not change the harness. If the harness blocks a run, stop the run and propose the fix as a separate change (see the train-agent skill).

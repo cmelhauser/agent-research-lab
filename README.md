@@ -42,7 +42,8 @@ The idea for this lab, an agent testbed that trains agents by iterating on their
 | M5 Time-series / macro layer, timeframe scan | ✅ (reports in `docs/research/results/`) |
 | M6 Backtest and overfitting controls | ✅ |
 | M7 Bot training | parent plus a swarm of three clones trained; criteria not met (best Deflated Sharpe 0.44 vs 0.95); see `docs/research/results/swarm-findings.md` |
-| M8–M9 Paper trading, more agents | planned (no signal has cleared the bar yet; funding/open-interest signals did not confirm) |
+| M8 Paper trading | not started (no trading signal has cleared the bar: perpetual-market and on-chain leads did not confirm) |
+| M9 A second kind of agent | ✅ `report-reader` reads the lab's reports into structured data; trained 0.108 → 0.973, red-team passed |
 
 ## Setup
 

@@ -9,7 +9,10 @@ Sharpe. The holdout is untouched. The rules go long or flat only, because a US s
 from __future__ import annotations
 
 import argparse
+import json
 import math
+from datetime import UTC, datetime
+from pathlib import Path
 from typing import NamedTuple
 
 import numpy as np
@@ -24,9 +27,11 @@ from lab.backtest.metrics import (
     sharpe,
 )
 from lab.backtest.pbo import pbo_cscv
+from lab.data.cli import store_for
 from lab.data.store import EVENT_TIME, Store
-from lab.research.report import markdown_table
-from lab.research.split import training
+from lab.errors import LabError
+from lab.research.report import markdown_table, write_report
+from lab.research.split import HOLDOUT_START, training
 from lab.research.thresholds import alpha_t_stats
 
 DAILY = "coinbase/candles/BTC-USD/86400"
@@ -179,3 +184,112 @@ def classical_report(store: Store, args: argparse.Namespace) -> str:
             markdown_table(columns, [list(r) for r in sorted(rows, key=lambda r: r.dsr, reverse=True)]),
         ]
     )
+
+
+# --- The one-shot holdout test of the pre-selected rule -------------------------------------------------
+# Pre-registered before the holdout was read (docs/research/preregistration-classical-holdout.md).
+
+CANDIDATE = "sma100+voltarget"
+RECORDS = Path("docs/research/holdout-records.jsonl")
+RESULTS = Path("docs/research/results/classical-holdout.md")
+POOLED_ALPHA_T = 2.0
+
+
+class Holdout(NamedTuple):
+    """The holdout comparison of the candidate with buy and hold, and the pre-registered verdict."""
+
+    days: int
+    sharpe: float
+    sharpe_hold: float
+    max_dd: float
+    max_dd_hold: float
+    cagr: float
+    cagr_hold: float
+    alpha_t_holdout: float
+    alpha_t_pooled: float
+    positive_sharpe: bool
+    drawdown_not_worse: bool
+    pooled_significant: bool
+
+    @property
+    def confirmed(self) -> bool:
+        """True only if all three pre-registered conditions hold."""
+        return self.positive_sharpe and self.drawdown_not_worse and self.pooled_significant
+
+
+def alpha_t(returns: pd.Series, benchmark: pd.Series) -> float:
+    """Alpha t-statistic of `returns` against `benchmark`."""
+    return float(alpha_t_stats(returns.to_numpy()[None, :], benchmark.to_numpy())[0])
+
+
+def holdout_test(frame: pd.DataFrame, costs: Costs, start: pd.Timestamp = HOLDOUT_START) -> Holdout:
+    """Run the candidate over all bars (so it has its history) and judge it from `start` on."""
+    bars = frame.sort_values(EVENT_TIME).reset_index(drop=True)
+    mine = backtest(bars, rules(bars["close"])[CANDIDATE], costs).returns
+    held = backtest(bars, pd.Series(1.0, index=bars.index), Costs(0.0, 0.0)).returns
+    inside = mine.index >= start
+    mine_h, held_h = mine[inside], held[inside]
+    pooled = alpha_t(mine, held)
+    return Holdout(
+        len(mine_h),
+        annualized_sharpe(mine_h, PER_YEAR),
+        annualized_sharpe(held_h, PER_YEAR),
+        max_drawdown(mine_h),
+        max_drawdown(held_h),
+        cagr(mine_h),
+        cagr(held_h),
+        alpha_t(mine_h, held_h),
+        pooled,
+        annualized_sharpe(mine_h, PER_YEAR) > 0,
+        max_drawdown(mine_h) <= max_drawdown(held_h),
+        pooled >= POOLED_ALPHA_T,
+    )
+
+
+def holdout_text(result: Holdout, costs_bps: float) -> str:
+    """The report for one holdout run."""
+    verdict = "**Confirmed**" if result.confirmed else "**Not confirmed**"
+    rows = [
+        ["Sharpe (annualised)", result.sharpe, result.sharpe_hold],
+        ["max drawdown", result.max_dd, result.max_dd_hold],
+        ["CAGR", result.cagr, result.cagr_hold],
+    ]
+    checks = [
+        ("holdout Sharpe is positive", result.positive_sharpe),
+        ("holdout drawdown is no worse than buy and hold's", result.drawdown_not_worse),
+        (f"pooled alpha t against buy and hold is at least {POOLED_ALPHA_T:g}", result.pooled_significant),
+    ]
+    return "\n\n".join(
+        [
+            f"# One-shot holdout: {CANDIDATE}",
+            f"Run once on {result.days} daily bars from {HOLDOUT_START:%Y-%m-%d}, "
+            f"with {costs_bps:g} bps per side in costs. The rule and the three conditions were fixed "
+            "before the holdout was read (`docs/research/preregistration-classical-holdout.md`).",
+            f"{verdict}: " + "; ".join(f"{name}: {'yes' if ok else 'no'}" for name, ok in checks) + ".",
+            markdown_table(["measure", CANDIDATE, "buy and hold"], rows),
+            f"Alpha t against buy and hold: holdout only {result.alpha_t_holdout:.2f}, "
+            f"pooled over the whole history {result.alpha_t_pooled:.2f}. A holdout of this length can only "
+            "detect a large difference, so a failed alpha test here is weak evidence either way.",
+        ]
+    )
+
+
+def cmd_holdout(root: Path, args: argparse.Namespace) -> int:
+    """Run the pre-selected rule once on the holdout; refuses a second run."""
+    if not args.confirm_one_shot:
+        raise LabError("the holdout can be run once; pass --confirm-one-shot to run it")
+    records = root / RECORDS
+    if records.exists() and any(
+        CANDIDATE in line for line in records.read_text(encoding="utf-8").splitlines()
+    ):
+        raise LabError(f"the holdout was already run for {CANDIDATE}; see {RESULTS}")
+    costs = Costs(args.fee_bps, args.slippage_bps)
+    frame = store_for(root, args).read(DAILY)
+    frame[EVENT_TIME] = pd.to_datetime(frame[EVENT_TIME])
+    result = holdout_test(frame, costs)
+    write_report(root / RESULTS, holdout_text(result, args.fee_bps + args.slippage_bps) + "\n")
+    record = {"candidate": CANDIDATE, "ran_at": datetime.now(UTC).isoformat(), "confirmed": result.confirmed}
+    records.parent.mkdir(parents=True, exist_ok=True)
+    with records.open("a", encoding="utf-8") as f:
+        f.write(json.dumps({**record, **result._asdict()}, sort_keys=True) + "\n")
+    return 0 if result.confirmed else 1

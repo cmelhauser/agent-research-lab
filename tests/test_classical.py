@@ -1,6 +1,7 @@
 """Classical long/flat rules: signal logic, the study and the report."""
 
 import argparse
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -133,3 +134,83 @@ def test_report_end_to_end(tmp_path, capsys):
 def test_argument_defaults_exist():
     args = argparse.Namespace(fee_bps=5.0, slippage_bps=5.0)
     assert args.fee_bps + args.slippage_bps == 10.0
+
+
+def long_frame(end="2026-06-30"):
+    days = pd.date_range("2018-01-01", end, freq="D", tz="UTC")
+    frame = prices(len(days), seed=11, drift=0.0008)
+    frame[EVENT_TIME] = utc(days)
+    frame[AVAILABLE_AT] = frame[EVENT_TIME] + pd.Timedelta(days=1)
+    return frame
+
+
+def make_holdout(**overrides):
+    base = {
+        "days": 500,
+        "sharpe": 1.0,
+        "sharpe_hold": 1.2,
+        "max_dd": 0.2,
+        "max_dd_hold": 0.4,
+        "cagr": 0.3,
+        "cagr_hold": 0.5,
+        "alpha_t_holdout": 0.5,
+        "alpha_t_pooled": 2.5,
+        "positive_sharpe": True,
+        "drawdown_not_worse": True,
+        "pooled_significant": True,
+    }
+    return classical.Holdout(**{**base, **overrides})
+
+
+def test_confirmation_needs_all_three_conditions():
+    assert make_holdout().confirmed
+    assert not make_holdout(positive_sharpe=False).confirmed
+    assert not make_holdout(drawdown_not_worse=False).confirmed
+    assert not make_holdout(pooled_significant=False).confirmed
+
+
+def test_holdout_test_judges_only_the_holdout_but_uses_all_history():
+    frame = long_frame()
+    result = classical.holdout_test(frame, Costs())
+    assert result.days == int((frame[EVENT_TIME] >= classical.HOLDOUT_START).sum())
+    assert result.positive_sharpe == (result.sharpe > 0)
+    assert result.drawdown_not_worse == (result.max_dd <= result.max_dd_hold)
+    assert result.pooled_significant == (result.alpha_t_pooled >= classical.POOLED_ALPHA_T)
+    later = classical.holdout_test(frame, Costs(), start=pd.Timestamp("2026-01-01", tz="UTC"))
+    assert later.days < result.days
+    assert later.alpha_t_pooled == pytest.approx(result.alpha_t_pooled)  # pooled uses the whole history
+
+
+def test_holdout_text_names_the_verdict_and_the_caveat():
+    confirmed = classical.holdout_text(make_holdout(), 10.0)
+    assert "**Confirmed**" in confirmed
+    assert "10 bps per side" in confirmed
+    failed = classical.holdout_text(make_holdout(positive_sharpe=False), 10.0)
+    assert "**Not confirmed**" in failed
+    assert "holdout Sharpe is positive: no" in failed
+    assert "weak evidence" in failed
+
+
+def test_the_holdout_command_runs_once(tmp_path, capsys):
+    store = Store(tmp_path / "data")
+    store.write(classical.DAILY, long_frame(), [EVENT_TIME])
+    assert lab(tmp_path, "research", "classical-holdout") == 2  # refuses without the flag
+    assert "--confirm-one-shot" in capsys.readouterr().err
+    code = lab(tmp_path, "research", "classical-holdout", "--confirm-one-shot")
+    assert code in {0, 1}
+    capsys.readouterr()
+    assert (tmp_path / classical.RESULTS).exists()
+    records = (tmp_path / classical.RECORDS).read_text(encoding="utf-8").splitlines()
+    assert len(records) == 1
+    assert classical.CANDIDATE in records[0]
+    assert lab(tmp_path, "research", "classical-holdout", "--confirm-one-shot") == 2  # second run refused
+    assert "already run" in capsys.readouterr().err
+    assert len((tmp_path / classical.RECORDS).read_text(encoding="utf-8").splitlines()) == 1
+
+
+def test_the_preregistration_is_committed_and_names_the_candidate():
+    text = (
+        Path(__file__).resolve().parents[1] / "docs/research/preregistration-classical-holdout.md"
+    ).read_text()
+    assert classical.CANDIDATE in text
+    assert "alpha t-statistic" in text

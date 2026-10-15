@@ -12,7 +12,7 @@ import pandas as pd
 from lab.data.cli import store_for
 from lab.data.store import Store
 from lab.research import forecast, leads, regime, timeframe
-from lab.research.classical import classical_report
+from lab.research.classical import classical_report, cmd_holdout
 from lab.research.derivs_report import derivs_confirm_report, derivs_report
 from lab.research.onchain_report import onchain_confirm_report, onchain_report
 from lab.research.report import markdown_table, write_report
@@ -253,3 +253,12 @@ def register(sub: argparse._SubParsersAction) -> None:
             p.add_argument("--seed", type=int, default=1)
         if name == "leads":
             p.add_argument("--max-lag", type=int, default=leads.MAX_LAG)
+    holdout = cmds.add_parser(
+        "classical-holdout", help="run the pre-selected classical rule once on the holdout"
+    )
+    holdout.set_defaults(func=cmd_holdout)
+    holdout.add_argument(
+        "--confirm-one-shot", action="store_true", help="acknowledge it can be run only once"
+    )
+    holdout.add_argument("--fee-bps", type=float, default=5.0)
+    holdout.add_argument("--slippage-bps", type=float, default=5.0)

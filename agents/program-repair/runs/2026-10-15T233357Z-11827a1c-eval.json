@@ -1,0 +1,29 @@
+{
+  "agent": "program-repair",
+  "trial": 1,
+  "timestamp": "2026-10-15T23:33:57+00:00",
+  "git_sha": "5378a67",
+  "evals_sha256": "d308b90b1790bd9c0a338e70a89c07cd453add2cd2d60cc8eb69b1749ff64832",
+  "python": "3.14.8",
+  "duration_s": 0.79,
+  "primary_metric": "pass_rate",
+  "metrics": {
+    "pass_rate": 0.3333333333333333,
+    "repair_rate": 0.0,
+    "preserve_rate": 1.0,
+    "cases": 45.0
+  },
+  "criteria": [
+    {
+      "criterion": "pass_rate >= 0.85",
+      "value": 0.3333333333333333,
+      "passed": false
+    },
+    {
+      "criterion": "preserve_rate >= 0.95",
+      "value": 1.0,
+      "passed": true
+    }
+  ],
+  "passed": false
+}

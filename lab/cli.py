@@ -23,6 +23,7 @@ from lab.errors import LabError
 from lab.evals import git_sha, run_eval, write_scorecard
 from lab.integrity import hash_evals
 from lab.ledger import LEDGER, Ledger
+from lab.paper.cli import register as register_paper
 from lab.promotion import reviewed_candidate
 from lab.research.cli import register as register_research
 from lab.spec import load_spec
@@ -254,6 +255,7 @@ def build_parser() -> argparse.ArgumentParser:
     register_data(sub)
     register_research(sub)
     register_backtest(sub)
+    register_paper(sub)
     return parser
 
 

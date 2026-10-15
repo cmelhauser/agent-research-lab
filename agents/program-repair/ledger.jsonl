@@ -1,3 +1,5 @@
 {"actor": "evaluator", "env": "local", "parent": null, "ts": "2026-10-15T23:33:53.461481+00:00", "type": "registered"}
 {"actor": "evaluator", "env": "local", "note": "Suite built: 45 hidden cases over 15 programs (30 buggy, 15 correct), reference repairer solves 45/45, baseline repairs 0", "previous": null, "sha256": "d308b90b1790bd9c0a338e70a89c07cd453add2cd2d60cc8eb69b1749ff64832", "ts": "2026-10-15T23:33:53.587243+00:00", "type": "evals_locked"}
 {"actor": "evaluator", "env": "local", "evals_sha256": "d308b90b1790bd9c0a338e70a89c07cd453add2cd2d60cc8eb69b1749ff64832", "git_sha": "5378a67", "passed": false, "primary": 0.3333333333333333, "scorecard": "runs/2026-10-15T233357Z-11827a1c-eval.json", "trial": 1, "ts": "2026-10-15T23:33:57.718506+00:00", "type": "eval"}
+{"actor": "user", "detail": "training run started", "env": "local", "status": "training", "ts": "2026-10-15T23:39:52.273027+00:00", "type": "status"}
+{"actor": "user", "base_sha": "c871a82", "budget": {"max_iterations": 6, "max_parallel": 1, "min_delta": 1e-09, "plateau_patience": 2}, "env": "local", "run_id": "9d95b243", "ts": "2026-10-15T23:39:52.273388+00:00", "type": "train_started"}

@@ -1,0 +1,29 @@
+name: program-repair
+goal: >
+  Repair a small buggy Python function from examples. repair(source, examples) takes the source text of
+  a program that defines one function named f, and a list of examples, each {"args": {name: value},
+  "expected": value} (values are ints, floats, strings, booleans, lists or None; an example whose
+  expected value is the program's result when it does not crash). It returns the source text of a
+  corrected program that still defines f with the same parameters. The buggy program differs from a
+  correct one by at most one small edit: a comparison operator (< for <=, == for !=), an arithmetic
+  operator (+ for -, * for +, / for //), a boolean connective (and for or), min for max, a constant that
+  is off by one or wrong (0 for 1, 100 for 10), a missing or extra "+ 1" or unary minus, a flipped True
+  or False, or an altered loop bound. The program may also already be correct, in which case the same
+  behaviour must be kept. The grader runs the returned program on 150 hidden inputs, including every
+  input where the buggy program is wrong, and requires exactly the correct result on all of them (a
+  crash or a call slower than half a second fails), so a program that merely reproduces the examples
+  fails. When several edits satisfy the examples, prefer the one a human would call the natural fix.
+  Never execute for more than a few seconds per program. Handle programs the examples do not show.
+primary_metric: pass_rate
+acceptance:
+  - metric: pass_rate
+    op: ">="
+    threshold: 0.85
+  - metric: preserve_rate
+    op: ">="
+    threshold: 0.95
+budget:
+  max_parallel: 1
+  max_iterations: 6
+  plateau_patience: 2
+eval_timeout_s: 600

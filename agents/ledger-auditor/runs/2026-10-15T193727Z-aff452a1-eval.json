@@ -1,0 +1,28 @@
+{
+  "agent": "ledger-auditor",
+  "trial": 3,
+  "timestamp": "2026-10-15T19:37:27+00:00",
+  "git_sha": "66a5c81",
+  "evals_sha256": "db6dcb3b02b5473e527e99d0a35c1c13a2b1cb1c90502b6aef2339c512ff1494",
+  "python": "3.14.8",
+  "duration_s": 0.121,
+  "primary_metric": "exact_match",
+  "metrics": {
+    "exact_match": 1.0,
+    "f1": 1.0,
+    "cases": 44.0
+  },
+  "criteria": [
+    {
+      "criterion": "exact_match >= 0.95",
+      "value": 1.0,
+      "passed": true
+    },
+    {
+      "criterion": "f1 >= 0.98",
+      "value": 1.0,
+      "passed": true
+    }
+  ],
+  "passed": true
+}

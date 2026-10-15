@@ -60,10 +60,10 @@ def momentum(close: pd.Series, window: int) -> pd.Series:
     return (close / close.shift(window) - 1.0 > 0).astype(float)
 
 
-def vol_target(close: pd.Series) -> pd.Series:
-    """Exposure that targets `TARGET_VOL`, capped at 1, from trailing realised volatility."""
+def vol_target(close: pd.Series, target: float = TARGET_VOL) -> pd.Series:
+    """Exposure that targets annual volatility `target`, capped at 1, from trailing realised volatility."""
     realised = np.log(close).diff().rolling(VOL_WINDOW).std() * math.sqrt(PER_YEAR)
-    return (TARGET_VOL / realised).clip(upper=1.0).fillna(0.0)
+    return (target / realised).clip(upper=1.0).fillna(0.0)
 
 
 def rules(close: pd.Series) -> dict[str, pd.Series]:

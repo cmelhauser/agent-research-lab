@@ -26,7 +26,7 @@ scripts/check.sh [lint|test]                                 # every gate (or ha
 .venv/bin/lab train start|status|stop <a>  |  check-diff <a>  |  review <a> --verdict pass|fail --note ...
 .venv/bin/lab promote <a> --note "..."                     # user's decision; needs a passing review of the latest trial
 .venv/bin/lab data status                                  # datasets in data/ with rows, ranges, hashes
-.venv/bin/lab research scan|leads|regime|forecast|thresholds|derivs|derivs-confirm|onchain|onchain-confirm  # reports -> docs/research/results/
+.venv/bin/lab research scan|leads|regime|forecast|thresholds|derivs|derivs-confirm|onchain|onchain-confirm|classical  # reports -> docs/research/results/
 .venv/bin/lab data <source> --help                         # coinbase-candles, coinbase-perp, coinbase-intx-funding, binance-{klines,funding,metrics}, defillama-stablecoins, coinmetrics-mcap, coinmetrics-onchain, coingecko-global, fred, record
 scripts/backfill.sh                                        # full historical backfill (slow; safe to re-run)
 scripts/install-recorder.sh [--uninstall]                  # hourly launchd recorder for snapshots that can't be backfilled
@@ -96,6 +96,10 @@ Test ids must be deterministic for xdist: give `parametrize` cases explicit `ids
 - Binance perpetual funding, open interest, long/short ratios, taker flow and basis, joined **point in time** to spot bars (`join_derivatives`): funding and metrics use the latest row available strictly before the bar's close, and the perp price is the same period's bar. Metrics rows with zero open interest (Binance outages) are skipped.
 - Binance perps are signals only; US users trade spot (Coinbase). Coverage for the full feature set starts 2020-10, so development data has only about 1.7 years of it.
 - Workflow used: hypotheses written down first (`derivative_signals`), one development study, a rule that picks the leads (`derivs_report.preregistered_leads`), commit, then a one-shot confirmation on validation (`lab research derivs-confirm`). Follow it for any new signal source.
+
+## Classical rules (`lab/research/classical.py`)
+
+- Ten textbook long/flat rules on Coinbase daily BTC (SMA trend 50/100/200, time-series momentum 30/90/180, volatility targeting, and trend times volatility targeting), fixed in advance and all counted as trials, over the full 9.4 years before the holdout. Few trials over a long history is the lever the acceptance-bar simulations point to. Run `lab research classical`; the bars are Deflated Sharpe at least 0.75, Sharpe at least buy and hold's, drawdown at most half of buy and hold's.
 
 ## Backtests and trading agents (`lab/backtest/`)
 

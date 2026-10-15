@@ -204,7 +204,14 @@ The trading line is parked, not abandoned. The code, reports and ledgers stay; n
 - **A genuinely new information source** confirmed on validation by the pre-registered workflow (`lab/research/signal_study.py`) before any agent is trained. Untested: macro event windows (about 70 CPI releases in development data, so only large effects are detectable), order-book or flow data, cross-asset signals.
 - **Different goals**, such as a volatility-managed or hedged allocation judged on risk-adjusted return, not on beating buy and hold.
 
-The holdout from 2025-01-01 is untouched and should stay that way until a candidate passes `lab backtest accept`.
+**Update, same day: research unparked with the one lever the simulations pointed to, few trials over a long history.** `lab research classical` fixes ten textbook long/flat rules in advance (SMA trend 50/100/200, momentum 30/90/180, volatility targeting, trend times volatility targeting) and runs them on 9.4 years of Coinbase daily BTC (2015-07 to 2024-12), charging all ten to the Deflated Sharpe. Result (`docs/research/results/classical-rules.md`):
+
+- Buy and hold: Sharpe 1.23, CAGR 85%, max drawdown 84%.
+- Trend filters add real risk-adjusted value after 10 bps per side of costs: `sma50` Sharpe 1.60 (alpha t 3.1 against buy and hold), `sma50+voltarget` Sharpe 1.79, drawdown 48%, alpha t 4.0 (beats buy and hold in 7 of 10 calendar years), `sma100+voltarget` Sharpe 1.49 with drawdown 36%, the only rule that clears all three bars (Deflated Sharpe at least 0.75, Sharpe at least buy and hold's, drawdown at most half of buy and hold's). Probability of backtest overfitting across the ten: 0.21.
+- **Cautions.** The sample is about three market cycles dominated by one enormous bull run, so every long-biased rule looks good in absolute terms; the alpha t-statistics against buy and hold are the meaningful numbers. The volatility-targeted rules rebalance daily (about 1,700 trades), so costs and slippage matter more than in the backtest. Results are for one asset on one venue.
+- **Next:** the 2025 holdout is still unread and is the one-shot out-of-sample test for the pre-selected rule; then paper trading (M8) before any real money.
+
+The holdout from 2025-01-01 is untouched and should stay that way until a candidate is chosen in advance and tested once.
 
 ## 6. Milestones
 

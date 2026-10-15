@@ -72,7 +72,7 @@ FRED needs a free API key. Keep it in the macOS Keychain and export it as `FRED_
 .venv/bin/lab train start|status|stop <agent>  |  check-diff <agent>  |  review <agent> ...
 .venv/bin/lab promote <agent> --note "..."
 .venv/bin/lab data <source> --help
-.venv/bin/lab research scan|leads|regime|forecast|thresholds|derivs|derivs-confirm|onchain|onchain-confirm|classical    # reports
+.venv/bin/lab research scan|leads|regime|forecast|thresholds|derivs|derivs-confirm|onchain|onchain-confirm|classical|classical-stress    # reports
 .venv/bin/lab backtest baseline                      # baseline ICT strategies, deflated by the search
 .venv/bin/lab paper run | report                     # paper trading: simulated account, no orders
 .venv/bin/lab backtest accept <agent>                # every gate before the one-shot holdout

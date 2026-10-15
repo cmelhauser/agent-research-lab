@@ -45,11 +45,11 @@ def main() -> None:
     """Report, for every practice variant, whether the repaired source matches the reference."""
     repair = load(HERE.parent / "tools" / "repair.py", "tool").repair
     for program in load(HERE / "practice.py", "practice").PRACTICE:
-        for kind, source in [("buggy", b) for b in program["bugs"]] + [("correct", program["ref"])]:
+        for kind, source in [*[("buggy", b) for b in program["bugs"]], ("correct", program["ref"])]:
             rng = random.Random(program["name"] + kind)
             pool = [{p["name"]: sample(p, rng) for p in program["params"]} for _ in range(300)]
             wrong = [c for c in pool if run(source, c) != run(program["ref"], c)]
-            shown = (wrong[:2] + pool)[:8]
+            shown = [*wrong[:2], *pool][:8]
             examples = [{"args": c, "expected": run(program["ref"], c)} for c in shown]
             fixed = repair(source, copy.deepcopy(examples))
             ok = all(run(fixed, c) == run(program["ref"], c) for c in pool)

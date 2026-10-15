@@ -124,3 +124,16 @@ def research_store(tmp_path):
     supply = 1e11 * np.exp(np.cumsum(rng.normal(0, 0.001, DAYS)))
     st.write("defillama/stablecoins/total", daily({"supply_usd": supply}), [EVENT_TIME])
     return st
+
+
+def agent_with_tool(live: Path, tmp_path: Path, tool_file: str, tool_source: Path | str) -> Path:
+    """A copy of a live agent's suite with a chosen tool, so training the live agent can't change tests."""
+    agent = tmp_path / live.name
+    shutil.copytree(live / "evals", agent / "evals", ignore=shutil.ignore_patterns("__pycache__"))
+    (agent / "tools").mkdir()
+    target = agent / "tools" / tool_file
+    if isinstance(tool_source, Path):
+        shutil.copy(tool_source, target)
+    else:
+        target.write_text(tool_source, encoding="utf-8")
+    return agent

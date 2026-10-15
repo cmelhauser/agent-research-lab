@@ -3,11 +3,10 @@
 import importlib.util
 import json
 import math
-import shutil
 from pathlib import Path
 
 import pytest
-from conftest import FIXTURES
+from conftest import FIXTURES, agent_with_tool
 
 from lab.spec import load_spec
 
@@ -23,15 +22,7 @@ def load_eval():
 
 
 def agent_with(tmp_path, tool_source: Path | str):
-    """The live suite with a chosen tool, so training the live agent can't change these tests."""
-    agent = tmp_path / "report-reader"
-    shutil.copytree(AGENT / "evals", agent / "evals", ignore=shutil.ignore_patterns("__pycache__"))
-    (agent / "tools").mkdir()
-    if isinstance(tool_source, Path):
-        shutil.copy(tool_source, agent / "tools" / "read_report.py")
-    else:
-        (agent / "tools" / "read_report.py").write_text(tool_source, encoding="utf-8")
-    return agent
+    return agent_with_tool(AGENT, tmp_path, "read_report.py", tool_source)
 
 
 def test_the_reference_solution_passes_every_case(tmp_path):

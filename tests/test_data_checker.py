@@ -2,10 +2,9 @@
 
 import importlib.util
 import json
-import shutil
 from pathlib import Path
 
-from conftest import FIXTURES
+from conftest import FIXTURES, agent_with_tool
 
 from lab.spec import load_spec
 
@@ -21,16 +20,7 @@ def load_eval(agent=AGENT):
 
 
 def agent_with(tmp_path, tool_source: Path | str):
-    """The live suite with a chosen tool, so training the live agent can't change these tests."""
-    agent = tmp_path / "data-checker"
-    shutil.copytree(AGENT / "evals", agent / "evals", ignore=shutil.ignore_patterns("__pycache__"))
-    (agent / "tools").mkdir()
-    target = agent / "tools" / "check_dataset.py"
-    if isinstance(tool_source, Path):
-        shutil.copy(tool_source, target)
-    else:
-        target.write_text(tool_source, encoding="utf-8")
-    return agent
+    return agent_with_tool(AGENT, tmp_path, "check_dataset.py", tool_source)
 
 
 def test_the_reference_solution_passes_every_case(tmp_path):

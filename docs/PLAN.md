@@ -209,9 +209,10 @@ The trading line is parked, not abandoned. The code, reports and ledgers stay; n
 - Buy and hold: Sharpe 1.23, CAGR 85%, max drawdown 84%.
 - Trend filters add real risk-adjusted value after 10 bps per side of costs: `sma50` Sharpe 1.60 (alpha t 3.1 against buy and hold), `sma50+voltarget` Sharpe 1.79, drawdown 48%, alpha t 4.0 (beats buy and hold in 7 of 10 calendar years), `sma100+voltarget` Sharpe 1.49 with drawdown 36%, the only rule that clears all three bars (Deflated Sharpe at least 0.75, Sharpe at least buy and hold's, drawdown at most half of buy and hold's). Probability of backtest overfitting across the ten: 0.21.
 - **Cautions.** The sample is about three market cycles dominated by one enormous bull run, so every long-biased rule looks good in absolute terms; the alpha t-statistics against buy and hold are the meaningful numbers. The volatility-targeted rules rebalance daily (about 1,700 trades), so costs and slippage matter more than in the backtest. Results are for one asset on one venue.
-- **Next:** the 2025 holdout is still unread and is the one-shot out-of-sample test for the pre-selected rule; then paper trading (M8) before any real money.
+- **Holdout (run once, 2026-10-15, pre-registered in `docs/research/preregistration-classical-holdout.md`):** `sma100+voltarget` over 649 days from 2025-01-01 had Sharpe 0.39, CAGR +6.6% and maximum drawdown 25%, against buy and hold's Sharpe 0.08, CAGR -6.0% and drawdown 53% (`docs/research/results/classical-holdout.md`). All three pre-registered conditions held: positive holdout Sharpe, drawdown no worse than buy and hold's, pooled alpha t 2.72 (at least 2.0). The holdout alone has an alpha t of only 0.56, as expected for under two years of data; what it shows is that the rule kept its risk reduction and made money in a flat-to-down market. The holdout is now spent.
+- **Next:** paper trading (M8) for four to eight weeks before any real money.
 
-The holdout from 2025-01-01 is untouched and should stay that way until a candidate is chosen in advance and tested once.
+The 2025 holdout was spent once, on the pre-selected classical rule (above). It cannot be used again for this rule or for any rule tuned after seeing it.
 
 ## 6. Milestones
 

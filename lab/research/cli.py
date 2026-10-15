@@ -12,6 +12,7 @@ import pandas as pd
 from lab.data.cli import store_for
 from lab.data.store import Store
 from lab.research import forecast, leads, regime, timeframe
+from lab.research.classical import classical_report
 from lab.research.derivs_report import derivs_confirm_report, derivs_report
 from lab.research.onchain_report import onchain_confirm_report, onchain_report
 from lab.research.report import markdown_table, write_report
@@ -191,6 +192,7 @@ REPORTS: dict[str, Callable[[Store, argparse.Namespace], str]] = {
     "forecast": forecast_report,
     "thresholds": thresholds_report,
     "derivs": derivs_report,
+    "classical": classical_report,
     "derivs-confirm": derivs_confirm_report,
     "onchain": onchain_report,
     "onchain-confirm": onchain_confirm_report,
@@ -202,6 +204,7 @@ NAMES = {
     "forecast": "arima-skill",
     "thresholds": "acceptance-thresholds",
     "derivs": "derivs-signals",
+    "classical": "classical-rules",
     "derivs-confirm": "derivs-confirmation",
     "onchain": "onchain-signals",
     "onchain-confirm": "onchain-confirmation",
@@ -229,6 +232,7 @@ def register(sub: argparse._SubParsersAction) -> None:
         ("forecast", "walk-forward ARIMA/SARIMAX skill"),
         ("thresholds", "simulate what the acceptance bar detects and lets through"),
         ("derivs", "do perpetual funding/open-interest signals predict BTC (development data)"),
+        ("classical", "ten pre-registered long/flat rules on the full daily history"),
         ("derivs-confirm", "confirm the pre-registered perpetual leads on validation data"),
         ("onchain", "do on-chain metrics predict BTC (development data)"),
         ("onchain-confirm", "confirm the pre-registered on-chain leads on validation data"),
@@ -241,6 +245,9 @@ def register(sub: argparse._SubParsersAction) -> None:
             p.add_argument("--cost-bps", type=float, default=20.0, help="round-trip cost assumption")
         if name in {"derivs", "derivs-confirm", "onchain", "onchain-confirm"}:
             p.add_argument("--cost-bps", type=float, default=20.0, help="round-trip cost assumption")
+        if name == "classical":
+            p.add_argument("--fee-bps", type=float, default=5.0)
+            p.add_argument("--slippage-bps", type=float, default=5.0)
         if name == "thresholds":
             p.add_argument("--reps", type=int, default=300, help="simulated runs per table cell")
             p.add_argument("--seed", type=int, default=1)

@@ -1,15 +1,17 @@
 """The portfolio study: rules, alignment, the pre-registered decision and the report."""
 
 import argparse
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import pytest
 from conftest import lab
 from test_classical import prices
 
 from lab.backtest.engine import Costs
 from lab.cli import EXIT_OK
-from lab.data.store import EVENT_TIME, Store
+from lab.data.store import AVAILABLE_AT, EVENT_TIME, Store
 from lab.research import classical, portfolio
 
 
@@ -89,3 +91,99 @@ def test_report_end_to_end(tmp_path, capsys):
     for heading in ("## Headline numbers", "## Against the incumbent", "## Sharpe by calendar year"):
         assert heading in text
     assert portfolio.portfolio_report(store, argparse.Namespace()).startswith("# Portfolio study")
+
+
+def long_frame(seed: int) -> pd.DataFrame:
+    days = pd.date_range("2018-01-01", "2026-03-01", freq="D", tz="UTC")
+    frame = prices(len(days), seed=seed, drift=0.0008)
+    frame[EVENT_TIME] = days
+    frame[AVAILABLE_AT] = days + pd.Timedelta(days=1)
+    return frame
+
+
+def long_frames() -> tuple[pd.DataFrame, pd.DataFrame]:
+    return long_frame(11), long_frame(12)
+
+
+def make_holdout(**overrides):
+    base = {
+        "days": 500,
+        "sharpe": 1.0,
+        "sharpe_bench": 1.2,
+        "max_dd": 0.2,
+        "max_dd_bench": 0.4,
+        "cagr": 0.3,
+        "cagr_bench": 0.5,
+        "alpha_t_holdout": 0.5,
+        "alpha_t_pooled": 2.5,
+        "positive_sharpe": True,
+        "drawdown_not_worse": True,
+        "pooled_significant": True,
+        "sharpe_incumbent": 0.9,
+        "max_dd_incumbent": 0.25,
+    }
+    return portfolio.PortfolioHoldout(**{**base, **overrides})
+
+
+def test_confirmation_needs_all_three_conditions():
+    assert make_holdout().confirmed
+    assert not make_holdout(positive_sharpe=False).confirmed
+    assert not make_holdout(drawdown_not_worse=False).confirmed
+    assert not make_holdout(pooled_significant=False).confirmed
+
+
+def test_holdout_test_judges_only_the_holdout_but_uses_all_history():
+    btc, eth = long_frames()
+    result = portfolio.holdout_test(btc, eth, Costs())
+    assert result.days == int((btc[EVENT_TIME] >= portfolio.HOLDOUT_START).sum())
+    assert result.positive_sharpe == (result.sharpe > 0)
+    assert result.drawdown_not_worse == (result.max_dd <= result.max_dd_bench)
+    assert result.pooled_significant == (result.alpha_t_pooled >= portfolio.POOLED_ALPHA_T)
+    later = portfolio.holdout_test(btc, eth, Costs(), start=pd.Timestamp("2026-01-01", tz="UTC"))
+    assert later.days < result.days
+    assert later.alpha_t_pooled == pytest.approx(result.alpha_t_pooled)
+
+
+def test_the_benchmark_is_an_equal_weight_buy_and_hold():
+    btc, eth = long_frames()
+    index = portfolio.candidate_returns(btc, eth).index
+    bench = portfolio.benchmark_returns(btc, eth, index)
+    expected = (portfolio.held_returns(btc, index) + portfolio.held_returns(eth, index)) / 2
+    pd.testing.assert_series_equal(bench, expected)
+
+
+def test_holdout_text_names_the_verdict_the_incumbent_and_the_caveat():
+    confirmed = portfolio.holdout_text(make_holdout(), 10.0)
+    assert "**Confirmed**" in confirmed
+    assert "incumbent sma100+voltarget" in confirmed
+    failed = portfolio.holdout_text(make_holdout(positive_sharpe=False), 10.0)
+    assert "**Not confirmed**" in failed
+    assert "holdout Sharpe is positive: no" in failed
+    assert "cannot say whether the candidate beats the incumbent" in failed
+
+
+def test_the_holdout_command_runs_once(tmp_path, capsys):
+    store = Store(tmp_path / "data")
+    btc, eth = long_frames()
+    store.write(classical.DAILY, btc, [EVENT_TIME])
+    store.write(portfolio.ETH_DAILY, eth, [EVENT_TIME])
+    assert lab(tmp_path, "research", "portfolio-holdout") == 2  # refuses without the flag
+    assert "--confirm-one-shot" in capsys.readouterr().err
+    code = lab(tmp_path, "research", "portfolio-holdout", "--confirm-one-shot")
+    assert code in {0, 1}
+    capsys.readouterr()
+    assert (tmp_path / portfolio.RESULTS).exists()
+    records = (tmp_path / portfolio.RECORDS).read_text(encoding="utf-8").splitlines()
+    assert len(records) == 1
+    assert portfolio.CANDIDATE in records[0]
+    assert lab(tmp_path, "research", "portfolio-holdout", "--confirm-one-shot") == 2
+    assert "already run" in capsys.readouterr().err
+    assert len((tmp_path / portfolio.RECORDS).read_text(encoding="utf-8").splitlines()) == 1
+
+
+def test_the_preregistrations_are_committed_and_name_the_candidate():
+    docs = Path(__file__).resolve().parents[1] / "docs/research"
+    text = (docs / "preregistration-portfolio-holdout.md").read_text()
+    assert portfolio.CANDIDATE in text
+    assert "alpha t-statistic" in text
+    assert "btc-ensemble" in (docs / "preregistration-portfolio.md").read_text()

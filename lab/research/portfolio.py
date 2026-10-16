@@ -8,7 +8,10 @@ decision rule. The 2025+ holdout is not read here.
 from __future__ import annotations
 
 import argparse
+import json
 from collections.abc import Callable
+from datetime import UTC, datetime
+from pathlib import Path
 from typing import NamedTuple
 
 import numpy as np
@@ -16,10 +19,12 @@ import pandas as pd
 
 from lab.backtest.engine import Costs, backtest
 from lab.backtest.metrics import annualized_sharpe, deflated_sharpe, max_drawdown, sharpe
+from lab.data.cli import store_for
 from lab.data.store import EVENT_TIME, Store
-from lab.research.classical import DAILY, PER_YEAR, cagr, sma_trend, vol_target
-from lab.research.report import markdown_table
-from lab.research.split import training
+from lab.errors import LabError
+from lab.research.classical import DAILY, PER_YEAR, alpha_t, cagr, sma_trend, vol_target
+from lab.research.report import markdown_table, write_report
+from lab.research.split import HOLDOUT_START, training
 from lab.research.stress import BASE_COSTS, bootstrap
 
 ETH_DAILY = "coinbase/candles/ETH-USD/86400"
@@ -183,3 +188,119 @@ def portfolio_report(store: Store, _args: argparse.Namespace) -> str:
             markdown_table(["year", *returns.columns], yearly_rows(returns)),
         ]
     )
+
+
+# --- The one-shot holdout of the chosen candidate -------------------------------------------------------
+# Pre-registered before this code existed (docs/research/preregistration-portfolio-holdout.md).
+
+CANDIDATE = "btc+eth-ensemble"
+RECORDS = Path("docs/research/holdout-records.jsonl")
+RESULTS = Path("docs/research/results/portfolio-holdout.md")
+POOLED_ALPHA_T = 2.0
+
+
+class PortfolioHoldout(NamedTuple):
+    """The holdout comparison of the candidate with a 50/50 buy and hold, and the pre-registered verdict."""
+
+    days: int
+    sharpe: float
+    sharpe_bench: float
+    max_dd: float
+    max_dd_bench: float
+    cagr: float
+    cagr_bench: float
+    alpha_t_holdout: float
+    alpha_t_pooled: float
+    positive_sharpe: bool
+    drawdown_not_worse: bool
+    pooled_significant: bool
+    sharpe_incumbent: float
+    max_dd_incumbent: float
+
+    @property
+    def confirmed(self) -> bool:
+        """True only if all three pre-registered conditions hold."""
+        return self.positive_sharpe and self.drawdown_not_worse and self.pooled_significant
+
+
+def benchmark_returns(btc: pd.DataFrame, eth: pd.DataFrame, index: pd.Index) -> pd.Series:
+    """A 50/50 BTC and ETH buy-and-hold portfolio, rebalanced daily, without costs."""
+    return (held_returns(btc, index) + held_returns(eth, index)) / 2
+
+
+def holdout_test(
+    btc: pd.DataFrame, eth: pd.DataFrame, costs: Costs, start: pd.Timestamp = HOLDOUT_START
+) -> PortfolioHoldout:
+    """Run the candidate over all bars (so it has its history) and judge it from `start` on."""
+    returns = candidate_returns(btc, eth, costs)
+    bench = benchmark_returns(btc, eth, returns.index)
+    inside = returns.index >= start
+    mine, held, incumbent = returns[CANDIDATE][inside], bench[inside], returns[INCUMBENT][inside]
+    pooled = alpha_t(returns[CANDIDATE], bench)
+    return PortfolioHoldout(
+        len(mine),
+        annualized_sharpe(mine, PER_YEAR),
+        annualized_sharpe(held, PER_YEAR),
+        max_drawdown(mine),
+        max_drawdown(held),
+        cagr(mine),
+        cagr(held),
+        alpha_t(mine, held),
+        pooled,
+        annualized_sharpe(mine, PER_YEAR) > 0,
+        max_drawdown(mine) <= max_drawdown(held),
+        pooled >= POOLED_ALPHA_T,
+        annualized_sharpe(incumbent, PER_YEAR),
+        max_drawdown(incumbent),
+    )
+
+
+def holdout_text(result: PortfolioHoldout, costs_bps: float) -> str:
+    """The report for one holdout run."""
+    verdict = "**Confirmed**" if result.confirmed else "**Not confirmed**"
+    rows = [
+        ["Sharpe (annualised)", result.sharpe, result.sharpe_bench, result.sharpe_incumbent],
+        ["max drawdown", result.max_dd, result.max_dd_bench, result.max_dd_incumbent],
+        ["CAGR", result.cagr, result.cagr_bench, "-"],
+    ]
+    checks = [
+        ("holdout Sharpe is positive", result.positive_sharpe),
+        ("holdout drawdown is no worse than the 50/50 buy and hold's", result.drawdown_not_worse),
+        (f"pooled alpha t against that benchmark is at least {POOLED_ALPHA_T:g}", result.pooled_significant),
+    ]
+    return "\n\n".join(
+        [
+            f"# One-shot holdout: {CANDIDATE}",
+            f"Run once on {result.days} daily bars from {HOLDOUT_START:%Y-%m-%d}, "
+            f"with {costs_bps:g} bps per side in costs. The candidate and the three conditions were fixed "
+            "before the holdout was read (`docs/research/preregistration-portfolio-holdout.md`).",
+            f"{verdict}: " + "; ".join(f"{name}: {'yes' if ok else 'no'}" for name, ok in checks) + ".",
+            markdown_table(["measure", CANDIDATE, "50/50 buy and hold", "incumbent sma100+voltarget"], rows),
+            f"Alpha t against the benchmark: holdout only {result.alpha_t_holdout:.2f}, "
+            f"pooled over the whole history {result.alpha_t_pooled:.2f}. The incumbent column is a "
+            "comparison, not a test: its own holdout was spent earlier. A holdout of this length can only "
+            "detect a large difference, so it cannot say whether the candidate beats the incumbent.",
+        ]
+    )
+
+
+def cmd_holdout(root: Path, args: argparse.Namespace) -> int:
+    """Run the chosen candidate once on the holdout; refuses a second run."""
+    if not args.confirm_one_shot:
+        raise LabError("the holdout can be run once; pass --confirm-one-shot to run it")
+    records = root / RECORDS
+    if records.exists() and any(
+        CANDIDATE in line for line in records.read_text(encoding="utf-8").splitlines()
+    ):
+        raise LabError(f"the holdout was already run for {CANDIDATE}; see {RESULTS}")
+    store = store_for(root, args)
+    frames = [store.read(name) for name in (DAILY, ETH_DAILY)]
+    for frame in frames:
+        frame[EVENT_TIME] = pd.to_datetime(frame[EVENT_TIME])
+    result = holdout_test(frames[0], frames[1], Costs(args.fee_bps, args.slippage_bps))
+    write_report(root / RESULTS, holdout_text(result, args.fee_bps + args.slippage_bps) + "\n")
+    record = {"candidate": CANDIDATE, "ran_at": datetime.now(UTC).isoformat(), "confirmed": result.confirmed}
+    records.parent.mkdir(parents=True, exist_ok=True)
+    with records.open("a", encoding="utf-8") as f:
+        f.write(json.dumps({**record, **result._asdict()}, sort_keys=True) + "\n")
+    return 0 if result.confirmed else 1

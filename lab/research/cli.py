@@ -15,6 +15,7 @@ from lab.research import forecast, leads, regime, timeframe
 from lab.research.classical import classical_report, cmd_holdout
 from lab.research.derivs_report import derivs_confirm_report, derivs_report
 from lab.research.onchain_report import onchain_confirm_report, onchain_report
+from lab.research.portfolio import cmd_holdout as cmd_portfolio_holdout
 from lab.research.portfolio import portfolio_report
 from lab.research.report import markdown_table, write_report
 from lab.research.split import HOLDOUT_START, training
@@ -270,3 +271,12 @@ def register(sub: argparse._SubParsersAction) -> None:
     )
     holdout.add_argument("--fee-bps", type=float, default=5.0)
     holdout.add_argument("--slippage-bps", type=float, default=5.0)
+    portfolio_holdout = cmds.add_parser(
+        "portfolio-holdout", help="run the chosen btc+eth-ensemble candidate once on the holdout"
+    )
+    portfolio_holdout.set_defaults(func=cmd_portfolio_holdout)
+    portfolio_holdout.add_argument(
+        "--confirm-one-shot", action="store_true", help="acknowledge it can be run only once"
+    )
+    portfolio_holdout.add_argument("--fee-bps", type=float, default=5.0)
+    portfolio_holdout.add_argument("--slippage-bps", type=float, default=5.0)

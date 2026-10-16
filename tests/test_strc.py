@@ -10,6 +10,7 @@ from test_classical import prices
 
 from lab.cli import EXIT_OK
 from lab.data.store import AVAILABLE_AT, EVENT_TIME, Store
+from lab.paper import cli as paper_cli
 from lab.research import banking, classical, improve, portfolio, strc
 
 BANK_50 = next(rule for rule in banking.RULES if rule.name == "bank-50")
@@ -98,3 +99,35 @@ def test_report_end_to_end(tmp_path, capsys):
     assert "## Context, added after" in text
     assert text.count("bank-50") == 3
     assert strc.strc_report(store, argparse.Namespace()).startswith("# Banking into STRC")
+
+
+def watch_frame():
+    closes = [100.0, 99.0, 98.0, 97.0, 96.0, 94.0, 95.0]
+    frame = strc_frame(7, closes)
+    frame["close"] = closes
+    frame["dividend"] = [0.0, 0.85, 0.0, 0.0, 0.0, 0.0, 0.0]
+    return frame
+
+
+def test_the_watch_note_reports_the_close_the_week_the_drawdown_and_the_dividend():
+    frame = watch_frame()
+    note = strc.watch_text(frame, frame[AVAILABLE_AT].iloc[-1])
+    assert "watch-only" in note
+    assert "Last close 95.00" in note
+    assert "-4.0% over five trading days" in note  # 95 against 99 five days earlier
+    assert "-5.0% from its highest close (100.00)" in note
+    assert "lowest close 94.00" in note
+    assert "1 closes below 95" in note
+    assert "last dividend 0.85 per share on" in note
+    frame["dividend"] = 0.0
+    assert "no dividend recorded" in strc.watch_text(frame, frame[AVAILABLE_AT].iloc[-1])
+    assert "not enough stored days" in strc.watch_text(frame, frame[AVAILABLE_AT].iloc[2])
+
+
+def test_the_watch_command_needs_stored_prices_then_prints_the_note(tmp_path, capsys):
+    assert lab(tmp_path, "paper", "watch") == paper_cli.EXIT_WAITING
+    assert "no stored prices yet" in capsys.readouterr().out
+    store = Store(tmp_path / "data")
+    store.write(strc.STRC_DATASET, watch_frame(), [EVENT_TIME])
+    assert lab(tmp_path, "paper", "watch") == EXIT_OK
+    assert "STRC watch (watch-only" in capsys.readouterr().out

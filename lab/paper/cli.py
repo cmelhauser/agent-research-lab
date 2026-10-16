@@ -8,13 +8,13 @@ from pathlib import Path
 from lab.backtest.engine import Costs
 from lab.data.cli import make_client, now, store_for
 from lab.errors import DataError
-from lab.paper import report, runner
+from lab.paper import report, runner, shadow
 
 EXIT_OK, EXIT_WAITING = 0, 1
 
 
-def cmd_run(root: Path, args: argparse.Namespace) -> int:
-    """Make today's decision if it hasn't been made yet (safe to run every hour)."""
+def run_incumbent(root: Path, args: argparse.Namespace) -> int:
+    """Make the incumbent's decision if it hasn't been made yet."""
     store = store_for(root, args)
     try:
         result = runner.run_once(root, store, make_client(), now(), (args.fee_bps, args.slippage_bps))
@@ -33,9 +33,42 @@ def cmd_run(root: Path, args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def run_shadow(root: Path, args: argparse.Namespace) -> int:
+    """Make the shadow account's decision for both assets if it hasn't been made yet."""
+    store = store_for(root, args)
+    try:
+        result = shadow.run_shadow(root, store, make_client(), now(), (args.fee_bps, args.slippage_bps))
+    except DataError as e:
+        print(f"paper shadow: {e}")
+        return EXIT_WAITING
+    if result.status != "decided":
+        print(f"paper shadow: {result.status}")
+        return EXIT_OK if result.status.startswith("already") else EXIT_WAITING
+    targets = ", ".join(f"{p} {t:.3f}" for p, t in result.targets.items())
+    print(
+        f"paper shadow: decided target exposures {targets}; "
+        f"{len(result.fills)} trades; equity {result.equity:,.2f}"
+    )
+    return EXIT_OK
+
+
+def cmd_run(root: Path, args: argparse.Namespace) -> int:
+    """Make today's decision if it hasn't been made yet (safe to run every hour)."""
+    codes = []
+    if args.account in {"incumbent", "all"}:
+        codes.append(run_incumbent(root, args))
+    if args.account in {"shadow", "all"}:
+        codes.append(run_shadow(root, args))
+    return max(codes)
+
+
 def cmd_report(root: Path, args: argparse.Namespace) -> int:
-    """Print how the paper account is doing and whether it tracks the backtest."""
-    print(report.drift_report(root, store_for(root, args), Costs(args.fee_bps, args.slippage_bps)))
+    """Print how the paper account(s) are doing and whether they track the backtest."""
+    store, costs = store_for(root, args), Costs(args.fee_bps, args.slippage_bps)
+    if args.account in {"incumbent", "all"}:
+        print(report.drift_report(root, store, costs))
+    if args.account in {"shadow", "all"}:
+        print(shadow.shadow_report(root, store, costs))
     return EXIT_OK
 
 
@@ -50,5 +83,8 @@ def register(sub: argparse._SubParsersAction) -> None:
     ):
         p = cmds.add_parser(name, help=help_text)
         p.set_defaults(func=func)
+        p.add_argument(
+            "--account", choices=("incumbent", "shadow", "all"), default="incumbent", help="which account(s)"
+        )
         p.add_argument("--fee-bps", type=float, default=5.0)
         p.add_argument("--slippage-bps", type=float, default=5.0)

@@ -30,8 +30,8 @@ scripts/check.sh [lint|test]                                 # every gate (or ha
 .venv/bin/lab data <source> --help                         # coinbase-candles, coinbase-perp, coinbase-intx-funding, binance-{klines,funding,metrics}, defillama-stablecoins, coinmetrics-mcap, coinmetrics-onchain, coingecko-global, fred, record
 scripts/backfill.sh                                        # full historical backfill (slow; safe to re-run)
 scripts/install-recorder.sh [--uninstall]                  # hourly launchd recorder for snapshots that can't be backfilled
-.venv/bin/lab paper run | report                           # paper trading: simulated account following sma100+voltarget
-scripts/install-paper.sh [--uninstall]                     # hourly launchd job that runs `lab paper run`
+.venv/bin/lab paper run|report [--account incumbent|shadow|all]  # paper trading: simulated accounts (incumbent sma100+voltarget; shadow btc+eth-ensemble)
+scripts/install-paper.sh [--uninstall]                     # hourly launchd job that runs `lab paper run --account all`
 ```
 
 To train an agent, use the `/train-agent <name>` skill (`.claude/skills/train-agent/SKILL.md`). It runs builder rounds, the `check-diff` audit, a commit, and `lab eval` until `lab train status` says stop, then a red-team review.
@@ -108,7 +108,8 @@ Test ids must be deterministic for xdist: give `parametrize` cases explicit `ids
 ## Paper trading (`lab/paper/`)
 
 - **No orders, no keys.** A simulated spot broker (`broker.py`: fees and slippage on every fill) follows the pre-selected rule `sma100+voltarget` against Coinbase's public daily candles and ticker (`runner.py`). It decides at most once per UTC day, after the previous day's candle has closed, from closed bars only; running it every hour (`scripts/install-paper.sh`, launchd, minute 20) is safe and idempotent.
-- **The account lives in `paper/sma100-voltarget/`** (`state.json`, append-only `trades.jsonl` and `equity.jsonl`), which is gitignored because the launchd job rewrites it; copy snapshots into `docs/research/results/` when reporting. Do not hand-edit it.
+- **A shadow account** (`shadow.py`, `paper/btc-eth-ensemble/`) follows `btc+eth-ensemble` (half the capital on BTC-USD and half on ETH-USD, averaged SMA windows) next to the incumbent's, from the day it first runs. `lab paper run --account all` (what `scripts/paper.sh` runs) makes both decisions; the default account is the incumbent only.
+- **The incumbent's account lives in `paper/sma100-voltarget/`** (`state.json`, append-only `trades.jsonl` and `equity.jsonl`), which is gitignored because the launchd job rewrites it; copy snapshots into `docs/research/results/` when reporting. Do not hand-edit it.
 - `lab paper report` compares the paper equity with the rule's backtest from the same start date and flags a gap above two percentage points as DRIFT. Plan: four to eight weeks of paper trading before real money is even discussed, and real trading needs the owner's explicit approval, position limits and a kill switch.
 
 ## Backtests and trading agents (`lab/backtest/`)

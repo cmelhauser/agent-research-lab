@@ -1,6 +1,7 @@
 """Paper trading: simulated broker, once-a-day runner, drift report and command line."""
 
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -13,8 +14,8 @@ from lab.cli import EXIT_OK
 from lab.data.http import HttpClient
 from lab.data.store import AVAILABLE_AT, EVENT_TIME, Store, utc
 from lab.errors import DataError
-from lab.paper import broker, cli, report, runner
-from lab.research import classical
+from lab.paper import broker, cli, report, runner, shadow
+from lab.research import classical, portfolio
 
 NOW = datetime(2026, 3, 1, 0, 20, tzinfo=UTC)
 COSTS = (5.0, 5.0)
@@ -229,3 +230,186 @@ def test_a_feed_with_no_new_candles_still_decides_from_the_stored_history(world)
     silent = FakeClient(lambda url, params: {"price": "150.0"} if url.endswith("/ticker") else [])
     result = runner.run_once(root, store, silent, NOW, COSTS)
     assert result.status == "decided"
+
+
+# --- The shadow account: btc+eth-ensemble ------------------------------------------------------------------
+
+
+def eth_frame(last_day: str, close: np.ndarray) -> pd.DataFrame:
+    return daily_frame(last_day, close).assign(product="ETH-USD")
+
+
+def two_markets(btc: pd.DataFrame, eth: pd.DataFrame, btc_price: float, eth_price: float):
+    """A fake Coinbase serving both products' candles and tickers."""
+
+    def route(url, params):
+        product = "ETH-USD" if "ETH-USD" in url else "BTC-USD"
+        frame, price = (eth, eth_price) if product == "ETH-USD" else (btc, btc_price)
+        if url.endswith("/ticker"):
+            return {"price": str(price)}
+        start, end = pd.Timestamp(params["start"]), pd.Timestamp(params["end"])
+        inside = frame[(frame[EVENT_TIME] >= start) & (frame[EVENT_TIME] < end)]
+        return [
+            [int(t.timestamp()), r.low, r.high, r.open, r.close, r.volume]
+            for t, r in zip(inside[EVENT_TIME], inside.itertuples(), strict=True)
+        ]
+
+    return FakeClient(route)
+
+
+@pytest.fixture
+def shadow_world(tmp_path):
+    store = Store(tmp_path / "data")
+    btc = daily_frame("2026-02-27", closes())
+    eth = eth_frame("2026-02-27", closes() * 0.5)
+    store.write(classical.DAILY, btc, ["product", "granularity", EVENT_TIME])
+    store.write(portfolio.ETH_DAILY, eth, ["product", "granularity", EVENT_TIME])
+    return tmp_path, store, btc, eth
+
+
+def with_next_day(frame: pd.DataFrame, product: str, factor: float) -> pd.DataFrame:
+    close = np.append(frame["close"].to_numpy(), frame["close"].iloc[-1] * factor)
+    row = daily_frame("2026-02-28", close).assign(product=product).iloc[[-1]]
+    return pd.concat([frame, row], ignore_index=True)
+
+
+def test_shadow_first_run_trades_both_legs_and_logs(shadow_world):
+    root, store, btc, eth = shadow_world
+    btc2, eth2 = with_next_day(btc, "BTC-USD", 1.02), with_next_day(eth, "ETH-USD", 1.02)
+    result = shadow.run_shadow(root, store, two_markets(btc2, eth2, 150.0, 75.0), NOW, COSTS)
+    assert result.status == "decided"
+    assert set(result.targets) == {"BTC-USD", "ETH-USD"}
+    assert len(result.fills) == 2
+    path = runner.folder(root, portfolio.CANDIDATE)
+    state = shadow.load_state(path)
+    assert state.last_decision == "2026-03-01"
+    assert state.legs["BTC-USD"]["coin"] > 0
+    assert len(runner.read_log(path, "trades.jsonl")) == 2
+    assert {row["asset"] for row in runner.read_log(path, "trades.jsonl")} == {"BTC-USD", "ETH-USD"}
+    assert len(runner.read_log(path, "equity.jsonl")) == 1
+    again = shadow.run_shadow(
+        root, store, two_markets(btc2, eth2, 150.0, 75.0), NOW + timedelta(hours=2), COSTS
+    )
+    assert again.status == "already decided today"
+    assert len(runner.read_log(path, "equity.jsonl")) == 1
+
+
+def test_shadow_waits_when_either_asset_is_missing_yesterday(shadow_world):
+    root, store, btc, eth = shadow_world
+    btc2 = with_next_day(btc, "BTC-USD", 1.02)  # ETH has no candle for yesterday
+    result = shadow.run_shadow(root, store, two_markets(btc2, eth, 150.0, 75.0), NOW, COSTS)
+    assert result.status == "yesterday's ETH-USD candle is not available yet"
+    assert shadow.load_state(runner.folder(root, portfolio.CANDIDATE)) is None
+
+
+def test_shadow_report_needs_two_days_then_tracks_the_backtest(shadow_world):
+    root, store, btc, eth = shadow_world
+    assert "Not enough days" in shadow.shadow_report(root, store, Costs())
+    btc1, eth1 = with_next_day(btc, "BTC-USD", 1.02), with_next_day(eth, "ETH-USD", 1.02)
+    shadow.run_shadow(
+        root,
+        store,
+        two_markets(btc1, eth1, float(btc1["close"].iloc[-1]), float(eth1["close"].iloc[-1])),
+        NOW,
+        COSTS,
+    )
+    day2 = [
+        pd.concat(
+            [
+                f,
+                daily_frame("2026-03-01", np.append(f["close"].to_numpy(), f["close"].iloc[-1] * 1.01))
+                .assign(product=p)
+                .iloc[[-1]],
+            ],
+            ignore_index=True,
+        )
+        for f, p in ((btc1, "BTC-USD"), (eth1, "ETH-USD"))
+    ]
+    market2 = two_markets(
+        day2[0], day2[1], float(day2[0]["close"].iloc[-1]), float(day2[1]["close"].iloc[-1])
+    )
+    shadow.run_shadow(root, store, market2, NOW + timedelta(days=1), COSTS)
+    text = shadow.shadow_report(root, store, Costs(5.0, 5.0))
+    assert "Started 2026-03-01" in text
+    assert "days logged | 2" in text
+    assert "tracking the backtest" in text
+
+
+def test_shadow_report_flags_drift(shadow_world):
+    root, store, _, _ = shadow_world
+    path = runner.folder(root, portfolio.CANDIDATE)
+    runner.save_state(
+        path, shadow.ShadowState(portfolio.CANDIDATE, "2026-02-20", 10_000.0, last_decision="2026-02-27")
+    )
+    for date, equity in (("2026-02-20", 10_000.0), ("2026-02-27", 6_000.0)):
+        runner.append(path, "equity.jsonl", {"date": date, "equity": equity, "prices": {}, "targets": {}})
+    assert "DRIFT" in shadow.shadow_report(root, store, Costs())
+    # Dates the backtest has no bars for yet cannot be compared and are not flagged.
+    other = runner.folder(root / "other", portfolio.CANDIDATE)
+    runner.save_state(
+        other, shadow.ShadowState(portfolio.CANDIDATE, "2026-03-05", 10_000.0, last_decision="2026-03-06")
+    )
+    for date in ("2026-03-05", "2026-03-06"):
+        runner.append(other, "equity.jsonl", {"date": date, "equity": 9_000.0, "prices": {}, "targets": {}})
+    assert "tracking the backtest" in shadow.shadow_report(root / "other", store, Costs())
+
+
+def test_command_line_runs_and_reports_both_accounts(shadow_world, monkeypatch, capsys):
+    root, _, btc, eth = shadow_world
+    btc2, eth2 = with_next_day(btc, "BTC-USD", 1.02), with_next_day(eth, "ETH-USD", 1.02)
+    monkeypatch.setattr(cli, "make_client", lambda: two_markets(btc2, eth2, 150.0, 75.0))
+    monkeypatch.setattr(cli, "now", lambda: NOW)
+    assert lab(root, "paper", "run", "--account", "all") == EXIT_OK
+    out = capsys.readouterr().out
+    assert "paper: decided target exposure" in out
+    assert "paper shadow: decided target exposures" in out
+    assert lab(root, "paper", "run", "--account", "all") == EXIT_OK
+    assert "paper shadow: already decided today" in capsys.readouterr().out
+    assert lab(root, "paper", "report", "--account", "all") == EXIT_OK
+    assert capsys.readouterr().out.count("Not enough days") == 2
+    assert lab(root, "paper", "run", "--account", "shadow") == EXIT_OK  # only the shadow account
+
+
+def test_command_line_shadow_waits_without_data_and_reports_errors(shadow_world, monkeypatch, capsys):
+    root, _, btc, eth = shadow_world
+    monkeypatch.setattr(cli, "now", lambda: NOW)
+    monkeypatch.setattr(cli, "make_client", lambda: two_markets(btc, eth, 150.0, 75.0))
+    assert lab(root, "paper", "run", "--account", "shadow") == cli.EXIT_WAITING
+    assert "paper shadow: yesterday's BTC-USD candle is not available yet" in capsys.readouterr().out
+    btc2, eth2 = with_next_day(btc, "BTC-USD", 1.02), with_next_day(eth, "ETH-USD", 1.02)
+
+    def junk(url, params):
+        return (
+            {"nope": 1}
+            if url.endswith("/ticker")
+            else two_markets(btc2, eth2, 1.0, 1.0).get_json(url, params)
+        )
+
+    monkeypatch.setattr(cli, "make_client", lambda: FakeClient(junk))
+    assert lab(root, "paper", "run", "--account", "shadow") == cli.EXIT_WAITING
+    assert "paper shadow: coinbase ticker" in capsys.readouterr().out
+
+
+def test_the_launcher_runs_both_accounts():
+    script = (Path(__file__).resolve().parents[1] / "scripts" / "paper.sh").read_text(encoding="utf-8")
+    assert "paper run --account all" in script
+
+
+def test_a_falling_asset_leaves_its_leg_in_cash(tmp_path):
+    store = Store(tmp_path / "data")
+    btc = daily_frame("2026-02-27", closes())
+    eth = eth_frame("2026-02-27", closes(kind="down"))
+    store.write(classical.DAILY, btc, ["product", "granularity", EVENT_TIME])
+    store.write(portfolio.ETH_DAILY, eth, ["product", "granularity", EVENT_TIME])
+    btc2, eth2 = with_next_day(btc, "BTC-USD", 1.02), with_next_day(eth, "ETH-USD", 0.99)
+    result = shadow.run_shadow(tmp_path, store, two_markets(btc2, eth2, 150.0, 30.0), NOW, COSTS)
+    assert result.targets["ETH-USD"] == 0.0
+    assert len(result.fills) == 1  # only the BTC leg traded
+    state = shadow.load_state(runner.folder(tmp_path, portfolio.CANDIDATE))
+    assert state.legs["ETH-USD"] == {"cash": 5_000.0, "coin": 0.0}
+
+
+def test_the_shadow_report_can_be_printed_on_its_own(shadow_world, capsys):
+    root, _, _, _ = shadow_world
+    assert lab(root, "paper", "report", "--account", "shadow") == EXIT_OK
+    assert capsys.readouterr().out.count("Not enough days") == 1

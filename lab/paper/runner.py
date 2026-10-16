@@ -89,21 +89,23 @@ def read_log(path: Path, name: str) -> list[dict]:
     )
 
 
-def refresh_daily(store: Store, client: HttpClient, now: datetime) -> pd.DataFrame:
+def refresh_daily(
+    store: Store, client: HttpClient, now: datetime, product: str = PRODUCT, dataset: str = DAILY
+) -> pd.DataFrame:
     """Fetch the latest closed daily candles into the store and return the whole history."""
     end = pd.Timestamp(now).tz_convert("UTC").normalize()
     request = CandleRequest(
-        PRODUCT, 86400, (end - timedelta(days=REFRESH_DAYS)).to_pydatetime(), end.to_pydatetime()
+        product, 86400, (end - timedelta(days=REFRESH_DAYS)).to_pydatetime(), end.to_pydatetime()
     )
     fresh = spot_candles(client, request, now)
     if not fresh.empty:
-        store.write(DAILY, fresh, CANDLE_KEY)
-    return store.read(DAILY)
+        store.write(dataset, fresh, CANDLE_KEY)
+    return store.read(dataset)
 
 
-def live_price(client: HttpClient) -> float:
-    """The latest traded BTC-USD price from Coinbase's public ticker."""
-    body = client.get_json(f"{EXCHANGE_API}/products/{PRODUCT}/ticker")
+def live_price(client: HttpClient, product: str = PRODUCT) -> float:
+    """The latest traded price of `product` from Coinbase's public ticker."""
+    body = client.get_json(f"{EXCHANGE_API}/products/{product}/ticker")
     try:
         price = float(body["price"])
     except (KeyError, TypeError, ValueError) as e:

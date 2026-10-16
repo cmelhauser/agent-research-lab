@@ -131,3 +131,37 @@ def test_the_watch_command_needs_stored_prices_then_prints_the_note(tmp_path, ca
     store.write(strc.STRC_DATASET, watch_frame(), [EVENT_TIME])
     assert lab(tmp_path, "paper", "watch") == EXIT_OK
     assert "STRC watch (watch-only" in capsys.readouterr().out
+
+
+def test_rebalanced_portfolios_restore_their_weights_each_quarter():
+    index = pd.date_range("2020-01-01", "2020-07-31", freq="D", tz="UTC")
+    frame = pd.DataFrame({"a": 0.0, "b": 0.0}, index=index)
+    frame.loc[index < "2020-02-01", "a"] = 0.01  # only a rises, in January
+    both = strc.rebalanced(frame, {"a": 0.5, "b": 0.5})
+    assert (1.0 + both).prod() == pytest.approx(1.0 + 0.5 * ((1.01**31) - 1.0))
+    alone = strc.rebalanced(frame, {"a": 1.0})
+    assert (1.0 + alone).prod() == pytest.approx(1.01**31)
+    # After the March quarter end the weights are 50/50 again, so a later rise in b adds half of itself.
+    later = frame.copy()
+    later.loc[index >= "2020-04-01", "b"] = 0.001
+    split = strc.rebalanced(later, {"a": 0.5, "b": 0.5})
+    assert (1.0 + split.loc["2020-04-01":]).prod() > 1.0
+
+
+def test_core_rows_cover_every_portfolio_and_order_by_risk():
+    index = pd.date_range("2020-01-01", periods=400, freq="D", tz="UTC")
+    rng = np.random.default_rng(0)
+    returns = pd.DataFrame(
+        {
+            "sleeve": rng.normal(0.0005, 0.02, 400),
+            "cash": 0.0001,
+            "strc": rng.normal(0.0004, 0.005, 400),
+        },
+        index=index,
+    )
+    rows = strc.core_rows(returns, returns["cash"])
+    assert [r[0] for r in rows] == [name for name, _ in strc.CORE_PORTFOLIOS]
+    assert all(len(r) == 6 for r in rows)
+    vols = {r[0]: r[3] for r in rows}
+    assert vols["sleeve only"] > vols["50/50 sleeve and cash"]  # cash lowers volatility
+    assert vols["sleeve only"] > vols["STRC only"]

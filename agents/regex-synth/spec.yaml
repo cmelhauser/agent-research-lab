@@ -1,0 +1,27 @@
+name: regex-synth
+goal: >
+  Write a regular expression from examples. synth(positives, negatives) takes two lists of strings: strings
+  the pattern must match and strings it must not, and returns a Python regular-expression pattern (a
+  string). It is applied with re.fullmatch, so it must match the whole string. The hidden target languages
+  are sequences of the kinds of piece found in formats such as phone numbers, dates, ids, versions and
+  file names: runs of digits, lowercase or uppercase letters of a varying length, fixed text, and a
+  choice between a few separator characters. The examples show the shortest and longest runs but not every
+  length in between. The grader checks the pattern on about 200 hidden strings: members of the language
+  (including ones shorter and longer than most examples) and near-misses (a character deleted, inserted,
+  replaced or swapped, a run too long or too short, wrong characters in a run), and counts a case as
+  solved only if every one is classified correctly, so a pattern that merely lists the positives fails.
+  A pattern must compile, be under 300 characters, and finish each match within 0.2 seconds. Handle
+  languages the examples do not show.
+primary_metric: solve_rate
+acceptance:
+  - metric: solve_rate
+    op: ">="
+    threshold: 0.85
+  - metric: mean_accuracy
+    op: ">="
+    threshold: 0.98
+budget:
+  max_parallel: 1
+  max_iterations: 6
+  plateau_patience: 2
+eval_timeout_s: 600

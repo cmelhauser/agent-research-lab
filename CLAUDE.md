@@ -103,7 +103,7 @@ Test ids must be deterministic for xdist: give `parametrize` cases explicit `ids
 
 - Ten textbook long/flat rules on Coinbase daily BTC (SMA trend 50/100/200, time-series momentum 30/90/180, volatility targeting, and trend times volatility targeting), fixed in advance and all counted as trials, over the full 9.4 years before the holdout. Few trials over a long history is the lever the acceptance-bar simulations point to. Run `lab research classical`; the bars are Deflated Sharpe at least 0.75, Sharpe at least buy and hold's, drawdown at most half of buy and hold's.
 
-- Portfolio study (`lab/research/portfolio.py`, `lab research portfolio`): three candidates (averaged SMA windows, BTC+ETH, both) against the incumbent under a decision rule written down first in `docs/research/preregistration-portfolio.md`. `btc+eth-ensemble` qualified on pre-2025 data; the 2025+ holdout is still unread for it.
+- Portfolio study (`lab/research/portfolio.py`, `lab research portfolio`): three candidates (averaged SMA windows, BTC+ETH, both) against the incumbent under a decision rule written down first in `docs/research/preregistration-portfolio.md`. `btc+eth-ensemble` qualified on pre-2025 data and then passed its one-shot 2025+ holdout (`lab research portfolio-holdout`, spent: do not retune it; pre-registered in `docs/research/preregistration-portfolio-holdout.md`). A survey of what practitioners do is in `docs/research/daily-bots-survey.md`.
 
 ## Paper trading (`lab/paper/`)
 

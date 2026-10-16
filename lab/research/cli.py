@@ -17,6 +17,7 @@ from lab.research.basket import basket_report
 from lab.research.classical import classical_report, cmd_holdout
 from lab.research.derivs_report import derivs_confirm_report, derivs_report
 from lab.research.ensemble import ensemble_report
+from lab.research.ensemble_holdout import cmd_holdout as cmd_ensemble_holdout
 from lab.research.ensemble_two import ensemble_two_report
 from lab.research.improve import improvements_report
 from lab.research.moments import moments_report
@@ -321,3 +322,10 @@ def register(sub: argparse._SubParsersAction) -> None:
     )
     portfolio_holdout.add_argument("--fee-bps", type=float, default=5.0)
     portfolio_holdout.add_argument("--slippage-bps", type=float, default=5.0)
+    ensemble_holdout = cmds.add_parser(
+        "ensemble-holdout", help="run dollar-weak and nfci-easing once on the 2025+ holdout"
+    )
+    ensemble_holdout.set_defaults(func=cmd_ensemble_holdout)
+    ensemble_holdout.add_argument(
+        "--confirm-one-shot", action="store_true", help="acknowledge it can be run only once"
+    )

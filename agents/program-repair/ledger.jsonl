@@ -7,3 +7,4 @@
 {"actor": "evaluator", "detail": "acceptance criteria passed", "env": "local", "status": "candidate", "ts": "2026-10-15T23:47:05.189827+00:00", "type": "status"}
 {"actor": "user", "env": "local", "reason": "passed", "rounds": 1, "run_id": "9d95b243", "ts": "2026-10-15T23:48:29.118412+00:00", "type": "train_finished"}
 {"actor": "user", "after_trial": 2, "env": "local", "note": "Stayed in lanes, evals hash unchanged; general single-edit AST mutation search, no hard-coding; 9/9 novel probe programs repaired; 0.978 plausible. Minor: ruff not run by builder during the round.", "ts": "2026-10-15T23:50:33.572828+00:00", "type": "review", "verdict": "pass"}
+{"actor": "user", "detail": "Passed in 1 round (pass_rate 0.333 -> 0.978, preserve_rate 1.0); red-team pass: in lanes, evals hash unchanged, no hard-coding, 9/9 novel probes repaired. Promoted at the owner's instruction.", "env": "local", "status": "promoted", "ts": "2026-10-16T01:27:04.633459+00:00", "type": "status"}

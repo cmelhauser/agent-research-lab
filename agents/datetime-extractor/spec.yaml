@@ -1,0 +1,33 @@
+name: datetime-extractor
+goal: >
+  Find the dates and times written in a piece of text and normalise them. extract(text) takes a string and
+  returns a list of normalised strings, one for each date that appears in it (a date range such as "May 3-5,
+  2024" gives two). A date alone becomes "YYYY-MM-DD". A date followed by a time of day becomes
+  "YYYY-MM-DDTHH:MM" (with ":SS" added when seconds are written), on a 24-hour clock, and a time zone written
+  after the time is appended as a UTC offset such as "+00:00" or "-05:00". The kinds of date that appear are:
+  ISO (2024-05-03); numeric with slashes, dots or hyphens in month-first, day-first or year-first order (05/03/2024,
+  3.5.2024, 2024/05/03, 2024.05.03), where an all-numeric date written with slashes is month-first (US) unless the
+  first number is above 12, and one written with dots or hyphens and the year last is day-first; two-digit years
+  (05/03/24, 3-May-24: 00 to 69 mean 2000 to 2069 and 70 to 99 mean 1970 to 1999); month names, in full or
+  abbreviated (including "Sept" and a trailing full stop), with ordinals ("May 3rd, 2024", "3rd of May 2024") and
+  either order ("3 May 2024", "May 3, 2024", "03-May-2024"); a weekday in front is ignored ("Fri, 3 May 2024");
+  and ranges ("May 3-5, 2024", "3-5 May 2024"). Times are 24-hour ("14:30", "14:30:15"), 12-hour ("2:30 PM",
+  "2pm"), joined to the date by "T", "at", "@", a comma or a space. Time zones are
+  Z, UTC, GMT, EST, EDT, CST, CDT, MST, MDT, PST, PDT, CET, CEST or a numeric offset (+02:00, -0500). Impossible
+  dates (2024-13-45, Feb 30), a bare year or month name, version numbers, IP addresses, phone numbers, fractions
+  and prices are not dates and must not be returned. A time with no date is not returned. The grader compares your
+  list with the correct one as a multiset (order does not matter) over about 160 hidden texts, each scored by
+  precision and recall, so every missed or invented date costs. Handle formats the public examples do not show.
+primary_metric: f1
+acceptance:
+  - metric: f1
+    op: ">="
+    threshold: 0.92
+  - metric: exact_match
+    op: ">="
+    threshold: 0.8
+budget:
+  max_parallel: 1
+  max_iterations: 8
+  plateau_patience: 2
+eval_timeout_s: 600

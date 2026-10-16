@@ -13,10 +13,10 @@ from typing import NamedTuple
 
 import pandas as pd
 
-from lab.backtest.metrics import max_drawdown
+from lab.backtest.metrics import annualized_sharpe, max_drawdown
 from lab.data.store import AVAILABLE_AT, EVENT_TIME, Store
 from lab.research.banking import RULES, START_VALUE, Rule, apply_rule, quarter_ends
-from lab.research.classical import DAILY
+from lab.research.classical import DAILY, PER_YEAR
 from lab.research.improve import RATE_SERIES, daily_cash_rate
 from lab.research.portfolio import CANDIDATE, ETH_DAILY, candidate_returns
 from lab.research.report import markdown_table
@@ -118,6 +118,50 @@ def strc_tables(returns: pd.Series, cash_rate: pd.Series, strc: pd.Series) -> li
     return [markdown_table(columns, rows)]
 
 
+CORE_PORTFOLIOS = (
+    ("sleeve only", {"sleeve": 1.0}),
+    ("50/50 sleeve and cash", {"sleeve": 0.5, "cash": 0.5}),
+    ("50/50 sleeve and STRC", {"sleeve": 0.5, "strc": 0.5}),
+    ("25/75 sleeve and STRC", {"sleeve": 0.25, "strc": 0.75}),
+    ("STRC only", {"strc": 1.0}),
+)
+
+
+def rebalanced(returns: pd.DataFrame, weights: dict[str, float]) -> pd.Series:
+    """Daily returns of a portfolio restored to `weights` at each calendar quarter end."""
+    ends = quarter_ends(returns.index)
+    values = dict(weights)
+    out = []
+    for day, row in returns[list(weights)].iterrows():
+        before = sum(values.values())
+        values = {name: value * (1.0 + row[name]) for name, value in values.items()}
+        out.append(sum(values.values()) / before - 1.0)
+        if ends[day]:
+            total = sum(values.values())
+            values = {name: total * weight for name, weight in weights.items()}
+    return pd.Series(out, index=returns.index)
+
+
+def core_rows(returns: pd.DataFrame, cash_rate: pd.Series) -> list[list[object]]:
+    """Final multiple, CAGR, volatility, maximum drawdown and Sharpe of each core-satellite portfolio."""
+    rows = []
+    span = (returns.index.max() - returns.index.min()).days / 365.25
+    for name, weights in CORE_PORTFOLIOS:
+        daily = rebalanced(returns, weights)
+        growth = float((1.0 + daily).prod())
+        rows.append(
+            [
+                name,
+                growth,
+                growth ** (1 / span) - 1.0,
+                float(daily.std(ddof=1) * PER_YEAR**0.5),
+                max_drawdown(daily),
+                annualized_sharpe(daily - cash_rate.reindex(daily.index), PER_YEAR),
+            ]
+        )
+    return rows
+
+
 def per_thousand_rows(cash_rate: pd.Series, strc: pd.Series) -> list[list[object]]:
     """Context: what 1,000 USD put into each destination on the first day would have become."""
     rows = []
@@ -150,6 +194,15 @@ def strc_report(store: Store, _args: argparse.Namespace) -> str:
             *strc_tables(returns, cash_rate, strc),
             f"The sleeve ended at {float((1 + returns).prod()):.2f}x over this window, so it rarely rose "
             "above its high-water mark and very little was banked: the destination barely matters here.",
+            "## Re-evaluation with STRC treated as the safe place (the owner's assumption)",
+            "Pre-registered in `docs/research/preregistration-strc-core.md`. Weights are restored each "
+            "quarter end; costs and spreads are ignored. The assumption is the owner's: the evidence in "
+            "`docs/research/strc-notes.md` (B- parent, Bitcoin-linked, a 24% fall in June 2026) is "
+            "unchanged.",
+            markdown_table(
+                ["portfolio", "final multiple", "CAGR", "annual vol", "max drawdown", "Sharpe"],
+                core_rows(pd.DataFrame({"sleeve": returns, "cash": cash_rate, "strc": strc}), cash_rate),
+            ),
             "## Context, added after seeing how little was banked: 1,000 USD put in on the first day",
             markdown_table(
                 ["destination", "value (USD)", "return", "max drawdown"], per_thousand_rows(cash_rate, strc)

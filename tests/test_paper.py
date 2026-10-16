@@ -264,6 +264,16 @@ def shadow_world(tmp_path):
     eth = eth_frame("2026-02-27", closes() * 0.5)
     store.write(classical.DAILY, btc, ["product", "granularity", EVENT_TIME])
     store.write(portfolio.ETH_DAILY, eth, ["product", "granularity", EVENT_TIME])
+    days = pd.date_range(end="2026-02-20", periods=200, freq="D", tz="UTC")
+    index = pd.DataFrame(
+        {
+            EVENT_TIME: days,
+            AVAILABLE_AT: days + pd.Timedelta(days=1),
+            "series": "DTWEXBGS",
+            "value": np.linspace(120, 100, 200),
+        }
+    )
+    store.write("fred/DTWEXBGS", index, ["series", EVENT_TIME])
     return tmp_path, store, btc, eth
 
 
@@ -363,10 +373,13 @@ def test_command_line_runs_and_reports_both_accounts(shadow_world, monkeypatch, 
     out = capsys.readouterr().out
     assert "paper: decided target exposure" in out
     assert "paper shadow: decided target exposures" in out
+    assert "paper dollar: decided target exposures" in out
     assert lab(root, "paper", "run", "--account", "all") == EXIT_OK
-    assert "paper shadow: already decided today" in capsys.readouterr().out
+    again = capsys.readouterr().out
+    assert "paper shadow: already decided today" in again
+    assert "paper dollar: already decided today" in again
     assert lab(root, "paper", "report", "--account", "all") == EXIT_OK
-    assert capsys.readouterr().out.count("Not enough days") == 2
+    assert capsys.readouterr().out.count("Not enough days") == 3
     assert lab(root, "paper", "run", "--account", "shadow") == EXIT_OK  # only the shadow account
 
 

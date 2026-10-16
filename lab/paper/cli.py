@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 from pathlib import Path
 
 import pandas as pd
@@ -10,7 +11,7 @@ import pandas as pd
 from lab.backtest.engine import Costs
 from lab.data.cli import make_client, now, store_for
 from lab.errors import DataError
-from lab.paper import report, runner, shadow
+from lab.paper import dollar, report, runner, shadow
 from lab.research.strc import STRC_DATASET, watch_text
 
 EXIT_OK, EXIT_WAITING = 0, 1
@@ -55,6 +56,27 @@ def run_shadow(root: Path, args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def run_dollar(root: Path, args: argparse.Namespace) -> int:
+    """Make the dollar-weak account's decision for both coins if it hasn't been made yet."""
+    store = store_for(root, args)
+    key = os.environ.get("FRED_API_KEY", "")
+    try:
+        settings = dollar.Settings((args.fee_bps, args.slippage_bps), key)
+        result = dollar.run_dollar(root, store, make_client(), now(), settings)
+    except DataError as e:
+        print(f"paper dollar: {e}")
+        return EXIT_WAITING
+    if result.status != "decided":
+        print(f"paper dollar: {result.status}")
+        return EXIT_OK if result.status.startswith("already") else EXIT_WAITING
+    targets = ", ".join(f"{p} {t:.3f}" for p, t in result.targets.items())
+    print(
+        f"paper dollar: decided target exposures {targets}; "
+        f"{len(result.fills)} trades; equity {result.equity:,.2f}"
+    )
+    return EXIT_OK
+
+
 def cmd_run(root: Path, args: argparse.Namespace) -> int:
     """Make today's decision if it hasn't been made yet (safe to run every hour)."""
     codes = []
@@ -62,6 +84,8 @@ def cmd_run(root: Path, args: argparse.Namespace) -> int:
         codes.append(run_incumbent(root, args))
     if args.account in {"shadow", "all"}:
         codes.append(run_shadow(root, args))
+    if args.account in {"dollar", "all"}:
+        codes.append(run_dollar(root, args))
     return max(codes)
 
 
@@ -72,6 +96,8 @@ def cmd_report(root: Path, args: argparse.Namespace) -> int:
         print(report.drift_report(root, store, costs))
     if args.account in {"shadow", "all"}:
         print(shadow.shadow_report(root, store, costs))
+    if args.account in {"dollar", "all"}:
+        print(dollar.dollar_report(root, store, costs))
     return EXIT_OK
 
 
@@ -99,7 +125,10 @@ def register(sub: argparse._SubParsersAction) -> None:
         p = cmds.add_parser(name, help=help_text)
         p.set_defaults(func=func)
         p.add_argument(
-            "--account", choices=("incumbent", "shadow", "all"), default="incumbent", help="which account(s)"
+            "--account",
+            choices=("incumbent", "shadow", "dollar", "all"),
+            default="incumbent",
+            help="which account(s)",
         )
         p.add_argument("--fee-bps", type=float, default=5.0)
         p.add_argument("--slippage-bps", type=float, default=5.0)

@@ -16,6 +16,7 @@ from lab.research.banking import banking_report
 from lab.research.basket import basket_report
 from lab.research.classical import classical_report, cmd_holdout
 from lab.research.derivs_report import derivs_confirm_report, derivs_report
+from lab.research.diversifiers import diversifiers_report
 from lab.research.ensemble import ensemble_report
 from lab.research.ensemble_holdout import cmd_holdout as cmd_ensemble_holdout
 from lab.research.ensemble_two import ensemble_two_report
@@ -209,6 +210,7 @@ REPORTS: dict[str, Callable[[Store, argparse.Namespace], str]] = {
     "portfolio": portfolio_report,
     "improvements": improvements_report,
     "basket": basket_report,
+    "diversifiers": diversifiers_report,
     "ensemble": ensemble_report,
     "ensemble-two": ensemble_two_report,
     "moments": moments_report,
@@ -231,6 +233,7 @@ NAMES = {
     "portfolio": "portfolio-study",
     "improvements": "improvements-study",
     "basket": "basket-study",
+    "diversifiers": "diversifiers-study",
     "ensemble": "ensemble-study",
     "ensemble-two": "ensemble-two-study",
     "moments": "moments-study",
@@ -278,6 +281,10 @@ def register(sub: argparse._SubParsersAction) -> None:
             "pre-registered: Kalman trend, regime switching, Hurst and lead-lag against the candidate",
         ),
         ("banking", "pre-registered simulation: banking part of the gains each quarter"),
+        (
+            "diversifiers",
+            "pre-registered: ETF sleeves (gold, bonds, managed futures) to diversify the crypto bucket",
+        ),
         ("ensemble", "pre-registered: four new signal agents and an ensemble against the shadow candidate"),
         (
             "ensemble-two",

@@ -8,6 +8,8 @@ the trading day, which can only delay a feature, never leak one early.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
 import pandas as pd
 
 from lab.data.http import HttpClient
@@ -16,27 +18,36 @@ from lab.errors import DataError
 
 CHART_API = "https://query1.finance.yahoo.com/v8/finance/chart"
 DAILY_LAG = pd.Timedelta(days=1)
+DAY_SECONDS = 86_400
 KEY = ["symbol", EVENT_TIME]
+FIRST_DAY = int(pd.Timestamp("2010-01-01", tz="UTC").timestamp())
 
 
-def yahoo_daily(client: HttpClient, symbol: str) -> pd.DataFrame:
-    """Daily bars, adjusted close and cash dividends for `symbol`, as far back as Yahoo has them."""
-    body = client.get_json(f"{CHART_API}/{symbol}", {"range": "max", "interval": "1d", "events": "div"})
+def dividends_on(day: pd.Series, result: dict) -> list[float]:
+    """Cash dividends per share on each of the given days (zero on days without one)."""
+    paid = pd.Series(0.0, index=day)
+    events = (result.get("events") or {}).get("dividends", {})
+    for stamp, item in events.items():
+        paid[pd.Timestamp(int(stamp), unit="s", tz="UTC").normalize()] += float(item["amount"])
+    return paid.to_numpy().tolist()
+
+
+def yahoo_daily(client: HttpClient, symbol: str, now: datetime | None = None) -> pd.DataFrame:
+    """Daily bars, adjusted close and cash dividends for `symbol` from 2010 to `now`.
+
+    An explicit period is used because `range=max` quietly returns monthly bars for long histories.
+    """
+    until = int((now or datetime.now(UTC)).timestamp()) + DAY_SECONDS
+    body = client.get_json(
+        f"{CHART_API}/{symbol}",
+        {"period1": FIRST_DAY, "period2": until, "interval": "1d", "events": "div"},
+    )
     try:
         result = body["chart"]["result"][0]
-        stamps = result["timestamp"]
-        quote = result["indicators"]["quote"][0]
-        adjusted = result["indicators"]["adjclose"][0]["adjclose"]
+        day = utc(pd.to_datetime(result["timestamp"], unit="s", utc=True).normalize())
+        quote, adjusted = result["indicators"]["quote"][0], result["indicators"]["adjclose"][0]["adjclose"]
     except (KeyError, IndexError, TypeError) as e:
         raise DataError(f"yahoo {symbol}: unexpected response {str(body)[:200]}") from e
-    day = utc(pd.to_datetime(stamps, unit="s", utc=True).normalize())
-    dividends = {
-        int(stamp): float(item["amount"])
-        for stamp, item in (result.get("events") or {}).get("dividends", {}).items()
-    }
-    paid = pd.Series(0.0, index=day)
-    for stamp, amount in dividends.items():
-        paid[pd.Timestamp(stamp, unit="s", tz="UTC").normalize()] += amount
     frame = pd.DataFrame(
         {
             EVENT_TIME: day,
@@ -48,7 +59,7 @@ def yahoo_daily(client: HttpClient, symbol: str) -> pd.DataFrame:
             "close": quote["close"],
             "adjclose": adjusted,
             "volume": quote["volume"],
-            "dividend": paid.to_numpy(),
+            "dividend": dividends_on(day, result),
         }
     )
     return frame.dropna(subset=["close", "adjclose"]).reset_index(drop=True)

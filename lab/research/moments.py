@@ -237,12 +237,15 @@ def annual_vol(returns: pd.Series) -> float:
 
 
 def judge_all(
-    returns: pd.DataFrame, names: tuple[str, ...] = VARIANTS, n_trials: int = N_TRIALS
+    returns: pd.DataFrame,
+    names: tuple[str, ...] = VARIANTS,
+    n_trials: int = N_TRIALS,
+    base: str = CANDIDATE,
 ) -> list[Judged]:
-    """Replacement and risk-reducer verdicts for every variant."""
-    base_vol = annual_vol(returns[CANDIDATE])
+    """Replacement and risk-reducer verdicts for every variant against the `base` column."""
+    base_vol = annual_vol(returns[base])
     out = []
-    for verdict in judge(returns, CANDIDATE, names, n_trials):
+    for verdict in judge(returns, base, names, n_trials):
         ratio = annual_vol(returns[verdict.name]) / base_vol
         reducer = (
             ratio <= VOL_RATIO_MAX

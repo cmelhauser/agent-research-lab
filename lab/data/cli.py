@@ -149,7 +149,7 @@ def cmd_coingecko_global(root: Path, args: argparse.Namespace) -> int:
 
 def cmd_yahoo_daily(root: Path, args: argparse.Namespace) -> int:
     """Fetch a stock's daily prices and dividends from Yahoo Finance's public chart endpoint."""
-    frame = yahoo.yahoo_daily(make_client(), args.symbol)
+    frame = yahoo.yahoo_daily(make_client(), args.symbol, now())
     return _save(store_for(root, args), f"yahoo/daily/{args.symbol}", frame, yahoo.KEY)
 
 

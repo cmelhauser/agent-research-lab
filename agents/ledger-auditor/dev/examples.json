@@ -1,0 +1,24 @@
+[
+ {
+  "ledger": "{\"ts\": \"2026-01-01T00:00:00.000000+00:00\", \"type\": \"registered\"}\n{\"ts\": \"2026-01-02T00:00:00.000000+00:00\", \"type\": \"evals_locked\", \"sha256\": \"y\"}\n{\"ts\": \"2026-01-03T00:00:00.000000+00:00\", \"type\": \"eval\", \"trial\": 1, \"passed\": false}\n",
+  "expected": []
+ },
+ {
+  "ledger": "{\"ts\": \"2026-01-01T00:00:00.000000+00:00\", \"type\": \"registered\"}\n{\"ts\": \"2026-01-02T00:00:00.000000+00:00\", \"type\": \"eval\", \"trial\": 1, \"passed\": false}\n{\"ts\": \"2026-01-03T00:00:00.000000+00:00\", \"type\": \"evals_locked\", \"sha256\": \"y\"}\n",
+  "expected": [
+   "eval_before_lock"
+  ]
+ },
+ {
+  "ledger": "{\"ts\": \"2026-01-01T00:00:00.000000+00:00\", \"type\": \"registered\"}\n{\"ts\": \"2026-01-02T00:00:00.000000+00:00\", \"type\": \"status\", \"status\": \"deployed\"}\n",
+  "expected": [
+   "illegal_transition:draft->deployed"
+  ]
+ },
+ {
+  "ledger": "{\"ts\": \"2026-01-01T00:00:00.000000+00:00\", \"type\": \"registered\"}\n{\"ts\": \"2026-01-02T00:00:00.000000+00:00\", \"type\": \"evals_locked\", \"sha256\": \"y\"}\n{\"ts\": \"2026-01-03T00:00:00.000000+00:00\", \"type\": \"eval\", \"trial\": 1, \"passed\": true}\n{\"ts\": \"2026-01-04T00:00:00.000000+00:00\", \"type\": \"eval\", \"trial\": 3, \"passed\": true}\n",
+  "expected": [
+   "trial_gap"
+  ]
+ }
+]

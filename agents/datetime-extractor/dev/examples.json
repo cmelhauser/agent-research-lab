@@ -1,0 +1,14 @@
+[
+  {"text": "Released on 2023-11-05.", "gold": ["2023-11-05"]},
+  {"text": "Backup ran at 2022-03-14T09:30:00Z and again on 2022-03-15.", "gold": ["2022-03-14T09:30:00+00:00", "2022-03-15"]},
+  {"text": "Meet on 07/04/2021.", "gold": ["2021-07-04"]},
+  {"text": "Filed 25/12/2019 by the clerk.", "gold": ["2019-12-25"]},
+  {"text": "Due March 9th, 2025 at 5 PM EST.", "gold": ["2025-03-09T17:00-05:00"]},
+  {"text": "The trip is 14 February 2020 to be confirmed.", "gold": ["2020-02-14"]},
+  {"text": "Sat, 2 Aug 2014 18:45 UTC was the last login.", "gold": ["2014-08-02T18:45+00:00"]},
+  {"text": "Version 2.4.1 was tagged 3.9.2018.", "gold": ["2018-09-03"]},
+  {"text": "The festival runs June 12-14, 2026.", "gold": ["2026-06-12", "2026-06-14"]},
+  {"text": "Call 555-867-5309 or visit in 2024.", "gold": []},
+  {"text": "Use 3/4 cup; 2024-02-30 is not a date.", "gold": []},
+  {"text": "Signed 4-Jul-76, witnessed 04.07.1976.", "gold": ["1976-07-04", "1976-07-04"]}
+]

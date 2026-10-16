@@ -188,12 +188,14 @@ def positions(variant: str, bars: pd.DataFrame, inputs: Inputs) -> pd.Series:
     return RULES[variant](bars, inputs)
 
 
-def variant_leg(variant: str, inputs: Inputs, costs: Costs, scale: float = 1.0) -> Leg:
+def variant_leg(
+    variant: str, inputs: Inputs, costs: Costs, scale: float = 1.0, rules: dict | None = None
+) -> Leg:
     """A variant's two legs combined with equal capital (positions optionally scaled down)."""
     legs = []
     for asset in ASSETS:
         bars = inputs.bars[asset]
-        position = positions(variant, bars, inputs) * scale
+        position = (rules or RULES)[variant](bars, inputs) * scale
         result = backtest(bars, position, costs)
         held = position.shift(1).fillna(0.0)
         held.index = result.returns.index
@@ -205,9 +207,15 @@ def variant_leg(variant: str, inputs: Inputs, costs: Costs, scale: float = 1.0) 
     )
 
 
-def variant_returns(inputs: Inputs, start: pd.Timestamp, costs: Costs = COSTS) -> pd.DataFrame:
+def variant_returns(
+    inputs: Inputs,
+    start: pd.Timestamp,
+    costs: Costs = COSTS,
+    rules: dict | None = None,
+    names: tuple[str, ...] = VARIANTS,
+) -> pd.DataFrame:
     """Daily returns of the candidate and every variant on common dates from `start`."""
-    legs = {name: variant_leg(name, inputs, costs) for name in (CANDIDATE, *VARIANTS)}
+    legs = {name: variant_leg(name, inputs, costs, rules=rules) for name in (CANDIDATE, *names)}
     common = legs[CANDIDATE].returns.index
     for leg in legs.values():
         common = common.intersection(leg.returns.index)
@@ -228,11 +236,13 @@ def annual_vol(returns: pd.Series) -> float:
     return float(returns.std(ddof=1) * math.sqrt(PER_YEAR))
 
 
-def judge_all(returns: pd.DataFrame) -> list[Judged]:
+def judge_all(
+    returns: pd.DataFrame, names: tuple[str, ...] = VARIANTS, n_trials: int = N_TRIALS
+) -> list[Judged]:
     """Replacement and risk-reducer verdicts for every variant."""
     base_vol = annual_vol(returns[CANDIDATE])
     out = []
-    for verdict in judge(returns, CANDIDATE, VARIANTS, N_TRIALS):
+    for verdict in judge(returns, CANDIDATE, names, n_trials):
         ratio = annual_vol(returns[verdict.name]) / base_vol
         reducer = (
             ratio <= VOL_RATIO_MAX
@@ -307,7 +317,9 @@ def predictability_rows(asset: str, bars: pd.DataFrame, start: pd.Timestamp) -> 
     return ar_skill_rows(asset, bars, start) + moment_rows(asset, bars, start)
 
 
-def deleveraged_rows(inputs: Inputs, judged: list[Judged], returns: pd.DataFrame) -> list[list[object]]:
+def deleveraged_rows(
+    inputs: Inputs, judged: list[Judged], returns: pd.DataFrame, rules: dict | None = None
+) -> list[list[object]]:
     """For each risk reducer, the candidate scaled down to the same average exposure (the diagnostic)."""
     start = returns.index.min()
     rows = []
@@ -315,9 +327,9 @@ def deleveraged_rows(inputs: Inputs, judged: list[Judged], returns: pd.DataFrame
         if not item.risk_reducer:
             continue
         name = item.verdict.name
-        held = variant_leg(name, inputs, COSTS).held.reindex(returns.index).mean()
-        base = variant_leg(CANDIDATE, inputs, COSTS).held.reindex(returns.index).mean()
-        scaled = variant_leg(CANDIDATE, inputs, COSTS, float(held / base)).returns
+        held = variant_leg(name, inputs, COSTS, rules=rules).held.reindex(returns.index).mean()
+        base = variant_leg(CANDIDATE, inputs, COSTS, rules=rules).held.reindex(returns.index).mean()
+        scaled = variant_leg(CANDIDATE, inputs, COSTS, float(held / base), rules).returns
         scaled = scaled[scaled.index >= start].reindex(returns.index)
         rows.append(
             [
@@ -359,9 +371,11 @@ def decision_text(judged: list[Judged]) -> str:
     )
 
 
-def diagnostic_text(inputs: Inputs, judged: list[Judged], returns: pd.DataFrame) -> str:
+def diagnostic_text(
+    inputs: Inputs, judged: list[Judged], returns: pd.DataFrame, rules: dict | None = None
+) -> str:
     """The comparison of each risk reducer with the candidate scaled to the same average exposure."""
-    rows = deleveraged_rows(inputs, judged, returns)
+    rows = deleveraged_rows(inputs, judged, returns, rules)
     if not rows:
         return "No variant met the risk-reducer rule, so there is nothing to compare."
     return (

@@ -5,10 +5,13 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
+import pandas as pd
+
 from lab.backtest.engine import Costs
 from lab.data.cli import make_client, now, store_for
 from lab.errors import DataError
 from lab.paper import report, runner, shadow
+from lab.research.strc import STRC_DATASET, watch_text
 
 EXIT_OK, EXIT_WAITING = 0, 1
 
@@ -72,6 +75,17 @@ def cmd_report(root: Path, args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def cmd_watch(root: Path, args: argparse.Namespace) -> int:
+    """Print a watch-only note on STRC from stored prices (fetch them with `lab data yahoo-daily`)."""
+    try:
+        frame = store_for(root, args).read(STRC_DATASET)
+    except DataError:
+        print("STRC watch: no stored prices yet (run `lab data yahoo-daily STRC`).")
+        return EXIT_WAITING
+    print(watch_text(frame, pd.Timestamp(now())))
+    return EXIT_OK
+
+
 def register(sub: argparse._SubParsersAction) -> None:
     """Add `lab paper ...` to the main parser."""
     paper = sub.add_parser("paper", help="paper trading: a simulated account following sma100+voltarget")
@@ -80,6 +94,7 @@ def register(sub: argparse._SubParsersAction) -> None:
     for name, func, help_text in (
         ("run", cmd_run, "make today's decision if it has not been made yet"),
         ("report", cmd_report, "equity, position, trades and tracking against the backtest"),
+        ("watch", cmd_watch, "a watch-only note on STRC (no position held)"),
     ):
         p = cmds.add_parser(name, help=help_text)
         p.set_defaults(func=func)

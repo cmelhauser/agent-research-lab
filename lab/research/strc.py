@@ -164,3 +164,26 @@ def strc_report(store: Store, _args: argparse.Namespace) -> str:
             "a good investment.",
         ]
     )
+
+
+def watch_text(frame: pd.DataFrame, now: pd.Timestamp) -> str:
+    """A short watch-only note on STRC from stored data: last close, week change, drawdown, dividend."""
+    known = frame[frame[AVAILABLE_AT] <= now].sort_values(EVENT_TIME).reset_index(drop=True)
+    if len(known) < 6:
+        return "STRC watch: not enough stored days yet (run `lab data yahoo-daily STRC`)."
+    close, last = known["close"], known.iloc[-1]
+    week = float(close.iloc[-1] / close.iloc[-6] - 1.0)
+    high = float(close.max())
+    paid = known[known["dividend"] > 0]
+    dividend = (
+        f"last dividend {float(paid['dividend'].iloc[-1]):.2f} per share on "
+        f"{paid[EVENT_TIME].iloc[-1]:%Y-%m-%d}"
+        if len(paid)
+        else "no dividend recorded"
+    )
+    return (
+        f"STRC watch (watch-only: no position is held and this is not advice). Last close "
+        f"{float(last['close']):.2f} on {last[EVENT_TIME]:%Y-%m-%d}; {week:+.1%} over five trading days; "
+        f"{float(close.iloc[-1] / high - 1.0):+.1%} from its highest close ({high:.2f}); lowest close "
+        f"{float(close.min()):.2f}; {int((close < 95).sum())} closes below 95; {dividend}."
+    )

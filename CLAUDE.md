@@ -30,7 +30,7 @@ scripts/check.sh [lint|test]                                 # every gate (or ha
 .venv/bin/lab data <source> --help                         # coinbase-candles, coinbase-perp, coinbase-intx-funding, binance-{klines,funding,metrics}, defillama-stablecoins, coinmetrics-mcap, coinmetrics-onchain, coingecko-global, fred, yahoo-daily, record
 scripts/backfill.sh                                        # full historical backfill (slow; safe to re-run)
 scripts/install-recorder.sh [--uninstall]                  # hourly launchd recorder for snapshots that can't be backfilled
-.venv/bin/lab paper run|report [--account incumbent|shadow|all]  # paper trading: simulated accounts (incumbent sma100+voltarget; shadow btc+eth-ensemble)
+.venv/bin/lab paper run|report|watch [--account incumbent|shadow|all]  # paper trading: simulated accounts (incumbent sma100+voltarget; shadow btc+eth-ensemble)
 scripts/install-paper.sh [--uninstall]                     # hourly launchd job that runs `lab paper run --account all`
 ```
 

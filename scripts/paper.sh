@@ -7,6 +7,6 @@ cd "$(dirname "$0")/.."
 mkdir -p data/logs
 {
   echo "== $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-  .venv/bin/lab paper run
+  .venv/bin/lab paper run --account all
   echo "paper exit=$?"
 } >> data/logs/paper.log 2>&1

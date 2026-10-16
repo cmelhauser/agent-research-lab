@@ -16,6 +16,7 @@ from lab.research.banking import banking_report
 from lab.research.basket import basket_report
 from lab.research.classical import classical_report, cmd_holdout
 from lab.research.derivs_report import derivs_confirm_report, derivs_report
+from lab.research.ensemble import ensemble_report
 from lab.research.improve import improvements_report
 from lab.research.moments import moments_report
 from lab.research.onchain_report import onchain_confirm_report, onchain_report
@@ -206,6 +207,7 @@ REPORTS: dict[str, Callable[[Store, argparse.Namespace], str]] = {
     "portfolio": portfolio_report,
     "improvements": improvements_report,
     "basket": basket_report,
+    "ensemble": ensemble_report,
     "moments": moments_report,
     "timeseries": timeseries_report,
     "banking": banking_report,
@@ -226,6 +228,7 @@ NAMES = {
     "portfolio": "portfolio-study",
     "improvements": "improvements-study",
     "basket": "basket-study",
+    "ensemble": "ensemble-study",
     "moments": "moments-study",
     "timeseries": "timeseries-study",
     "banking": "banking-simulation",
@@ -271,6 +274,7 @@ def register(sub: argparse._SubParsersAction) -> None:
             "pre-registered: Kalman trend, regime switching, Hurst and lead-lag against the candidate",
         ),
         ("banking", "pre-registered simulation: banking part of the gains each quarter"),
+        ("ensemble", "pre-registered: four new signal agents and an ensemble against the shadow candidate"),
         ("strc", "pre-registered simulation: banking into STRC instead of cash"),
         ("derivs-confirm", "confirm the pre-registered perpetual leads on validation data"),
         ("onchain", "do on-chain metrics predict BTC (development data)"),

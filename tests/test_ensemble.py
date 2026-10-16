@@ -172,7 +172,9 @@ def test_report_when_nobody_joins_and_when_an_agent_does(tmp_path, capsys, monke
     monkeypatch.setattr(
         ensemble,
         "entry_tests",
-        lambda returns: [ensemble.Entry(name, 0.9, 0.1, name == "macro-riskon") for name in ensemble.AGENTS],
+        lambda returns, *_: [
+            ensemble.Entry(name, 0.9, 0.1, name == "macro-riskon") for name in ensemble.AGENTS
+        ],
     )
     joined = ensemble.ensemble_report(store, argparse.Namespace())
     assert "## The ensemble against the candidate" in joined

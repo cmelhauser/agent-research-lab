@@ -26,7 +26,7 @@ scripts/check.sh [lint|test]                                 # every gate (or ha
 .venv/bin/lab train start|status|stop <a>  |  check-diff <a>  |  review <a> --verdict pass|fail --note ...
 .venv/bin/lab promote <a> --note "..."                     # user's decision; needs a passing review of the latest trial
 .venv/bin/lab data status                                  # datasets in data/ with rows, ranges, hashes
-.venv/bin/lab research scan|leads|regime|forecast|thresholds|derivs|derivs-confirm|onchain|onchain-confirm|classical|classical-stress  # reports -> docs/research/results/
+.venv/bin/lab research scan|leads|regime|forecast|thresholds|derivs|derivs-confirm|onchain|onchain-confirm|classical|classical-stress|portfolio  # reports -> docs/research/results/
 .venv/bin/lab data <source> --help                         # coinbase-candles, coinbase-perp, coinbase-intx-funding, binance-{klines,funding,metrics}, defillama-stablecoins, coinmetrics-mcap, coinmetrics-onchain, coingecko-global, fred, record
 scripts/backfill.sh                                        # full historical backfill (slow; safe to re-run)
 scripts/install-recorder.sh [--uninstall]                  # hourly launchd recorder for snapshots that can't be backfilled
@@ -102,6 +102,8 @@ Test ids must be deterministic for xdist: give `parametrize` cases explicit `ids
 ## Classical rules (`lab/research/classical.py`)
 
 - Ten textbook long/flat rules on Coinbase daily BTC (SMA trend 50/100/200, time-series momentum 30/90/180, volatility targeting, and trend times volatility targeting), fixed in advance and all counted as trials, over the full 9.4 years before the holdout. Few trials over a long history is the lever the acceptance-bar simulations point to. Run `lab research classical`; the bars are Deflated Sharpe at least 0.75, Sharpe at least buy and hold's, drawdown at most half of buy and hold's.
+
+- Portfolio study (`lab/research/portfolio.py`, `lab research portfolio`): three candidates (averaged SMA windows, BTC+ETH, both) against the incumbent under a decision rule written down first in `docs/research/preregistration-portfolio.md`. `btc+eth-ensemble` qualified on pre-2025 data; the 2025+ holdout is still unread for it.
 
 ## Paper trading (`lab/paper/`)
 

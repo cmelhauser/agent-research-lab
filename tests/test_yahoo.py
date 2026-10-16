@@ -59,6 +59,10 @@ def test_rows_without_a_close_are_dropped_and_the_request_names_the_symbol():
     assert len(frame) == 2
     assert client.calls[0][0].endswith("/STRC")
     assert client.calls[0][1]["events"] == "div"
+    assert (
+        client.calls[0][1]["period1"] == yahoo.FIRST_DAY
+    )  # an explicit period: range=max returns monthly bars
+    assert "range" not in client.calls[0][1]
 
 
 @pytest.mark.parametrize(

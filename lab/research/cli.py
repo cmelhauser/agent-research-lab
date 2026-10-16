@@ -17,6 +17,7 @@ from lab.research.basket import basket_report
 from lab.research.classical import classical_report, cmd_holdout
 from lab.research.derivs_report import derivs_confirm_report, derivs_report
 from lab.research.improve import improvements_report
+from lab.research.moments import moments_report
 from lab.research.onchain_report import onchain_confirm_report, onchain_report
 from lab.research.portfolio import cmd_holdout as cmd_portfolio_holdout
 from lab.research.portfolio import portfolio_report
@@ -203,6 +204,7 @@ REPORTS: dict[str, Callable[[Store, argparse.Namespace], str]] = {
     "portfolio": portfolio_report,
     "improvements": improvements_report,
     "basket": basket_report,
+    "moments": moments_report,
     "banking": banking_report,
     "derivs-confirm": derivs_confirm_report,
     "onchain": onchain_report,
@@ -220,6 +222,7 @@ NAMES = {
     "portfolio": "portfolio-study",
     "improvements": "improvements-study",
     "basket": "basket-study",
+    "moments": "moments-study",
     "banking": "banking-simulation",
     "derivs-confirm": "derivs-confirmation",
     "onchain": "onchain-signals",
@@ -256,6 +259,7 @@ def register(sub: argparse._SubParsersAction) -> None:
             "pre-registered: costs, interest on flat days, breakout signal, inverse-vol weights",
         ),
         ("basket", "pre-registered: a four-coin basket (BTC, ETH, LTC, BCH) against the shadow candidate"),
+        ("moments", "pre-registered: variance models, tail shape, PCA and AR against the shadow candidate"),
         ("banking", "pre-registered simulation: banking part of the gains each quarter"),
         ("derivs-confirm", "confirm the pre-registered perpetual leads on validation data"),
         ("onchain", "do on-chain metrics predict BTC (development data)"),

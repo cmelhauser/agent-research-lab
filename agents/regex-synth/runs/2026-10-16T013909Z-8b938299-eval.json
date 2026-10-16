@@ -1,0 +1,29 @@
+{
+  "agent": "regex-synth",
+  "trial": 2,
+  "timestamp": "2026-10-16T01:39:09+00:00",
+  "git_sha": "dc64a1e",
+  "evals_sha256": "333615c4d0a7b3b8fc21851963aca2e6106b480a055c19fa2b729ae3cb2a097f",
+  "python": "3.14.8",
+  "duration_s": 0.22,
+  "primary_metric": "solve_rate",
+  "metrics": {
+    "solve_rate": 1.0,
+    "mean_accuracy": 1.0,
+    "valid_rate": 1.0,
+    "cases": 54.0
+  },
+  "criteria": [
+    {
+      "criterion": "solve_rate >= 0.85",
+      "value": 1.0,
+      "passed": true
+    },
+    {
+      "criterion": "mean_accuracy >= 0.98",
+      "value": 1.0,
+      "passed": true
+    }
+  ],
+  "passed": true
+}

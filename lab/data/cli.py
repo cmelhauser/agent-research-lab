@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from lab.data import binance, coinbase, macro, market
+from lab.data import binance, coinbase, macro, market, yahoo
 from lab.data.http import HttpClient
 from lab.data.store import Store
 from lab.errors import DataError
@@ -147,6 +147,12 @@ def cmd_coingecko_global(root: Path, args: argparse.Namespace) -> int:
     return _save(store_for(root, args), "coingecko/global", frame, market.GLOBAL_KEY)
 
 
+def cmd_yahoo_daily(root: Path, args: argparse.Namespace) -> int:
+    """Fetch a stock's daily prices and dividends from Yahoo Finance's public chart endpoint."""
+    frame = yahoo.yahoo_daily(make_client(), args.symbol)
+    return _save(store_for(root, args), f"yahoo/daily/{args.symbol}", frame, yahoo.KEY)
+
+
 def cmd_fred(root: Path, args: argparse.Namespace) -> int:
     """Fetch first-release FRED observations."""
     client, store, key = make_client(), store_for(root, args), os.environ.get("FRED_API_KEY", "")
@@ -218,6 +224,8 @@ def register(sub: argparse._SubParsersAction) -> None:
     p = _add(cmds, "coinmetrics-onchain", cmd_coinmetrics_onchain, "daily BTC on-chain metrics (CoinMetrics)")
     p.add_argument("--start", default="2015-01-01")
     _add(cmds, "coingecko-global", cmd_coingecko_global, "record a global-market snapshot (run hourly)")
+    p = _add(cmds, "yahoo-daily", cmd_yahoo_daily, "a stock's daily prices and dividends (Yahoo, unofficial)")
+    p.add_argument("symbol", help="e.g. STRC")
     p = _add(cmds, "fred", cmd_fred, "FRED macro series, first releases (needs FRED_API_KEY)")
     p.add_argument("series", nargs="*", help=f"series IDs (default: {' '.join(macro.DEFAULT_SERIES)})")
     p.add_argument("--start", default="2010-01-01")

@@ -1,0 +1,30 @@
+{
+  "agent": "datetime-extractor",
+  "trial": 1,
+  "timestamp": "2026-10-16T18:28:46+00:00",
+  "git_sha": "3fe7080",
+  "evals_sha256": "8b4d32e957e683dc23590723c07e4a45ca87f2b77de18f2b5f7aa4c691bfd21c",
+  "python": "3.14.8",
+  "duration_s": 0.133,
+  "primary_metric": "f1",
+  "metrics": {
+    "f1": 0.16770833333333332,
+    "precision": 0.2,
+    "recall": 0.15520833333333334,
+    "exact_match": 0.125,
+    "cases": 160.0
+  },
+  "criteria": [
+    {
+      "criterion": "f1 >= 0.92",
+      "value": 0.16770833333333332,
+      "passed": false
+    },
+    {
+      "criterion": "exact_match >= 0.8",
+      "value": 0.125,
+      "passed": false
+    }
+  ],
+  "passed": false
+}

@@ -14,6 +14,7 @@ from lab.data.store import Store
 from lab.research import forecast, leads, regime, timeframe
 from lab.research.classical import classical_report, cmd_holdout
 from lab.research.derivs_report import derivs_confirm_report, derivs_report
+from lab.research.improve import improvements_report
 from lab.research.onchain_report import onchain_confirm_report, onchain_report
 from lab.research.portfolio import cmd_holdout as cmd_portfolio_holdout
 from lab.research.portfolio import portfolio_report
@@ -198,6 +199,7 @@ REPORTS: dict[str, Callable[[Store, argparse.Namespace], str]] = {
     "classical": classical_report,
     "classical-stress": stress_report,
     "portfolio": portfolio_report,
+    "improvements": improvements_report,
     "derivs-confirm": derivs_confirm_report,
     "onchain": onchain_report,
     "onchain-confirm": onchain_confirm_report,
@@ -212,6 +214,7 @@ NAMES = {
     "classical": "classical-rules",
     "classical-stress": "classical-stress",
     "portfolio": "portfolio-study",
+    "improvements": "improvements-study",
     "derivs-confirm": "derivs-confirmation",
     "onchain": "onchain-signals",
     "onchain-confirm": "onchain-confirmation",
@@ -242,6 +245,10 @@ def register(sub: argparse._SubParsersAction) -> None:
         ("classical", "ten pre-registered long/flat rules on the full daily history"),
         ("classical-stress", "costs, nearby parameters, rebalance band and bootstrap for sma100+voltarget"),
         ("portfolio", "pre-registered: averaged windows and BTC+ETH against sma100+voltarget"),
+        (
+            "improvements",
+            "pre-registered: costs, interest on flat days, breakout signal, inverse-vol weights",
+        ),
         ("derivs-confirm", "confirm the pre-registered perpetual leads on validation data"),
         ("onchain", "do on-chain metrics predict BTC (development data)"),
         ("onchain-confirm", "confirm the pre-registered on-chain leads on validation data"),

@@ -12,6 +12,7 @@ import pandas as pd
 from lab.data.cli import store_for
 from lab.data.store import Store
 from lab.research import forecast, leads, regime, timeframe
+from lab.research.basket import basket_report
 from lab.research.classical import classical_report, cmd_holdout
 from lab.research.derivs_report import derivs_confirm_report, derivs_report
 from lab.research.improve import improvements_report
@@ -200,6 +201,7 @@ REPORTS: dict[str, Callable[[Store, argparse.Namespace], str]] = {
     "classical-stress": stress_report,
     "portfolio": portfolio_report,
     "improvements": improvements_report,
+    "basket": basket_report,
     "derivs-confirm": derivs_confirm_report,
     "onchain": onchain_report,
     "onchain-confirm": onchain_confirm_report,
@@ -215,6 +217,7 @@ NAMES = {
     "classical-stress": "classical-stress",
     "portfolio": "portfolio-study",
     "improvements": "improvements-study",
+    "basket": "basket-study",
     "derivs-confirm": "derivs-confirmation",
     "onchain": "onchain-signals",
     "onchain-confirm": "onchain-confirmation",
@@ -249,6 +252,7 @@ def register(sub: argparse._SubParsersAction) -> None:
             "improvements",
             "pre-registered: costs, interest on flat days, breakout signal, inverse-vol weights",
         ),
+        ("basket", "pre-registered: a four-coin basket (BTC, ETH, LTC, BCH) against the shadow candidate"),
         ("derivs-confirm", "confirm the pre-registered perpetual leads on validation data"),
         ("onchain", "do on-chain metrics predict BTC (development data)"),
         ("onchain-confirm", "confirm the pre-registered on-chain leads on validation data"),

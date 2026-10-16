@@ -92,21 +92,23 @@ class Verdict(NamedTuple):
     qualifies: bool
 
 
-def judge(returns: pd.DataFrame) -> list[Verdict]:
-    """Apply the decision rule to every candidate."""
+def judge(
+    returns: pd.DataFrame,
+    base: str = INCUMBENT,
+    names: tuple[str, ...] = CANDIDATES,
+    n_trials: int = N_TRIALS,
+) -> list[Verdict]:
+    """Apply the decision rule to every candidate against `base`."""
     variance = max(float(np.var([sharpe(returns[c]) for c in returns], ddof=1)), 1.0 / len(returns))
-    base = returns[INCUMBENT]
+    reference = returns[base]
     out = []
-    for name in CANDIDATES:
-        boot = bootstrap(returns[name].to_numpy(), base.to_numpy())
-        dsr = deflated_sharpe(returns[name], N_TRIALS, variance)
-        drawdown_ok = max_drawdown(returns[name]) <= max_drawdown(base)
+    for name in names:
+        boot = bootstrap(returns[name].to_numpy(), reference.to_numpy())
+        dsr = deflated_sharpe(returns[name], n_trials, variance)
+        drawdown_ok = max_drawdown(returns[name]) <= max_drawdown(reference)
         ok = boot.p_better_sharpe >= MIN_P_BETTER and drawdown_ok and dsr >= MIN_DSR
-        out.append(
-            Verdict(
-                name, boot.p_better_sharpe, boot.sharpe_diff_low, boot.sharpe_diff_high, drawdown_ok, dsr, ok
-            )
-        )
+        low, high = boot.sharpe_diff_low, boot.sharpe_diff_high
+        out.append(Verdict(name, boot.p_better_sharpe, low, high, drawdown_ok, dsr, ok))
     return out
 
 

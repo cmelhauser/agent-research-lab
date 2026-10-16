@@ -26,6 +26,7 @@ from lab.research.split import HOLDOUT_START, training
 from lab.research.stats import ALPHA, stationarity
 from lab.research.stress import stress_report
 from lab.research.threshold_report import thresholds_report
+from lab.research.timeseries import timeseries_report
 
 EXIT_OK = 0
 RESULTS = Path("docs/research/results")
@@ -205,6 +206,7 @@ REPORTS: dict[str, Callable[[Store, argparse.Namespace], str]] = {
     "improvements": improvements_report,
     "basket": basket_report,
     "moments": moments_report,
+    "timeseries": timeseries_report,
     "banking": banking_report,
     "derivs-confirm": derivs_confirm_report,
     "onchain": onchain_report,
@@ -223,6 +225,7 @@ NAMES = {
     "improvements": "improvements-study",
     "basket": "basket-study",
     "moments": "moments-study",
+    "timeseries": "timeseries-study",
     "banking": "banking-simulation",
     "derivs-confirm": "derivs-confirmation",
     "onchain": "onchain-signals",
@@ -260,6 +263,10 @@ def register(sub: argparse._SubParsersAction) -> None:
         ),
         ("basket", "pre-registered: a four-coin basket (BTC, ETH, LTC, BCH) against the shadow candidate"),
         ("moments", "pre-registered: variance models, tail shape, PCA and AR against the shadow candidate"),
+        (
+            "timeseries",
+            "pre-registered: Kalman trend, regime switching, Hurst and lead-lag against the candidate",
+        ),
         ("banking", "pre-registered simulation: banking part of the gains each quarter"),
         ("derivs-confirm", "confirm the pre-registered perpetual leads on validation data"),
         ("onchain", "do on-chain metrics predict BTC (development data)"),

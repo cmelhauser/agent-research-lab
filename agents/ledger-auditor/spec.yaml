@@ -1,0 +1,36 @@
+name: ledger-auditor
+goal: >
+  Audit an agent ledger (a JSON Lines file) against this lab's lifecycle rules. audit_ledger(text)
+  returns the sorted list of unique finding codes. Parsing: blank lines are ignored; a line that is not
+  valid JSON, or not a JSON object, gives "bad_json" and is skipped; an object missing "ts" or "type"
+  gives "missing_field" and is skipped; an object whose "type" is not one of registered, status,
+  evals_locked, eval, review, train_started, train_finished or holdout gives "unknown_type" and is
+  skipped. "not_chronological": the remaining records' "ts" strings, compared as plain strings, are
+  not non-decreasing in file order. Every check below runs over the remaining records after a stable
+  sort by "ts". "missing_registration": the first record is not of type registered. Status records
+  carry a "status" and move an account that starts as draft: allowed moves are draft to training,
+  candidate or retired; training to training, candidate or retired; candidate to training, candidate,
+  promoted or retired; promoted to training, deployed or retired; deployed to promoted or retired;
+  retired to nothing. A move that is not allowed gives "illegal_transition:<from>-><to>" (for example
+  "illegal_transition:retired->training") and the account still moves; a status that is not one of the
+  six names gives "unknown_status" and changes nothing. "promoted_without_pass": a status record
+  moving to promoted when the latest eval record before it did not have passed true, or no review
+  record before it has after_trial equal to that eval's trial and verdict "pass". "eval_before_lock":
+  an eval record with no evals_locked record before it. "trial_gap": after any eval record, the trial
+  numbers of the eval records so far are not exactly 1, 2, 3 and so on in order. "review_unknown_trial":
+  a review record whose after_trial is not the trial of an eval record before it. "train_started_while_open":
+  a train_started when a run is already open; "train_finished_without_start": a train_finished when no
+  run is open (train_started opens a run and train_finished closes it). "holdout_twice": a second
+  holdout record. Handle ledgers the examples do not show.
+primary_metric: exact_match
+acceptance:
+  - metric: exact_match
+    op: ">="
+    threshold: 0.95
+  - metric: f1
+    op: ">="
+    threshold: 0.98
+budget:
+  max_parallel: 1
+  max_iterations: 6
+  plateau_patience: 2

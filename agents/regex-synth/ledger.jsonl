@@ -1,3 +1,5 @@
 {"actor": "evaluator", "env": "local", "parent": null, "ts": "2026-10-16T01:34:13.162622+00:00", "type": "registered"}
 {"actor": "evaluator", "env": "local", "note": "Suite built: 54 hidden cases over 27 regular languages (2 example draws each), reference inducer solves 54/54, baseline solves 0", "previous": null, "sha256": "333615c4d0a7b3b8fc21851963aca2e6106b480a055c19fa2b729ae3cb2a097f", "ts": "2026-10-16T01:34:13.170032+00:00", "type": "evals_locked"}
 {"actor": "evaluator", "env": "local", "evals_sha256": "333615c4d0a7b3b8fc21851963aca2e6106b480a055c19fa2b729ae3cb2a097f", "git_sha": "cca3b46", "passed": false, "primary": 0.0, "scorecard": "runs/2026-10-16T013415Z-f9bfb015-eval.json", "trial": 1, "ts": "2026-10-16T01:34:15.075948+00:00", "type": "eval"}
+{"actor": "user", "detail": "training run started", "env": "local", "status": "training", "ts": "2026-10-16T01:36:38.388281+00:00", "type": "status"}
+{"actor": "user", "base_sha": "1de70b5", "budget": {"max_iterations": 6, "max_parallel": 1, "min_delta": 1e-09, "plateau_patience": 2}, "env": "local", "run_id": "4b13248f", "ts": "2026-10-16T01:36:38.388592+00:00", "type": "train_started"}

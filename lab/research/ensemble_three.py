@@ -7,6 +7,7 @@ and ensemble decision as the earlier batches; pre-2025 data from 2019-06-01.
 from __future__ import annotations
 
 import argparse
+from collections.abc import Callable
 
 import pandas as pd
 
@@ -90,26 +91,39 @@ def accelerating(series: pd.DataFrame) -> pd.Series:
 
 
 def signal_table(
-    inputs: dict[str, pd.DataFrame], btc: pd.DataFrame
+    inputs: dict[str, pd.DataFrame], btc: pd.DataFrame, names: tuple[str, ...] = AGENTS
 ) -> dict[str, tuple[pd.DataFrame, pd.Series]]:
-    """Each filter agent's observations (with availability) and its flag on them."""
-    curve = pair(inputs["fred/DGS10"], "value", inputs["fred/DGS2"], "value", "-")
-    share = pair(inputs[USDC], "supply_usd", inputs[TOTAL], "supply_usd", "/")
-    premium = pair(inputs[GBTC], "adjclose", btc, "close", "/")
-    usdc = ordered(inputs[USDC], "supply_usd")
-    return {
-        "real-yield-falling": (
-            ordered(inputs["fred/DFII10"]),
-            below_average(inputs["fred/DFII10"], AVERAGE_DAYS),
+    """The observations (with availability) and flag of each requested filter agent."""
+
+    def frame(dataset: str) -> pd.DataFrame:
+        return inputs[dataset]
+
+    builders: dict[str, Callable[[], tuple[pd.DataFrame, pd.Series]]] = {
+        "real-yield-falling": lambda: (
+            ordered(frame("fred/DFII10")),
+            below_average(frame("fred/DFII10"), AVERAGE_DAYS),
         ),
-        "fed-liquidity": (ordered(inputs["fred/WALCL"]), above_average(inputs["fred/WALCL"], FED_DAYS)),
-        "m2-accelerating": (ordered(inputs["fred/M2SL"]), accelerating(inputs["fred/M2SL"])),
-        "curve-steepening": (curve, above_average(curve, AVERAGE_DAYS)),
-        "nasdaq-trend": (ordered(inputs["fred/NASDAQCOM"]), macro_flag(inputs["fred/NASDAQCOM"])),
-        "usdc-growing": (usdc, liquidity_flag(inputs[USDC])),
-        "usdc-share": (share, above_average(share, SHARE_DAYS)),
-        "gbtc-premium": (premium, above_average(premium, AVERAGE_DAYS)),
+        "fed-liquidity": lambda: (
+            ordered(frame("fred/WALCL")),
+            above_average(frame("fred/WALCL"), FED_DAYS),
+        ),
+        "m2-accelerating": lambda: (ordered(frame("fred/M2SL")), accelerating(frame("fred/M2SL"))),
+        "curve-steepening": lambda: with_flag(
+            pair(frame("fred/DGS10"), "value", frame("fred/DGS2"), "value", "-"), AVERAGE_DAYS
+        ),
+        "nasdaq-trend": lambda: (ordered(frame("fred/NASDAQCOM")), macro_flag(frame("fred/NASDAQCOM"))),
+        "usdc-growing": lambda: (ordered(frame(USDC), "supply_usd"), liquidity_flag(frame(USDC))),
+        "usdc-share": lambda: with_flag(
+            pair(frame(USDC), "supply_usd", frame(TOTAL), "supply_usd", "/"), SHARE_DAYS
+        ),
+        "gbtc-premium": lambda: with_flag(pair(frame(GBTC), "adjclose", btc, "close", "/"), AVERAGE_DAYS),
     }
+    return {name: builders[name]() for name in names if name in builders}
+
+
+def with_flag(series: pd.DataFrame, window: int) -> tuple[pd.DataFrame, pd.Series]:
+    """A derived series and its above-own-average flag."""
+    return series, above_average(series, window)
 
 
 def filtered_leg(
@@ -123,30 +137,25 @@ def filtered_leg(
     return average(flag_leg(btc, known, costs), flag_leg(eth, known, costs))
 
 
-def coin_legs(btc: pd.DataFrame, eth: pd.DataFrame, xrp: pd.DataFrame, costs: Costs) -> dict[str, Leg]:
-    """The candidate and the two XRP agents, each using the candidate's own rule."""
-    on_btc, on_eth = run_leg(btc, ensemble_rule, costs), run_leg(eth, ensemble_rule, costs)
-    on_xrp = run_leg(xrp, ensemble_rule, costs)
-    return {
-        CANDIDATE: average(on_btc, on_eth),
-        "xrp-trend": on_xrp,
-        "three-coin": equal_mix([on_btc, on_eth, on_xrp]),
-    }
-
-
 def build_legs(
     btc: pd.DataFrame,
     eth: pd.DataFrame,
-    xrp: pd.DataFrame,
+    xrp: pd.DataFrame | None,
     inputs: dict[str, pd.DataFrame],
-    costs: Costs = COSTS,
+    names: tuple[str, ...] = AGENTS,
 ) -> dict[str, Leg]:
-    """The candidate and the ten agents as legs on their common dates from 2019-06-01."""
-    coins = coin_legs(btc, eth, xrp, costs)
-    legs = {CANDIDATE: coins[CANDIDATE]}
-    for name, (series, flag) in signal_table(inputs, btc).items():
-        legs[name] = filtered_leg(btc, eth, series, flag, costs)
-    legs["xrp-trend"], legs["three-coin"] = coins["xrp-trend"], coins["three-coin"]
+    """The candidate and the requested agents as legs on their common dates from 2019-06-01.
+
+    `xrp` may be None when no XRP agent is requested.
+    """
+    on_btc, on_eth = run_leg(btc, ensemble_rule, COSTS), run_leg(eth, ensemble_rule, COSTS)
+    legs = {CANDIDATE: average(on_btc, on_eth)}
+    for name, (series, flag) in signal_table(inputs, btc, names).items():
+        legs[name] = filtered_leg(btc, eth, series, flag, COSTS)
+    if xrp is not None:
+        on_xrp = run_leg(xrp, ensemble_rule, COSTS)
+        extra = {"xrp-trend": on_xrp, "three-coin": equal_mix([on_btc, on_eth, on_xrp])}
+        legs.update({name: leg for name, leg in extra.items() if name in names})
     common = legs[CANDIDATE].returns.index
     for leg in legs.values():
         common = common.intersection(leg.returns.index)

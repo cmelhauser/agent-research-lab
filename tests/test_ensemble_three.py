@@ -8,12 +8,9 @@ from conftest import lab
 from test_classical import prices
 from test_ensemble import macro_frame, supply_frame
 
-from lab.backtest.engine import Costs
 from lab.cli import EXIT_OK
 from lab.data.store import AVAILABLE_AT, EVENT_TIME, Store
 from lab.research import classical, ensemble_three, ensemble_two, portfolio
-
-COSTS = Costs(5.0, 5.0)
 
 
 def shifted(frame, days):
@@ -93,7 +90,7 @@ def test_the_signal_table_has_one_flag_per_filter_agent():
 
 def test_legs_cover_the_candidate_and_every_agent_from_the_start_date():
     btc, eth, xrp, inputs = world()
-    legs = ensemble_three.build_legs(btc, eth, xrp, inputs, COSTS)
+    legs = ensemble_three.build_legs(btc, eth, xrp, inputs)
     assert list(legs) == [portfolio.CANDIDATE, *ensemble_three.AGENTS]
     assert len({len(leg.returns) for leg in legs.values()}) == 1
     assert all(leg.returns.index.min() >= ensemble_three.START for leg in legs.values())
@@ -127,3 +124,12 @@ def test_report_end_to_end(tmp_path, capsys):
     assert ensemble_three.ensemble_three_report(store, argparse.Namespace()).startswith(
         "# Ensemble study, third"
     )
+
+
+def test_a_subset_of_agents_needs_only_their_own_inputs():
+    btc, eth, _xrp, inputs = world()
+    names = ("m2-accelerating", "usdc-share")
+    needed = {k: inputs[k] for k in ("fred/M2SL", ensemble_three.USDC, ensemble_three.TOTAL)}
+    legs = ensemble_three.build_legs(btc, eth, None, needed, names)
+    assert list(legs) == [portfolio.CANDIDATE, *names]
+    assert list(ensemble_three.signal_table(inputs, btc, ("gbtc-premium", "xrp-trend"))) == ["gbtc-premium"]

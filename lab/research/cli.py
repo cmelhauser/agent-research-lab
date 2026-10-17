@@ -20,6 +20,7 @@ from lab.research.diversifiers import diversifiers_report
 from lab.research.ensemble import ensemble_report
 from lab.research.ensemble_holdout import cmd_holdout as cmd_ensemble_holdout
 from lab.research.ensemble_three import ensemble_three_report
+from lab.research.ensemble_three_holdout import cmd_holdout as cmd_ensemble_three_holdout
 from lab.research.ensemble_two import ensemble_two_report
 from lab.research.improve import improvements_report
 from lab.research.moments import moments_report
@@ -341,5 +342,12 @@ def register(sub: argparse._SubParsersAction) -> None:
     )
     ensemble_holdout.set_defaults(func=cmd_ensemble_holdout)
     ensemble_holdout.add_argument(
+        "--confirm-one-shot", action="store_true", help="acknowledge it can be run only once"
+    )
+    ensemble_three_holdout = cmds.add_parser(
+        "ensemble-three-holdout", help="run the four third-batch joiners once on the 2025+ holdout"
+    )
+    ensemble_three_holdout.set_defaults(func=cmd_ensemble_three_holdout)
+    ensemble_three_holdout.add_argument(
         "--confirm-one-shot", action="store_true", help="acknowledge it can be run only once"
     )

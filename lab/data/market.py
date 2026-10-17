@@ -40,9 +40,12 @@ ONCHAIN_METRICS = {
 GLOBAL_KEY = [EVENT_TIME]
 
 
-def stablecoin_supply(client: HttpClient) -> pd.DataFrame:
-    """Total stablecoin supply in USD per day, summed across all pegs."""
-    data = client.get_json(f"{DEFILLAMA_API}/stablecoincharts/all")
+USDC_ID = "2"  # DefiLlama's id for USD Coin
+
+
+def stablecoin_supply(client: HttpClient, coin: str | None = None) -> pd.DataFrame:
+    """Stablecoin supply in USD per day: every peg summed, or one coin by its DefiLlama id."""
+    data = client.get_json(f"{DEFILLAMA_API}/stablecoincharts/all", {"stablecoin": coin} if coin else None)
     if not isinstance(data, list):
         raise DataError(f"defillama: unexpected response {str(data)[:200]}")
     event = utc([int(row["date"]) for row in data], unit="s")

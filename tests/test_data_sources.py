@@ -106,6 +106,18 @@ def test_stablecoin_supply():
         market.stablecoin_supply(FakeClient(lambda u, p: {"error": 1}))
 
 
+def test_one_coin_is_requested_by_its_id():
+    seen = []
+
+    def respond(_url, params):
+        seen.append(params)
+        return [{"date": "1511913600", "totalCirculatingUSD": {"peggedUSD": 2.0}}]
+
+    market.stablecoin_supply(FakeClient(respond))
+    market.stablecoin_supply(FakeClient(respond), market.USDC_ID)
+    assert seen == [None, {"stablecoin": "2"}]
+
+
 def test_market_caps_follows_pages():
     pages = {
         "first": {

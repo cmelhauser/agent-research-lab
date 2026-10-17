@@ -19,6 +19,7 @@ from lab.research.derivs_report import derivs_confirm_report, derivs_report
 from lab.research.diversifiers import diversifiers_report
 from lab.research.ensemble import ensemble_report
 from lab.research.ensemble_holdout import cmd_holdout as cmd_ensemble_holdout
+from lab.research.ensemble_three import ensemble_three_report
 from lab.research.ensemble_two import ensemble_two_report
 from lab.research.improve import improvements_report
 from lab.research.moments import moments_report
@@ -213,6 +214,7 @@ REPORTS: dict[str, Callable[[Store, argparse.Namespace], str]] = {
     "diversifiers": diversifiers_report,
     "ensemble": ensemble_report,
     "ensemble-two": ensemble_two_report,
+    "ensemble-three": ensemble_three_report,
     "moments": moments_report,
     "timeseries": timeseries_report,
     "banking": banking_report,
@@ -236,6 +238,7 @@ NAMES = {
     "diversifiers": "diversifiers-study",
     "ensemble": "ensemble-study",
     "ensemble-two": "ensemble-two-study",
+    "ensemble-three": "ensemble-three-study",
     "moments": "moments-study",
     "timeseries": "timeseries-study",
     "banking": "banking-simulation",
@@ -289,6 +292,10 @@ def register(sub: argparse._SubParsersAction) -> None:
         (
             "ensemble-two",
             "pre-registered: a second batch of signal agents (market filters, squeeze breakout)",
+        ),
+        (
+            "ensemble-three",
+            "pre-registered: a third batch (macro filters, USDC liquidity, GBTC premium, XRP)",
         ),
         ("strc", "pre-registered simulation: banking into STRC instead of cash"),
         ("derivs-confirm", "confirm the pre-registered perpetual leads on validation data"),

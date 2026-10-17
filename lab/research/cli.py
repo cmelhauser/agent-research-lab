@@ -17,6 +17,7 @@ from lab.research.basket import basket_report
 from lab.research.classical import classical_report, cmd_holdout
 from lab.research.derivs_report import derivs_confirm_report, derivs_report
 from lab.research.diversifiers import diversifiers_report
+from lab.research.diversifiers_holdout import cmd_holdout as cmd_diversifiers_holdout
 from lab.research.ensemble import ensemble_report
 from lab.research.ensemble_holdout import cmd_holdout as cmd_ensemble_holdout
 from lab.research.ensemble_two import ensemble_two_report
@@ -334,5 +335,12 @@ def register(sub: argparse._SubParsersAction) -> None:
     )
     ensemble_holdout.set_defaults(func=cmd_ensemble_holdout)
     ensemble_holdout.add_argument(
+        "--confirm-one-shot", action="store_true", help="acknowledge it can be run only once"
+    )
+    diversifiers_holdout = cmds.add_parser(
+        "diversifiers-holdout", help="run the three diversifier sleeves once on the 2025+ holdout"
+    )
+    diversifiers_holdout.set_defaults(func=cmd_diversifiers_holdout)
+    diversifiers_holdout.add_argument(
         "--confirm-one-shot", action="store_true", help="acknowledge it can be run only once"
     )

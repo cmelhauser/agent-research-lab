@@ -60,6 +60,10 @@ Scored by the weak quartile of the 192-cell family at 30 bps per side, every cur
 
 **Owner's decision after P1 (2026-10-18):** target firms with **no time limit and a static floor**. The whole family is still reported; decisions from P2 on are made on that sub-family (32 of 192 cells). A faster-signal search is not started.
 
+## 6b. P2 result (2026-10-18, `docs/research/results/prop-layers-study.md`)
+
+Under the pre-registered rule both layers are **adopted** for every strategy. On the decision sub-family at 30 bps the crypto trio at 0.75x goes from a weak-quartile pass rate of 45% and funded survival of 0% (baseline) to 62% / 63% with the guard alone, 66% / 17% with the sizer alone, and **99.8% / 99.7% with both**, at a median 89 days to pass; the shadow candidate with both reaches 84% / 86%, `dollar-weak` 85% / 76%. The whole-family figures barely move, because time limits still bind. Why the combination is so strong in this simulation: the guard means the daily cap is never crossed at the close, and the floor-aware sizer shrinks the position toward zero as equity nears a static floor, so the floor is approached but not crossed; without a clock the strategies then reach the target eventually. Caveats that matter before believing the numbers: a gap through the guard's trigger is not modelled (hourly closes), the flatten fill is assumed at the trigger plus 10 bps, the sizer's cap uses the strategy's own 20-day volatility, and the sub-family is the friendly quarter of the rule space by construction. Next: P3 (short side) and the paper-account mock evaluations, then the pilot plan.
+
 ## 7. Milestones
 
 * **P1 — Simulator and rule family** (`lab research prop`, `lab paper challenge`), pre-registered scoring; current strategies scored. No trials.

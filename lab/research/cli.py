@@ -20,6 +20,8 @@ from lab.research.diversifiers import diversifiers_report
 from lab.research.diversifiers_holdout import cmd_holdout as cmd_diversifiers_holdout
 from lab.research.ensemble import ensemble_report
 from lab.research.ensemble_holdout import cmd_holdout as cmd_ensemble_holdout
+from lab.research.ensemble_three import ensemble_three_report
+from lab.research.ensemble_three_holdout import cmd_holdout as cmd_ensemble_three_holdout
 from lab.research.ensemble_two import ensemble_two_report
 from lab.research.improve import improvements_report
 from lab.research.moments import moments_report
@@ -214,6 +216,7 @@ REPORTS: dict[str, Callable[[Store, argparse.Namespace], str]] = {
     "diversifiers": diversifiers_report,
     "ensemble": ensemble_report,
     "ensemble-two": ensemble_two_report,
+    "ensemble-three": ensemble_three_report,
     "moments": moments_report,
     "timeseries": timeseries_report,
     "banking": banking_report,
@@ -237,6 +240,7 @@ NAMES = {
     "diversifiers": "diversifiers-study",
     "ensemble": "ensemble-study",
     "ensemble-two": "ensemble-two-study",
+    "ensemble-three": "ensemble-three-study",
     "moments": "moments-study",
     "timeseries": "timeseries-study",
     "banking": "banking-simulation",
@@ -291,6 +295,10 @@ def register(sub: argparse._SubParsersAction) -> None:
             "ensemble-two",
             "pre-registered: a second batch of signal agents (market filters, squeeze breakout)",
         ),
+        (
+            "ensemble-three",
+            "pre-registered: a third batch (macro filters, USDC liquidity, GBTC premium, XRP)",
+        ),
         ("strc", "pre-registered simulation: banking into STRC instead of cash"),
         ("derivs-confirm", "confirm the pre-registered perpetual leads on validation data"),
         ("onchain", "do on-chain metrics predict BTC (development data)"),
@@ -342,5 +350,12 @@ def register(sub: argparse._SubParsersAction) -> None:
     )
     diversifiers_holdout.set_defaults(func=cmd_diversifiers_holdout)
     diversifiers_holdout.add_argument(
+        "--confirm-one-shot", action="store_true", help="acknowledge it can be run only once"
+    )
+    ensemble_three_holdout = cmds.add_parser(
+        "ensemble-three-holdout", help="run the four third-batch joiners once on the 2025+ holdout"
+    )
+    ensemble_three_holdout.set_defaults(func=cmd_ensemble_three_holdout)
+    ensemble_three_holdout.add_argument(
         "--confirm-one-shot", action="store_true", help="acknowledge it can be run only once"
     )

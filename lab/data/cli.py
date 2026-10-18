@@ -129,6 +129,12 @@ def cmd_defillama_stablecoins(root: Path, args: argparse.Namespace) -> int:
     return _save(store_for(root, args), "defillama/stablecoins/total", frame, market.STABLECOIN_KEY)
 
 
+def cmd_defillama_usdc(root: Path, args: argparse.Namespace) -> int:
+    """Fetch USDC supply history."""
+    frame = market.stablecoin_supply(make_client(), market.USDC_ID)
+    return _save(store_for(root, args), "defillama/stablecoins/usdc", frame, market.STABLECOIN_KEY)
+
+
 def cmd_coinmetrics_mcap(root: Path, args: argparse.Namespace) -> int:
     """Fetch daily market caps."""
     frame = market.market_caps(make_client(), args.assets.split(","), args.start)
@@ -218,6 +224,7 @@ def register(sub: argparse._SubParsersAction) -> None:
             p.add_argument("--interval", default="1h", help="e.g. 1m, 15m, 1h, 4h, 1d")
 
     _add(cmds, "defillama-stablecoins", cmd_defillama_stablecoins, "total stablecoin supply (daily)")
+    _add(cmds, "defillama-usdc", cmd_defillama_usdc, "USDC supply (daily)")
     p = _add(cmds, "coinmetrics-mcap", cmd_coinmetrics_mcap, "daily market caps (CoinMetrics community)")
     p.add_argument("--assets", default="btc,eth")
     p.add_argument("--start", default="2015-01-01")

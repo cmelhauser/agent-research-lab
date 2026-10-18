@@ -127,6 +127,7 @@ def test_context_sources(tmp_path, offline, capsys):
     }
     for command in (
         "defillama-stablecoins",
+        "defillama-usdc",
         "coinmetrics-mcap",
         "coinmetrics-onchain",
         "coingecko-global",

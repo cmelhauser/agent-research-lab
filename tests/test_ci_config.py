@@ -36,5 +36,6 @@ def test_expensive_runners_are_not_part_of_per_change_runs():
     jobs = WORKFLOW["jobs"]
     assert jobs["lint"]["runs-on"] == jobs["test"]["runs-on"] == "ubuntu-latest"
     assert "macos" in str(jobs["portability"]["strategy"]["matrix"])
-    assert "schedule" in jobs["portability"]["if"]
+    assert jobs["portability"]["if"] == "github.event_name == 'workflow_dispatch'"
+    assert "schedule" not in str(WORKFLOW.get("on", WORKFLOW.get(True)))
     assert WORKFLOW["concurrency"]["cancel-in-progress"] is True

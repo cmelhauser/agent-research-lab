@@ -23,6 +23,7 @@ from lab.research.ensemble_holdout import cmd_holdout as cmd_ensemble_holdout
 from lab.research.ensemble_three import ensemble_three_report
 from lab.research.ensemble_three_holdout import cmd_holdout as cmd_ensemble_three_holdout
 from lab.research.ensemble_two import ensemble_two_report
+from lab.research.hypothetical import hypothetical_report
 from lab.research.improve import improvements_report
 from lab.research.moments import moments_report
 from lab.research.onchain_report import onchain_confirm_report, onchain_report
@@ -217,6 +218,7 @@ REPORTS: dict[str, Callable[[Store, argparse.Namespace], str]] = {
     "ensemble": ensemble_report,
     "ensemble-two": ensemble_two_report,
     "ensemble-three": ensemble_three_report,
+    "hypothetical": hypothetical_report,
     "moments": moments_report,
     "timeseries": timeseries_report,
     "banking": banking_report,
@@ -241,6 +243,7 @@ NAMES = {
     "ensemble": "ensemble-study",
     "ensemble-two": "ensemble-two-study",
     "ensemble-three": "ensemble-three-study",
+    "hypothetical": "hypothetical-ensemble",
     "moments": "moments-study",
     "timeseries": "timeseries-study",
     "banking": "banking-simulation",
@@ -299,6 +302,7 @@ def register(sub: argparse._SubParsersAction) -> None:
             "ensemble-three",
             "pre-registered: a third batch (macro filters, USDC liquidity, GBTC premium, XRP)",
         ),
+        ("hypothetical", "descriptive: the four paper accounts held together, 25%% each"),
         ("strc", "pre-registered simulation: banking into STRC instead of cash"),
         ("derivs-confirm", "confirm the pre-registered perpetual leads on validation data"),
         ("onchain", "do on-chain metrics predict BTC (development data)"),

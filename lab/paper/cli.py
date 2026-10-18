@@ -11,7 +11,7 @@ import pandas as pd
 from lab.backtest.engine import Costs
 from lab.data.cli import make_client, now, store_for
 from lab.errors import DataError
-from lab.paper import dollar, report, runner, shadow
+from lab.paper import dollar, etf, report, runner, shadow
 from lab.research.strc import STRC_DATASET, watch_text
 
 EXIT_OK, EXIT_WAITING = 0, 1
@@ -77,6 +77,22 @@ def run_dollar(root: Path, args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def run_etf(root: Path, args: argparse.Namespace) -> int:
+    """Make the diversifier ETF account's decision if there is a new trading day to act on."""
+    store = store_for(root, args)
+    try:
+        result = etf.run_etf(root, store, make_client(), now(), (args.fee_bps, args.slippage_bps))
+    except DataError as e:
+        print(f"paper etf: {e}")
+        return EXIT_WAITING
+    if result.status != "decided":
+        print(f"paper etf: {result.status}")
+        return EXIT_OK if result.status.startswith(("already", "no new")) else EXIT_WAITING
+    held = ", ".join(f"{t} {w:.0%}" for t, w in sorted(result.targets.items()))
+    print(f"paper etf: decided holdings {held}; equity {result.equity:,.2f}")
+    return EXIT_OK
+
+
 def cmd_run(root: Path, args: argparse.Namespace) -> int:
     """Make today's decision if it hasn't been made yet (safe to run every hour)."""
     codes = []
@@ -86,6 +102,8 @@ def cmd_run(root: Path, args: argparse.Namespace) -> int:
         codes.append(run_shadow(root, args))
     if args.account in {"dollar", "all"}:
         codes.append(run_dollar(root, args))
+    if args.account in {"etf", "all"}:
+        codes.append(run_etf(root, args))
     return max(codes)
 
 
@@ -98,6 +116,8 @@ def cmd_report(root: Path, args: argparse.Namespace) -> int:
         print(shadow.shadow_report(root, store, costs))
     if args.account in {"dollar", "all"}:
         print(dollar.dollar_report(root, store, costs))
+    if args.account in {"etf", "all"}:
+        print(etf.etf_report(root, store, costs))
     return EXIT_OK
 
 
@@ -126,7 +146,7 @@ def register(sub: argparse._SubParsersAction) -> None:
         p.set_defaults(func=func)
         p.add_argument(
             "--account",
-            choices=("incumbent", "shadow", "dollar", "all"),
+            choices=("incumbent", "shadow", "dollar", "etf", "all"),
             default="incumbent",
             help="which account(s)",
         )

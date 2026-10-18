@@ -8,13 +8,14 @@ import pandas as pd
 import pytest
 from conftest import lab
 from fakes import FakeClient
+from test_paper_etf import bars as etf_bars
 
 from lab.backtest.engine import Costs
 from lab.cli import EXIT_OK
 from lab.data.http import HttpClient
 from lab.data.store import AVAILABLE_AT, EVENT_TIME, Store, utc
 from lab.errors import DataError
-from lab.paper import broker, cli, report, runner, shadow
+from lab.paper import broker, cli, etf, report, runner, shadow
 from lab.research import classical, portfolio
 
 NOW = datetime(2026, 3, 1, 0, 20, tzinfo=UTC)
@@ -369,17 +370,20 @@ def test_command_line_runs_and_reports_both_accounts(shadow_world, monkeypatch, 
     btc2, eth2 = with_next_day(btc, "BTC-USD", 1.02), with_next_day(eth, "ETH-USD", 1.02)
     monkeypatch.setattr(cli, "make_client", lambda: two_markets(btc2, eth2, 150.0, 75.0))
     monkeypatch.setattr(cli, "now", lambda: NOW)
+    monkeypatch.setattr(etf, "refresh_prices", lambda *_: {t: etf_bars(t, "2026-02-27") for t in etf.TICKERS})
     assert lab(root, "paper", "run", "--account", "all") == EXIT_OK
     out = capsys.readouterr().out
     assert "paper: decided target exposure" in out
     assert "paper shadow: decided target exposures" in out
     assert "paper dollar: decided target exposures" in out
+    assert "paper etf: decided holdings" in out
     assert lab(root, "paper", "run", "--account", "all") == EXIT_OK
     again = capsys.readouterr().out
     assert "paper shadow: already decided today" in again
     assert "paper dollar: already decided today" in again
+    assert "paper etf: already decided today" in again
     assert lab(root, "paper", "report", "--account", "all") == EXIT_OK
-    assert capsys.readouterr().out.count("Not enough days") == 3
+    assert capsys.readouterr().out.count("Not enough days") == 4
     assert lab(root, "paper", "run", "--account", "shadow") == EXIT_OK  # only the shadow account
 
 

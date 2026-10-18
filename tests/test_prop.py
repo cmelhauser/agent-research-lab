@@ -201,3 +201,82 @@ def test_factor_rows_group_scores_by_each_rule_feature():
     assert static[3] == "static"
     assert static[4] == pytest.approx(0.5)
     assert static[5] == pytest.approx(0.1)  # the NaN survival is left out of the mean
+
+
+SUB = ONE._replace(phases=(0.10,))
+
+
+def test_the_sizer_shrinks_after_losses_and_caps_by_volatility():
+    quiet = paths(*([0.0] * 30), -0.04, 0.02, 0.02)
+    sized = prop.Layers(sizer=True)
+    daily, worst = prop.layered_windows(quiet, ONE, np.array([0]), 33, sized)
+    assert daily[0, 30] == pytest.approx(-0.04)  # full size before any loss (no volatility yet: cap unused)
+    assert daily[0, 31] == pytest.approx(0.02 * 0.6)  # distance to the 10% floor is 6% of the initial 10%
+    assert worst[0, 31] == daily[0, 31]
+    wild = paths(*([0.05, -0.05] * 15))  # 20-day sigma about 5%: cap 5% / (3 x 5%) = 0.33
+    daily, _ = prop.layered_windows(wild, ONE, np.array([0]), 30, sized)
+    assert abs(daily[0, 29]) < 0.05 * 0.4
+    plain, _ = prop.layered_windows(wild, ONE, np.array([0]), 30, prop.NONE)
+    assert plain[0, 29] == pytest.approx(-0.05)
+
+
+def test_the_sizer_uses_the_trailing_floor_when_the_floor_trails():
+    up_then_down = paths(0.10, -0.02, 0.01)
+    daily, _ = prop.layered_windows(
+        up_then_down, ONE._replace(trailing=True), np.array([0]), 3, prop.Layers(sizer=True)
+    )
+    assert daily[0, 2] == pytest.approx(0.01 * ((1.10 * 0.98) - (1.10 - 0.10)) / 0.10)
+
+
+def test_the_guard_flattens_at_sixty_percent_of_the_cap():
+    p = prop.Paths(np.array([0.01, -0.01, 0.02]), np.array([0.01, -0.04, 0.02]))
+    daily, worst = prop.layered_windows(p, ONE, np.array([0]), 3, prop.Layers(guard=True))
+    assert daily[0, 1] == pytest.approx(-0.03 - prop.GUARD_COST)
+    assert worst[0, 1] == daily[0, 1]
+    assert daily[0, 2] == pytest.approx(0.02)
+    out = prop.run_phase(p, ONE, 0.10, np.array([0]), prop.Layers(guard=True))
+    assert out.result.tolist() == [-1]  # the cap was not breached thanks to the guard
+
+
+def test_layers_keep_nan_past_the_end_of_the_data():
+    short = paths(0.01, 0.01)
+    daily, worst = prop.layered_windows(short, ONE, np.array([0]), 4, prop.Layers(True, True))
+    assert np.isnan(daily[0, 2:]).all()
+    assert np.isnan(worst[0, 2:]).all()
+
+
+def test_layer_labels_and_the_decision_family():
+    assert [v.label for v in prop.VARIANTS] == ["baseline", "floor-sizer", "daily-guard", "both"]
+    sub = prop.decision_family()
+    assert len(sub) == 32
+    assert all(r.time_limit is None and not r.trailing for r in sub)
+
+
+def test_layer_rows_judge_adoption_on_the_sub_family(monkeypatch):
+    rng = np.random.default_rng(2)
+    noisy = paths(*rng.normal(0.002, 0.015, 2500))
+    rows = prop.layer_rows(prop.STRATEGIES[0], noisy, prop.family()[:3], prop.decision_family()[:3])
+    assert [r.layers for r in rows] == ["baseline", "floor-sizer", "daily-guard", "both"]
+    assert not rows[0].adopted
+    table = prop.layer_table(rows)
+    assert "decision sub-family: P(pass) weak quartile" in table
+    monkeypatch.setattr(prop, "score_rules", lambda *_: None)
+    assert not prop.layer_rows(prop.STRATEGIES[0], noisy, prop.family()[:1], prop.decision_family()[:1])
+
+
+def test_layers_report_end_to_end(tmp_path, capsys, monkeypatch):
+    store = write_store(tmp_path)
+    few = prop.family()[:2] + prop.decision_family()[:2]
+    monkeypatch.setattr(prop, "family", lambda: few)
+    monkeypatch.setattr(prop, "COST_LEVELS", (("30 bps", prop.Costs(20.0, 10.0)),))
+    monkeypatch.setattr(prop, "HOURLY", {})
+    monkeypatch.setattr(prop, "STRATEGIES", prop.STRATEGIES[:2])
+    out = tmp_path / "l.md"
+    assert (
+        lab(tmp_path, "research", "--data-dir", str(store.root), "prop-layers", "--out", str(out)) == EXIT_OK
+    )
+    capsys.readouterr()
+    text = out.read_text(encoding="utf-8")
+    assert "## 30 bps per side (decision level)" in text
+    assert "| adopted |" in text
+    assert prop.prop_layers_report(store, argparse.Namespace()).startswith("# Prop layers")

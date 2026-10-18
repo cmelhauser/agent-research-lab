@@ -1,6 +1,6 @@
 # Pre-registration: the floor-aware sizer and the intraday guard (milestone P2)
 
-Written and committed on 2026-10-18, **before** either layer was run. Follows `docs/research/preregistration-prop-simulator.md`, whose first run showed that short time limits and trailing floors are what the current strategies fail on. The owner's decision after that run: **target firms with no time limit and a static floor**; the whole family is still reported, but decisions are made on the sub-family of no-clock, static-floor shapes (48 of the 192 cells).
+Written and committed on 2026-10-18, **before** either layer was run. Follows `docs/research/preregistration-prop-simulator.md`, whose first run showed that short time limits and trailing floors are what the current strategies fail on. The owner's decision after that run: **target firms with no time limit and a static floor**; the whole family is still reported, but decisions are made on the sub-family of no-clock, static-floor shapes (32 of the 192 cells; first written as 48, an arithmetic slip corrected before the run).
 
 ## The two layers (execution rules, not signals; two trials, total 55)
 

@@ -58,7 +58,7 @@ Named most often in 2026 comparisons: HyroTrader, Breakout, Crypto Fund Trader, 
 
 Scored by the weak quartile of the 192-cell family at 30 bps per side, every current strategy passes only 9–15% of the time and no funded account survives a year in the weak quartile. The breakdown shows why: a 30-day time limit cuts the crypto trio's mean pass rate from 68% to 6% (60 days: 14%), and a trailing floor cuts funded survival from 59% to 11%; daily caps, qualifying days and consistency caps matter far less. In the lenient shape (two phases, 5% cap, 10% static floor, no clock) the trio at half size passes 91% of starts in a median 222 days and survives a year 93% of the time. So the strategies suit firms with **no time limit and a static floor**, and are unsuited to firms with short clocks or trailing floors; a faster path to the target is the design gap P2 must address, within the drawdown bound.
 
-**Owner's decision after P1 (2026-10-18):** target firms with **no time limit and a static floor**. The whole family is still reported; decisions from P2 on are made on that sub-family (48 of 192 cells). A faster-signal search is not started.
+**Owner's decision after P1 (2026-10-18):** target firms with **no time limit and a static floor**. The whole family is still reported; decisions from P2 on are made on that sub-family (32 of 192 cells). A faster-signal search is not started.
 
 ## 7. Milestones
 

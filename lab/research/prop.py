@@ -179,7 +179,7 @@ def score_rules(paths: Paths, spec: RuleSet) -> Score | None:
     survives, monthly = funded_year(paths, spec, starts[passed] + outcome.days[passed])
     p_survive = float(survives.mean()) if survives.size else math.nan
     return Score(
-        rules,
+        spec,
         p_pass,
         median_days,
         p_survive,
@@ -310,19 +310,63 @@ def cost_sections(
     returns = account_returns(*inputs, costs)
     returns = returns[returns.index >= START]
     paths = strategy_paths(store, returns, held_weights(*inputs[:3], costs))
-    summaries = []
+    summaries, scores_by = [], {}
     for name in STRATEGIES:
         for size in SIZES:
             scores = [s for s in (score_rules(paths[name].scaled(size), r) for r in rule_sets) if s]
             if scores:
                 summaries.append(summarise(name, size, scores))
+                scores_by[(name, size)] = scores
     marker = " (decision level)" if label == DECISION_COSTS else ""
+    picked = best_by_size(summaries)
     return [
         f"## {label} per side{marker}: the pre-registered size per strategy",
-        family_table(best_by_size(summaries)),
+        family_table(picked),
+        f"### {label} per side: which rule features bind (descriptive, added after the first run)",
+        factor_section(picked, scores_by),
         f"### {label} per side: every size",
         family_table(summaries),
     ]
+
+
+FACTORS = (
+    ("time limit", "time_limit"),
+    ("floor model", "trailing"),
+    ("daily cap", "cap"),
+    ("floor", "floor"),
+)
+
+
+def factor_rows(strategy: str, size: float, scores: list[Score]) -> list[list[object]]:
+    """Mean pass and survival rates grouped by each rule feature (descriptive; added after the first run)."""
+    rows: list[list[object]] = []
+    for label, field in FACTORS:
+        values = sorted({getattr(s.rules, field) for s in scores}, key=str)
+        for value in values:
+            group = [s for s in scores if getattr(s.rules, field) == value]
+            survive = [s.p_survive for s in group if not math.isnan(s.p_survive)]
+            shown = {"time_limit": lambda v: "none" if v is None else f"{v} days"}.get(field, str)(value)
+            if field == "trailing":
+                shown = "trailing" if value else "static"
+            rows.append(
+                [
+                    strategy,
+                    size,
+                    label,
+                    shown,
+                    float(np.mean([s.p_pass for s in group])),
+                    float(np.mean(survive)) if survive else math.nan,
+                ]
+            )
+    return rows
+
+
+def factor_section(picked: list[Summary], scores_by: dict[tuple[str, float], list[Score]]) -> str:
+    """The factor breakdown for each strategy at its pre-registered size."""
+    rows = [row for s in picked for row in factor_rows(s.strategy, s.size, scores_by[(s.strategy, s.size)])]
+    return markdown_table(
+        ["strategy", "size", "feature", "value", "mean P(pass)", "mean P(survive 1y)"], rows
+    )
 
 
 def prop_report(store: Store, _args: argparse.Namespace) -> str:

@@ -1,6 +1,7 @@
 """The challenge simulator: phase logic on hand-made paths, the family, scoring and the report."""
 
 import argparse
+import math
 
 import numpy as np
 import pandas as pd
@@ -96,6 +97,7 @@ def test_scoring_skips_undecided_rule_sets_and_summarises_the_weak_quartile():
     noisy = paths(*rng.normal(0.002, 0.01, 3000))
     score = prop.score_rules(noisy, ONE)
     assert score is not None
+    assert score.rules == ONE
     assert 0.0 <= score.p_pass <= 1.0
     assert score.decided >= prop.MIN_DECIDED
     assert prop.score_rules(paths(*([0.0] * 100)), ONE) is None
@@ -187,3 +189,15 @@ def test_cost_sections_without_any_decided_rule_set_give_empty_tables(tmp_path, 
     )
     assert sections[0].startswith("## 30 bps per side (decision level)")
     assert sections[1].count("\n") == 1  # a header row and its rule only
+
+
+def test_factor_rows_group_scores_by_each_rule_feature():
+    quick = prop.Score(ONE._replace(time_limit=30), 0.2, 20.0, 0.1, 0.01, 50)
+    slow = prop.Score(ONE, 0.8, 100.0, math.nan, 0.01, 50)
+    rows = prop.factor_rows("x", 0.5, [quick, slow])
+    by_limit = {r[3]: r[4] for r in rows if r[2] == "time limit"}
+    assert by_limit == {"none": 0.8, "30 days": 0.2}
+    static = next(r for r in rows if r[2] == "floor model")
+    assert static[3] == "static"
+    assert static[4] == pytest.approx(0.5)
+    assert static[5] == pytest.approx(0.1)  # the NaN survival is left out of the mean

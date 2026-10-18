@@ -5,6 +5,7 @@ import itertools
 
 import numpy as np
 import pandas as pd
+import pytest
 from conftest import lab
 from test_classical import prices
 from test_moments import bars as make_bars
@@ -12,6 +13,7 @@ from test_moments import frames as make_frames
 
 from lab.cli import EXIT_OK
 from lab.data.store import EVENT_TIME, Store
+from lab.errors import LabError
 from lab.research import classical, moments, portfolio, timeseries
 
 
@@ -173,3 +175,10 @@ def test_report_end_to_end(tmp_path, capsys):
     assert timeseries.timeseries_report(store, argparse.Namespace()).startswith("# Time-series study")
     assert make_bars(10).shape[0] == 10
     assert prices(5).shape[0] == 5
+
+
+def test_dispatch_refuses_a_copy_of_a_prepared_frame():
+    frames = {k: v for k, v in make_frames(900).items() if k in moments.ASSETS}
+    inputs = timeseries.prepare(frames)
+    with pytest.raises(LabError, match="copy"):
+        timeseries.dispatch(inputs.bars["BTC-USD"].copy(), inputs, portfolio.CANDIDATE)

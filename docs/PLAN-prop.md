@@ -12,7 +12,7 @@ For a strategy with daily return drift `μ` and volatility `σ` this is a gamble
 
 ## 2. Where the current strategies stand (daily-close simulation, 2019-06 to 2026-10, 10 bps per side)
 
-Weekly start dates, static floor, two-step rules of 10%/5% targets, 5% daily cap, 10% floor, five qualifying days at 0.8%:
+Preliminary sketch, made before the simulator (which uses starts every 14 days and the full rule family; see 6a). Weekly start dates, static floor, two-step rules of 10%/5% targets, 5% daily cap, 10% floor, five qualifying days at 0.8%:
 
 | strategy | size | P(pass two-step) | median days | P(funded survives 1 year) | avg monthly |
 |---|---|---|---|---|---|
@@ -29,24 +29,24 @@ Reading: at full size the trend strategies get funded about half the time and th
 ## 3. Strategy review: keep, drop, change
 
 * **Keep:** `btc+eth-ensemble` (passed its holdout), `dollar-weak` (passed its holdout), the incumbent as a benchmark. They are the only rules with out-of-sample support.
-* **Drop for this goal:** ICT, perpetual-market and on-chain signals, moments, time-series, batches 1 and 3, the four-coin basket, XRP, GBTC premium (all failed their pre-registered bars or holdouts). The eight non-trading agents are tooling, not strategies.
+* **Drop for this goal:** ICT, perpetual-market and on-chain signals, moments, time-series, batches 1 and 3, the four-coin basket, XRP, GBTC premium (all failed their pre-registered bars or holdouts). The seven trained non-trading agents (plus the toy and a clone) are tooling, not strategies.
 * **Change:** sizing. The strategies were built for a 40% volatility target, which is far too large for any evaluation. The missing piece is not a new signal but a **sizing and risk layer** that maps a signal to a position under floor, daily-cap and target constraints, plus an **intraday guard**.
 * **Not tradeable at most crypto firms:** the ETF sleeves (`defensive-trend`, `faber-4`, `managed-futures`). At multi-asset firms, gold and index CFDs can proxy two of them; test that only if a firm is confirmed to offer them.
 
-## 4. New agents (each pre-registered and counted; trial count continues from 53)
+## 4. New agents (each pre-registered and counted; 52 trials counted through the ETF forward test, plus one reserved for the pre-registered but unrun no-trade band, so later counts start from 53)
 
-1. **`floor-sizer`** (execution layer, no new signal): position = signal × `k` × (distance to the floor ÷ initial distance), capped so that a 3σ one-day move stays inside the daily cap (σ from the 20-day realised volatility). This is CPPI-style sizing for a static floor; for trailing floors the distance uses the trailing floor. One parameter `k`, fixed in advance from the general shape (not fitted to a firm). Scored across the rule family.
+1. **`floor-sizer`** (execution layer, no new signal): position = signal × min(1, distance to the floor ÷ initial distance), capped so that a 3σ one-day move stays inside the daily cap (σ from the strategy's 20-day realised volatility). This is CPPI-style sizing for a static floor; for trailing floors the distance uses the trailing floor. No free parameter (as pre-registered in `docs/research/preregistration-prop-layers.md`). Scored across the rule family.
 2. **`daily-guard`** (intraday risk layer): using Coinbase hourly bars, flatten the position when the intraday loss reaches a fixed fraction of the daily cap, and stay flat until the next daily reset. Scored by breach rate and return give-up on hourly data, across the family of caps.
 3. **`short-trend`** (signal, one trial): the averaged-SMA trend rule allowed to go short on perpetuals when the trend is down, with historical funding from the Binance archive charged. Evaluations reward absolute return in both directions; the long/flat research never tested the short side. Pre-2025 study, then one-shot holdout, same bars as before.
 4. **`target-stop`** (behavioural rule): once a phase's target is reached, stop trading that phase; once funded, bank at each payout. Tested as part of the simulator (it changes the pass path, not the signal).
 5. **`firm-allocator`** (portfolio over firms): given the family of rule sets, fees, splits and a strategy's simulated pass and survival rates, choose which strategy and size to run at which firm, with staggered starts and no more than a fixed share of total fees at risk at once. Firm risk (payout denial, shutdown) is diversified across firms; strategy risk is not, and the allocator reports both.
-6. **`challenge-simulator`** (harness, not a trial): `lab research prop` runs any strategy's daily and hourly returns through the whole rule family and reports pass rate, time to pass, funded survival, expected payout per fee, at 10/30/60 bps costs. `lab paper challenge` applies the same family to the four live paper accounts' equity logs so the paper accounts double as mock evaluations without any extra trading.
+6. **`challenge-simulator`** (harness, not a trial): `lab research prop` runs any strategy's daily and hourly returns through the whole rule family and reports pass rate, time to pass, funded survival, expected payout per fee, at 10/30/60 bps costs. `lab paper challenge` (not yet built; part of P5) will apply the same family to the four live paper accounts' equity logs so the paper accounts double as mock evaluations without any extra trading.
 
-The no-trade band already pre-registered in `docs/research/preregistration-no-trade-band.md` stays: it cuts the number of fills, which matters under a firm's spreads.
+The no-trade band, pre-registered on the unmerged `no-trade-band` branch (`docs/research/preregistration-no-trade-band.md` there) and not yet run, stays: it cuts the number of fills, which matters under a firm's spreads.
 
 ## 5. Rule family for testing (ranges, not a firm)
 
-Targets 8/10/12% (one phase) and 10% then 5% (two phases); daily cap 3/4/5/6%; floor 6/8/10/12%, static and end-of-day trailing (tick-trailing approximated as hourly trailing on hourly data); qualifying days 0 or 5 at 0.5/0.8/1.0% of the initial balance; time limit none, 30, 60 days; consistency cap none or 40% of profit from the best day. A strategy is reported by its *worst-quartile* result across the family, not its best cell.
+As implemented and pre-registered (`docs/research/preregistration-prop-simulator.md`): target 10% in one phase or 10% then 5% in two; daily cap 3% or 5% (tested on the worst hourly point where hourly bars exist); floor 6% or 10%, static or end-of-day trailing; qualifying days none or 5 at 0.8% of the initial balance; time limit none, 30 or 60 days; consistency cap none or 40% of profit from the best day. 192 cells. A strategy is reported by its *weak-quartile* result across the family, not its best cell. (An earlier draft of this section listed wider ranges; the implemented family is the one above.)
 
 ## 6. Firms surveyed (as rule sets to test; nothing here is an endorsement)
 
@@ -62,15 +62,15 @@ Scored by the weak quartile of the 192-cell family at 30 bps per side, every cur
 
 ## 6b. P2 result (2026-10-18, `docs/research/results/prop-layers-study.md`)
 
-Under the pre-registered rule both layers are **adopted** for every strategy. On the decision sub-family at 30 bps the crypto trio at 0.75x goes from a weak-quartile pass rate of 45% and funded survival of 0% (baseline) to 62% / 63% with the guard alone, 66% / 17% with the sizer alone, and **99.8% / 99.7% with both**, at a median 89 days to pass; the shadow candidate with both reaches 84% / 86%, `dollar-weak` 85% / 76%. The whole-family figures barely move, because time limits still bind. Why the combination is so strong in this simulation: the guard means the daily cap is never crossed at the close, and the floor-aware sizer shrinks the position toward zero as equity nears a static floor, so the floor is approached but not crossed; without a clock the strategies then reach the target eventually. Caveats that matter before believing the numbers: a gap through the guard's trigger is not modelled (hourly closes), the flatten fill is assumed at the trigger plus 10 bps, the sizer's cap uses the strategy's own 20-day volatility, and the sub-family is the friendly quarter of the rule space by construction. Next: P3 (short side) and the paper-account mock evaluations, then the pilot plan.
+Under the pre-registered rule the two layers **together** are adopted for every strategy (the guard alone is adopted for every strategy too; the sizer alone only for the incumbent, the trio, the four-account mix and BTC, not for the shadow candidate or `dollar-weak`). On the decision sub-family at 30 bps the crypto trio at 0.75x goes from a weak-quartile pass rate of 45% and funded survival of 0% (baseline) to 62% / 63% with the guard alone, 66% / 17% with the sizer alone, and **99.8% / 99.7% with both**, at a median 89 days to pass; the shadow candidate with both reaches 84% / 86%, `dollar-weak` 85% / 76%. The whole-family figures barely move, because time limits still bind. Why the combination is so strong in this simulation: the guard means the daily cap is never crossed at the close, and the floor-aware sizer shrinks the position toward zero as equity nears a static floor, so the floor is approached but not crossed; without a clock the strategies then reach the target eventually. Caveats that matter before believing the numbers: a gap through the guard's trigger is not modelled (hourly closes), the flatten fill is assumed at the trigger plus 10 bps, the sizer's cap uses the strategy's own 20-day volatility, and the sub-family is the friendly quarter of the rule space by construction. Next: P3 (short side) and the paper-account mock evaluations, then the pilot plan.
 
 ## 7. Milestones
 
-* **P1 — Simulator and rule family** (`lab research prop`, `lab paper challenge`), pre-registered scoring; current strategies scored. No trials.
-* **P2 — Sizing and guard** (`floor-sizer`, `daily-guard`), pre-registered, pre-2025 data, hourly data for the guard; one-shot holdout for whatever passes.
+* **P1 — Simulator and rule family** ✅ (`lab research prop`), pre-registered scoring; current strategies scored. No trials. The `lab paper challenge` view moved to P5.
+* **P2 — Sizing and guard** ✅ (`floor-sizer`, `daily-guard`, `lab research prop-layers`), pre-registered and run on the same full history as P1 (the strategies' holdouts are already spent, so there is no separate holdout step); both layers together adopted.
 * **P3 — Short side** (`short-trend`), pre-registered, then holdout.
 * **P4 — Allocator and firm matrix**, with the owner's confirmed firm list and bot policies; a written pilot plan (fees at risk, limits, kill switch, payout handling, taxes).
-* **P5 — Mock evaluations** on the paper accounts for at least four weeks under the family, then the owner decides on a first paid evaluation.
+* **P5 — Mock evaluations** (`lab paper challenge`) on the paper accounts for at least four weeks under the family, then the owner decides on a first paid evaluation.
 
 ## 8. What this cannot promise
 

@@ -6,3 +6,5 @@ __pycache__/
 .lab/
 .coverage
 /paper/
+.ruff_cache/
+.claude/worktrees/

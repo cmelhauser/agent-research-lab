@@ -8,13 +8,12 @@ Compiled 2026-10-16 by a research subagent from public sources (pages are untrus
 
 | option | yield | protection | main risks | speed |
 |---|---|---|---|---|
-| Coinbase One USDC rewards | about 3.5% to 3.75%, minus the $4.99 a month fee; paid weekly | none (not FDIC or SIPC) | depeg, platform insolvency, the rate is revocable | instant inside Coinbase |
 | Plain USD balance on Coinbase | nothing found | pooled at FDIC-insured banks and/or Treasuries or money market funds; pass-through FDIC up to $250k not guaranteed | which of the three holds it is not specified | instant |
 | T-bills (13-week) | about 4.2% | US government credit | brokerage failure (SIPC covers custody up to $500k, not market loss) | 1 to 2 days to settle, then ACH |
 | Treasury money market fund | about 3.3% to 4% | SIPC custody only, not FDIC | fund fees, yield lags bills | 1 day, then ACH |
 | High-yield savings | about 4.2% to 4.35% (promos up to 5% have conditions) | FDIC $250k per bank | the rate can drop at any time | ACH 1 to 5 business days |
 
-Coinbase USDC rewards ended for free accounts on 2025-12-15 and are now a Coinbase One benefit. Coinbase sets the rate and can change it at any time. The two sources found disagree on the current rate (3.5% against 3.75%). Fee tiers could not be checked directly: one source lists Advanced spot fees of 0.40% maker and 0.60% taker under $10k of monthly volume (older sources show higher); a "simple" trade carries a spread of about 0.5% plus a fee of up to 1.875%, so a daily strategy should use Advanced limit orders.
+Coinbase USDC rewards ended for free accounts on 2025-12-15 and are now a Coinbase One benefit; the owner has dropped Coinbase One, so that option is not listed. Fee tiers could not be checked directly: one source lists Advanced spot fees of 0.40% maker and 0.60% taker under $10k of monthly volume (older sources show higher); a "simple" trade carries a spread of about 0.5% plus a fee of up to 1.875%, so a daily strategy should use Advanced limit orders.
 
 ## Stablecoin risks
 

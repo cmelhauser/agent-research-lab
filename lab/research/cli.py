@@ -11,6 +11,7 @@ import pandas as pd
 
 from lab.data.cli import store_for
 from lab.data.store import Store
+from lab.exit_codes import EXIT_OK
 from lab.research import forecast, leads, regime, timeframe
 from lab.research.banking import banking_report
 from lab.research.basket import basket_report
@@ -38,7 +39,6 @@ from lab.research.stress import stress_report
 from lab.research.threshold_report import thresholds_report
 from lab.research.timeseries import timeseries_report
 
-EXIT_OK = 0
 RESULTS = Path("docs/research/results")
 RETURNS = "log return of the BTC daily close"
 
@@ -270,7 +270,10 @@ def cmd_report(root: Path, args: argparse.Namespace) -> int:
 
 def register(sub: argparse._SubParsersAction) -> None:
     """Add `lab research ...` to the main parser."""
-    research = sub.add_parser("research", help="training-data analyses (never reads the holdout)")
+    research = sub.add_parser(
+        "research",
+        help="research reports on pre-2025 data; *-holdout commands read the holdout once",
+    )
     research.add_argument("--data-dir", help="store location (default: $LAB_DATA_DIR or <root>/data)")
     cmds = research.add_subparsers(dest="report", required=True)
     for name, help_text in (

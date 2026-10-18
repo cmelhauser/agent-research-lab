@@ -181,7 +181,7 @@ def test_the_command_line_waits_when_a_candle_is_missing_or_the_ticker_is_junk(t
     root, _, btc, eth = world(tmp_path)
     monkeypatch.setattr(cli, "now", lambda: NOW)
     monkeypatch.setattr(cli, "make_client", lambda: two_markets(btc, eth, 150.0, 75.0))
-    assert lab(root, "paper", "run", "--account", "dollar") == cli.EXIT_WAITING
+    assert lab(root, "paper", "run", "--account", "dollar") == cli.EXIT_OK  # a benign wait
     assert "paper dollar: yesterday's BTC-USD candle is not available yet" in capsys.readouterr().out
     btc2, eth2 = with_next_day(btc, "BTC-USD", 1.02), with_next_day(eth, "ETH-USD", 1.02)
 

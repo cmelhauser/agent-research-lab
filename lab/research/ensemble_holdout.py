@@ -18,6 +18,7 @@ from lab.backtest.metrics import annualized_sharpe, max_drawdown
 from lab.data.cli import store_for
 from lab.data.store import EVENT_TIME
 from lab.errors import LabError
+from lab.exit_codes import EXIT_NOT_PASSED, EXIT_OK
 from lab.research.basket import equal_mix
 from lab.research.classical import DAILY, PER_YEAR, alpha_t, cagr
 from lab.research.ensemble_two import FILTERS, build_legs
@@ -163,4 +164,4 @@ def cmd_holdout(root: Path, args: argparse.Namespace) -> int:
         for agent in result.agents:
             row = {"candidate": agent.name, "study": STUDY, "ran_at": stamp, "confirmed": agent.confirmed}
             f.write(json.dumps({**row, **agent._asdict()}, sort_keys=True) + "\n")
-    return 0 if result.both_confirmed else 1
+    return EXIT_OK if result.both_confirmed else EXIT_NOT_PASSED

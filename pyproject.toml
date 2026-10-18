@@ -5,12 +5,26 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "agent-research-lab"
 version = "0.1.0"
-description = "Testbed for training, evaluating, and deploying agents"
+description = "A testbed for training agents by iteration against hidden evals, with pre-registered trading research and simulated paper accounts"
+readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE", "NOTICE"]
 authors = [{ name = "Christopher Melhauser" }]
 requires-python = ">=3.12"
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Scientific/Engineering",
+]
 dependencies = ["pyyaml>=6", "pandas>=2.2", "pyarrow>=17", "scipy>=1.13", "statsmodels>=0.14.4", "arch>=7.0"]
+
+[project.urls]
+Repository = "https://github.com/cmelhauser/agent-research-lab"
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "pytest-cov>=5", "pytest-xdist>=3.5", "ruff>=0.6", "pylint>=3.3"]
@@ -38,7 +52,9 @@ target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "W", "F", "I", "B", "UP", "SIM", "RUF", "N", "PL", "C4", "PT", "RET", "PTH"]
-ignore = ["PLR2004"]  # magic numbers are fine in tests and thresholds
+# PLR2004 (magic numbers): the remaining literals are formula constants (the 2 and 3 of moment formulas,
+# 0.5 midpoints, day counts); decision thresholds are named constants by convention, not by this rule.
+ignore = ["PLR2004"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["PLR0913"]
@@ -51,6 +67,8 @@ ignore = ["PLR2004"]  # magic numbers are fine in tests and thresholds
 [tool.pylint.main]
 fail-under = 10.0
 # Frozen agent baselines and swarm clones intentionally duplicate their originals. Ruff still lints them.
+# The evals/run.py scorers are hash-locked (changing one invalidates its agent's eval lock and must be
+# re-locked with a note), so they are checked by ruff only; the baselines and clones are frozen copies.
 ignore-paths = ["tests/fixtures/hello-agent/.*", "tests/fixtures/baseline_read_report.py", "tests/fixtures/baseline_check_dataset.py", "tests/fixtures/baseline_write_tests.py", "tests/fixtures/baseline_audit_ledger.py", "tests/fixtures/baseline_repair.py", "tests/fixtures/baseline_synth.py", "tests/fixtures/baseline_extract.py", "agents/ict-bot-.*", "agents/[^/]+/evals/run\\.py", "agents/test-writer/dev/check.py", "agents/[^/]+-v[0-9]+/.*"]
 py-version = "3.12"
 

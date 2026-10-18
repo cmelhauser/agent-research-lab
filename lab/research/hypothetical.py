@@ -15,7 +15,7 @@ import math
 
 import pandas as pd
 
-from lab.backtest.engine import backtest
+from lab.backtest.engine import Costs, backtest
 from lab.backtest.metrics import annualized_sharpe, max_drawdown
 from lab.data.store import EVENT_TIME, Store
 from lab.research.classical import CANDIDATE as INCUMBENT
@@ -34,17 +34,27 @@ ASSUMED_SHARPES = (0.0, 0.5, 1.0)
 Z80 = 1.2816  # half-width of an 80% interval in standard deviations
 MIN_DAYS = 30
 CAPITAL = 40_000
+FEE_LEVELS = (
+    ("10 bps per side (the lab's assumption)", Costs(5.0, 5.0)),
+    ("30 bps per side", Costs(20.0, 10.0)),
+    ("60 bps per side (about Coinbase Advanced's entry taker fee plus slippage)", Costs(50.0, 10.0)),
+    ("100 bps per side", Costs(80.0, 20.0)),
+)
 HOLD = ("BTC buy and hold", "50/50 BTC+ETH buy and hold", "60/40 SPY+IEF buy and hold")
 
 
 def account_returns(
-    btc: pd.DataFrame, eth: pd.DataFrame, series: dict[str, pd.DataFrame], prices: dict[str, pd.Series]
+    btc: pd.DataFrame,
+    eth: pd.DataFrame,
+    series: dict[str, pd.DataFrame],
+    prices: dict[str, pd.Series],
+    costs: Costs = COSTS,
 ) -> pd.DataFrame:
     """The four accounts' backtest returns on common calendar days, plus the two mixes."""
-    sleeves = build_returns(btc, eth, series, prices)
-    legs = build_legs(btc, eth, series)
+    sleeves = build_returns(btc, eth, series, prices, costs)
+    legs = build_legs(btc, eth, series, costs)
     bars = btc.sort_values(EVENT_TIME).reset_index(drop=True)
-    incumbent = backtest(bars, rules(bars["close"])[INCUMBENT], COSTS).returns
+    incumbent = backtest(bars, rules(bars["close"])[INCUMBENT], costs).returns
     frame = pd.DataFrame(
         {
             "incumbent": incumbent.reindex(sleeves.index),
@@ -110,8 +120,21 @@ def range_section(volatility: float) -> str:
     )
 
 
-def hypothetical_text(frame: pd.DataFrame, split: pd.Timestamp = HOLDOUT_START) -> str:
-    """The report: the mix before and after `split`, the correlations, and the illustrative range."""
+def fee_section(rows: list[list[object]]) -> str:
+    """The ensemble's full-history figures at higher trading costs."""
+    table = markdown_table(["trading cost", "Sharpe", "annual vol", "max DD", "CAGR"], rows)
+    return (
+        f"## Fee sensitivity: the four-account ensemble, full history\n\n{table}\n\n"
+        "The cost applies to every trade of the crypto accounts and to the ETF sleeves' switches (the ETFs "
+        "usually trade commission-free, so this is conservative for them). Buy and hold pays none. Spreads "
+        "on the ETFs, withdrawal fees and taxes are not modelled."
+    )
+
+
+def hypothetical_text(
+    frame: pd.DataFrame, split: pd.Timestamp = HOLDOUT_START, fees: list[list[object]] | None = None
+) -> str:
+    """The report: the mix before and after `split`, the correlations, fee sensitivity and the range."""
     correlations = markdown_table(
         ["", *frame.columns], [[name, *frame.corr()[name].tolist()] for name in frame]
     )
@@ -128,6 +151,7 @@ def hypothetical_text(frame: pd.DataFrame, split: pd.Timestamp = HOLDOUT_START) 
             period_section(frame[frame.index >= split], "Holdout period"),
             period_section(frame, "Full history"),
             "## Correlation of daily returns\n\n" + correlations,
+            *([fee_section(fees)] if fees else []),
             range_section(volatility),
         ]
     )
@@ -141,4 +165,8 @@ def hypothetical_report(store: Store, _args: argparse.Namespace) -> str:
     series = {dataset: store.read(dataset) for dataset, _ in FILTERS.values()}
     tickers = {t for rule in RULES.values() for t, _, _ in rule} | {CASH}
     prices = {t: load_prices(store, t) for t in tickers}
-    return hypothetical_text(account_returns(btc, eth, series, prices))
+    fees = [
+        [label, *figures(account_returns(btc, eth, series, prices, costs)[ENSEMBLE])]
+        for label, costs in FEE_LEVELS
+    ]
+    return hypothetical_text(account_returns(btc, eth, series, prices), fees=fees)

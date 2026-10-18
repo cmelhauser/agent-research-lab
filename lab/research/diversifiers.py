@@ -13,6 +13,7 @@ from typing import NamedTuple
 
 import pandas as pd
 
+from lab.backtest.engine import Costs
 from lab.backtest.metrics import annualized_sharpe
 from lab.data.store import EVENT_TIME, Store
 from lab.research.classical import DAILY, PER_YEAR
@@ -46,23 +47,23 @@ def load_prices(store: Store, ticker: str) -> pd.Series:
     return series
 
 
-def asset_returns(price: pd.Series, cash: pd.Series, trend: bool) -> pd.Series:
+def asset_returns(price: pd.Series, cash: pd.Series, trend: bool, costs: Costs = COSTS) -> pd.Series:
     """Daily return of holding `price` (or `cash` while its 200-day rule is off), on trading days."""
     change, cash_change = price.pct_change(), cash.pct_change().reindex(price.index).fillna(0.0)
     if not trend:
         return change.fillna(0.0)
     signal = (price > price.rolling(TREND_DAYS).mean()).astype(float)
     position = signal.shift(2).fillna(0.0)  # seen at one close, acted on at the next, earned from there
-    switching = position.diff().abs().fillna(0.0) * 2 * COSTS.per_side  # sell one, buy the other
+    switching = position.diff().abs().fillna(0.0) * 2 * costs.per_side  # sell one, buy the other
     return (position * change + (1.0 - position) * cash_change).fillna(0.0) - switching
 
 
-def sleeve_returns(prices: dict[str, pd.Series], name: str) -> pd.Series:
+def sleeve_returns(prices: dict[str, pd.Series], name: str, costs: Costs = COSTS) -> pd.Series:
     """A sleeve's daily return on trading days (weights are rebalanced daily)."""
     cash = prices[CASH]
     parts = []
     for ticker, weight, trend in RULES[name]:
-        parts.append(weight * asset_returns(prices[ticker], cash, trend))
+        parts.append(weight * asset_returns(prices[ticker], cash, trend, costs))
     return pd.concat(parts, axis=1).sum(axis=1, min_count=1)
 
 
@@ -103,14 +104,15 @@ def build_returns(
     eth: pd.DataFrame,
     series: dict[str, pd.DataFrame],
     prices: dict[str, pd.Series],
+    costs: Costs = COSTS,
 ) -> pd.DataFrame:
     """The crypto bucket and the three sleeves on common calendar days from 2019-06-01."""
-    legs = build_legs(btc, eth, series)
+    legs = build_legs(btc, eth, series, costs)
     bucket = (legs[CANDIDATE].returns + legs["dollar-weak"].returns) / 2
     index = bucket.index[bucket.index >= START]
     frame = pd.DataFrame({BUCKET: bucket.reindex(index)})
     for name in SLEEVES:
-        frame[name] = on_calendar(sleeve_returns(prices, name), index)
+        frame[name] = on_calendar(sleeve_returns(prices, name, costs), index)
     return frame
 
 

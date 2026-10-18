@@ -32,6 +32,13 @@ def test_text_shows_both_periods_the_correlations_and_the_range():
     assert "40,000 USD" in text
 
 
+def test_fee_sensitivity_is_shown_only_when_given():
+    frame = synthetic_frame()
+    assert "Fee sensitivity" not in hypothetical.hypothetical_text(frame)
+    rows = [["10 bps", 1.0, 0.2, 0.2, 0.3], ["60 bps", 0.8, 0.2, 0.25, 0.2]]
+    assert "## Fee sensitivity" in hypothetical.hypothetical_text(frame, fees=rows)
+
+
 def test_a_period_with_too_few_days_is_not_shown():
     text = hypothetical.hypothetical_text(synthetic_frame(), pd.Timestamp("2030-01-01", tz="UTC"))
     assert "Too few days of data (0) to show." in text
@@ -52,4 +59,6 @@ def test_report_end_to_end_with_buy_and_hold_rows(tmp_path, capsys):
     text = out.read_text(encoding="utf-8")
     assert "BTC buy and hold" in text
     assert "60/40 SPY+IEF buy and hold" in text
+    assert "## Fee sensitivity" in text
+    assert "100 bps per side" in text
     assert hypothetical.hypothetical_report(store, argparse.Namespace()).startswith("# Hypothetical")

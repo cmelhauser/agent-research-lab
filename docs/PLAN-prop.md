@@ -74,7 +74,7 @@ The short-side rule **does not earn a place**: on 2020-2024 with funding charged
 * **P2 — Sizing and guard** ✅ (`floor-sizer`, `daily-guard`, `lab research prop-layers`), pre-registered and run on the same full history as P1 (the strategies' holdouts are already spent, so there is no separate holdout step); both layers together adopted.
 * **P3 — Short side** ✅ run (`short-trend`, `lab research short-trend`): did not earn a place; no holdout.
 * **P4 — Allocator and firm matrix**, with the owner's confirmed firm list and bot policies; a written pilot plan (fees at risk, limits, kill switch, payout handling, taxes).
-* **P5 — Mock evaluations** (`lab paper challenge`) on the paper accounts for at least four weeks under the family, then the owner decides on a first paid evaluation.
+* **P5 — Mock evaluations** (`lab paper challenge`, built 2026-10-19, in the Monday snapshot) on the paper accounts for at least four weeks under the decision sub-family, then the owner decides on a first paid evaluation.
 
 ## 8. What this cannot promise
 

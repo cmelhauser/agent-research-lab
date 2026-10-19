@@ -29,7 +29,7 @@ from lab.research.moments import moments_report
 from lab.research.onchain_report import onchain_confirm_report, onchain_report
 from lab.research.portfolio import cmd_holdout as cmd_portfolio_holdout
 from lab.research.portfolio import portfolio_report
-from lab.research.prop import prop_report
+from lab.research.prop import prop_layers_report, prop_report
 from lab.research.report import markdown_table, write_report
 from lab.research.split import HOLDOUT_START, training
 from lab.research.stats import ALPHA, stationarity
@@ -221,6 +221,7 @@ REPORTS: dict[str, Callable[[Store, argparse.Namespace], str]] = {
     "ensemble-three": ensemble_three_report,
     "hypothetical": hypothetical_report,
     "prop": prop_report,
+    "prop-layers": prop_layers_report,
     "moments": moments_report,
     "timeseries": timeseries_report,
     "banking": banking_report,
@@ -247,6 +248,7 @@ NAMES = {
     "ensemble-three": "ensemble-three-study",
     "hypothetical": "hypothetical-ensemble",
     "prop": "prop-simulator",
+    "prop-layers": "prop-layers-study",
     "moments": "moments-study",
     "timeseries": "timeseries-study",
     "banking": "banking-simulation",
@@ -307,6 +309,7 @@ def register(sub: argparse._SubParsersAction) -> None:
         ),
         ("hypothetical", "descriptive: the four paper accounts held together, 25%% each"),
         ("prop", "pre-registered harness: every strategy through the prop-firm rule family"),
+        ("prop-layers", "pre-registered: the floor-sizer and daily-guard layers through the family"),
         ("strc", "pre-registered simulation: banking into STRC instead of cash"),
         ("derivs-confirm", "confirm the pre-registered perpetual leads on validation data"),
         ("onchain", "do on-chain metrics predict BTC (development data)"),

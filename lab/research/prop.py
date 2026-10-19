@@ -36,6 +36,26 @@ DECISION_COSTS = "30 bps"
 START = pd.Timestamp("2019-06-01", tz="UTC")
 EVERY, HORIZON, FUNDED_DAYS, MIN_DECIDED = 14, 400, 365, 20
 FEE, ACCOUNT, SPLIT = 800.0, 100_000.0, 0.8
+SIGMA_DAYS, SIGMA_MULTIPLE, GUARD_FRACTION, GUARD_COST = 20, 3.0, 0.6, 0.001
+# The size each strategy was given by the first run (docs/research/results/prop-simulator.md, 30 bps).
+PICKED = {"incumbent": 0.5, "shadow": 1.0, "dollar-weak": 0.75, CRYPTO: 0.75, ENSEMBLE: 1.0, HOLD[0]: 0.75}
+
+
+class Layers(NamedTuple):
+    """Which execution layers are applied (docs/research/preregistration-prop-layers.md)."""
+
+    sizer: bool = False
+    guard: bool = False
+
+    @property
+    def label(self) -> str:
+        """A short name for tables."""
+        return {(False, False): "baseline", (True, False): "floor-sizer", (False, True): "daily-guard"}.get(
+            (self.sizer, self.guard), "both"
+        )
+
+
+NONE, VARIANTS = Layers(), (Layers(), Layers(sizer=True), Layers(guard=True), Layers(True, True))
 
 
 class RuleSet(NamedTuple):
@@ -104,9 +124,53 @@ class Outcome(NamedTuple):
     days: np.ndarray
 
 
-def equity_and_fail(paths: Paths, spec: RuleSet, starts: np.ndarray, horizon: int) -> tuple:
-    """Known-data mask, equity paths and the first day the cap or the floor is breached (or the horizon)."""
+def realised_sigma(daily: np.ndarray) -> np.ndarray:
+    """The 20-day realised volatility of daily returns as known at the start of each day."""
+    return pd.Series(daily).rolling(SIGMA_DAYS).std(ddof=1).shift(1).to_numpy()
+
+
+def sizer_scale(equity: np.ndarray, peak: np.ndarray, sigma: np.ndarray, spec: RuleSet) -> np.ndarray:
+    """The floor-sizer's multiplier: distance to the floor over the initial distance, capped by volatility."""
+    floor = (peak - spec.floor) if spec.trailing else (1.0 - spec.floor)
+    scale = np.minimum(1.0, np.maximum(equity - floor, 0.0) / spec.floor)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        by_vol = np.where(sigma > 0, spec.cap / (SIGMA_MULTIPLE * sigma), 1.0)
+    return np.minimum(scale, np.minimum(by_vol, 1.0))
+
+
+def guard_day(returns: np.ndarray, lows: np.ndarray, spec: RuleSet) -> tuple[np.ndarray, np.ndarray]:
+    """The daily-guard: a day whose intraday loss reaches the trigger is flattened there."""
+    hit = lows <= -GUARD_FRACTION * spec.cap
+    returns = np.where(hit, -GUARD_FRACTION * spec.cap - GUARD_COST, returns)
+    return returns, np.where(hit, returns, lows)
+
+
+def layered_windows(
+    paths: Paths, spec: RuleSet, starts: np.ndarray, horizon: int, layers: Layers
+) -> tuple[np.ndarray, np.ndarray]:
+    """Daily and worst-intraday windows after the sizer and the guard, day by day (vectorised over starts)."""
     daily, worst = windows(paths.daily, starts, horizon), windows(paths.worst, starts, horizon)
+    sigma = windows(realised_sigma(paths.daily), starts, horizon)
+    out_daily, out_worst = daily.copy(), worst.copy()
+    equity, peak = np.ones(len(starts)), np.ones(len(starts))
+    for day in range(horizon):
+        scale = sizer_scale(equity, peak, sigma[:, day], spec) if layers.sizer else 1.0
+        out_daily[:, day], out_worst[:, day] = daily[:, day] * scale, worst[:, day] * scale
+        if layers.guard:
+            out_daily[:, day], out_worst[:, day] = guard_day(out_daily[:, day], out_worst[:, day], spec)
+        equity = equity * (1.0 + np.nan_to_num(out_daily[:, day]))
+        peak = np.maximum(peak, equity)
+    return out_daily, out_worst
+
+
+def equity_and_fail(
+    paths: Paths, spec: RuleSet, starts: np.ndarray, horizon: int, layers: Layers = NONE
+) -> tuple:
+    """Known-data mask, equity paths and the first day the cap or the floor is breached (or the horizon)."""
+    if layers.sizer or layers.guard:
+        daily, worst = layered_windows(paths, spec, starts, horizon, layers)
+    else:
+        daily, worst = windows(paths.daily, starts, horizon), windows(paths.worst, starts, horizon)
     known = ~np.isnan(daily)
     equity = np.exp(np.cumsum(np.log1p(np.nan_to_num(daily)), axis=1))
     peak = np.maximum.accumulate(equity, axis=1)
@@ -115,11 +179,13 @@ def equity_and_fail(paths: Paths, spec: RuleSet, starts: np.ndarray, horizon: in
     return daily, known, equity, first_true(breach)
 
 
-def run_phase(paths: Paths, spec: RuleSet, target: float, starts: np.ndarray) -> Outcome:
+def run_phase(
+    paths: Paths, spec: RuleSet, target: float, starts: np.ndarray, layers: Layers = NONE
+) -> Outcome:
     """One phase from each start: reach `target` before the cap, the floor or the clock."""
-    daily, known, equity, fail_day = equity_and_fail(paths, spec, starts, HORIZON)
-    count, threshold = spec.qualifying
-    reached = known & (equity >= 1.0 + target) & (np.cumsum(known & (daily >= threshold), axis=1) >= count)
+    daily, known, equity, fail_day = equity_and_fail(paths, spec, starts, HORIZON, layers)
+    qualified = np.cumsum(known & (daily >= spec.qualifying[1]), axis=1) >= spec.qualifying[0]
+    reached = known & (equity >= 1.0 + target) & qualified
     if spec.consistency is not None:
         reached &= np.maximum.accumulate(np.nan_to_num(daily), axis=1) <= spec.consistency * (equity - 1.0)
     if spec.time_limit is not None:
@@ -130,7 +196,7 @@ def run_phase(paths: Paths, spec: RuleSet, target: float, starts: np.ndarray) ->
     return Outcome(result, days)
 
 
-def run_evaluation(paths: Paths, spec: RuleSet, starts: np.ndarray) -> Outcome:
+def run_evaluation(paths: Paths, spec: RuleSet, starts: np.ndarray, layers: Layers = NONE) -> Outcome:
     """All phases in turn; a later phase starts the day after the earlier one was passed."""
     result, days = np.full(len(starts), 1), np.zeros(len(starts), dtype=int)
     begin = starts.copy()
@@ -138,15 +204,17 @@ def run_evaluation(paths: Paths, spec: RuleSet, starts: np.ndarray) -> Outcome:
         live = result == 1
         if not live.any():
             break
-        phase = run_phase(paths, spec, target, begin[live])
+        phase = run_phase(paths, spec, target, begin[live], layers)
         result[live], days[live] = phase.result, days[live] + phase.days
         begin[live] = begin[live] + phase.days
     return Outcome(result, days)
 
 
-def funded_year(paths: Paths, spec: RuleSet, starts: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+def funded_year(
+    paths: Paths, spec: RuleSet, starts: np.ndarray, layers: Layers = NONE
+) -> tuple[np.ndarray, np.ndarray]:
     """From each funding day: does the account survive a year, and its monthly return meanwhile."""
-    _daily, known, equity, breach_day = equity_and_fail(paths, spec, starts, FUNDED_DAYS)
+    _daily, known, equity, breach_day = equity_and_fail(paths, spec, starts, FUNDED_DAYS, layers)
     complete = known.all(axis=1)
     survives = (breach_day >= FUNDED_DAYS) & complete
     stop = np.minimum(breach_day, FUNDED_DAYS - 1)
@@ -166,17 +234,17 @@ class Score(NamedTuple):
     decided: int
 
 
-def score_rules(paths: Paths, spec: RuleSet) -> Score | None:
+def score_rules(paths: Paths, spec: RuleSet, layers: Layers = NONE) -> Score | None:
     """The pre-registered figures for one rule set, or None when too few starts are decided."""
     starts = np.arange(0, len(paths.daily) - 1, EVERY)
-    outcome = run_evaluation(paths, spec, starts)
+    outcome = run_evaluation(paths, spec, starts, layers)
     decided = outcome.result >= 0
     if decided.sum() < MIN_DECIDED:
         return None
     passed = outcome.result == 1
     p_pass = float(passed.sum() / decided.sum())
     median_days = float(np.median(outcome.days[passed])) if passed.any() else math.nan
-    survives, monthly = funded_year(paths, spec, starts[passed] + outcome.days[passed])
+    survives, monthly = funded_year(paths, spec, starts[passed] + outcome.days[passed], layers)
     p_survive = float(survives.mean()) if survives.size else math.nan
     return Score(
         spec,
@@ -394,4 +462,104 @@ def prop_report(store: Store, _args: argparse.Namespace) -> str:
         "survival, minus the fee. It ignores firm execution and firm risk; it ranks designs, it does not "
         "forecast income."
     )
+    return "\n\n".join(sections)
+
+
+def decision_family() -> list[RuleSet]:
+    """The owner's sub-family: no time limit and a static floor."""
+    return [r for r in family() if r.time_limit is None and not r.trailing]
+
+
+class LayerRow(NamedTuple):
+    """One strategy and layer set on the whole family and on the decision sub-family."""
+
+    strategy: str
+    layers: str
+    whole_pass: float
+    whole_survive: float
+    sub_pass: float
+    sub_survive: float
+    sub_days: float
+    adopted: bool
+
+
+def layer_rows(name: str, paths: Paths, whole: list[RuleSet], sub: list[RuleSet]) -> list[LayerRow]:
+    """Baseline and each layer set for one strategy at its picked size; adoption is judged on the
+    sub-family."""
+    rows: list[LayerRow] = []
+    base: Summary | None = None
+    for layers in VARIANTS:
+        on_whole = [s for s in (score_rules(paths, r, layers) for r in whole) if s]
+        on_sub = [s for s in (score_rules(paths, r, layers) for r in sub) if s]
+        if not on_whole or not on_sub:
+            continue
+        whole_summary, sub_summary = (
+            summarise(name, PICKED[name], on_whole),
+            summarise(name, PICKED[name], on_sub),
+        )
+        base = base or sub_summary
+        survives = not math.isnan(sub_summary.weak_survive) and (
+            math.isnan(base.weak_survive) or sub_summary.weak_survive > base.weak_survive
+        )
+        adopted = layers != NONE and survives and sub_summary.weak_pass >= base.weak_pass - 0.02
+        rows.append(
+            LayerRow(
+                name,
+                layers.label,
+                whole_summary.weak_pass,
+                whole_summary.weak_survive,
+                sub_summary.weak_pass,
+                sub_summary.weak_survive,
+                sub_summary.median_days,
+                adopted,
+            )
+        )
+    return rows
+
+
+def layer_table(rows: list[LayerRow]) -> str:
+    """The P2 table for one cost level."""
+    return markdown_table(
+        [
+            "strategy",
+            "layers",
+            "whole family: P(pass) weak quartile",
+            "whole family: P(survive 1y) weak quartile",
+            "decision sub-family: P(pass) weak quartile",
+            "decision sub-family: P(survive 1y) weak quartile",
+            "sub-family: median days",
+            "adopted",
+        ],
+        [list(r) for r in rows],
+    )
+
+
+def prop_layers_report(store: Store, _args: argparse.Namespace) -> str:
+    """The floor-sizer and daily-guard on every strategy at its picked size; the pre-registered decision."""
+    btc, eth = store.read(DAILY), store.read(ETH_DAILY)
+    for frame in (btc, eth):
+        frame[EVENT_TIME] = pd.to_datetime(frame[EVENT_TIME])
+    series = {dataset: store.read(dataset) for dataset, _ in FILTERS.values()}
+    prices = {t: load_prices(store, t) for t in {t for rule in RULES.values() for t, _, _ in rule} | {CASH}}
+    whole, sub = family(), decision_family()
+    sections = [
+        "# Prop layers: the floor-sizer and the daily-guard through the rule family",
+        "Generated by `lab research prop-layers`. Pre-registered in "
+        "`docs/research/preregistration-prop-layers.md` before it was run. Each strategy at the size the "
+        f"first run picked; the decision is made on the {len(sub)} no-clock, static-floor cells (the owner's "
+        f"decision) and the whole family of {len(whole)} is shown beside it. A layer is adopted if the "
+        "sub-family's weak-quartile funded survival rises and its weak-quartile pass rate falls by at most "
+        "0.02. Same data, starts and intraday treatment as the first run.",
+    ]
+    for label, costs in COST_LEVELS:
+        returns = account_returns(btc, eth, series, prices, costs)
+        returns = returns[returns.index >= START]
+        paths = strategy_paths(store, returns, held_weights(btc, eth, series, costs))
+        rows = [
+            row
+            for name in STRATEGIES
+            for row in layer_rows(name, paths[name].scaled(PICKED[name]), whole, sub)
+        ]
+        marker = " (decision level)" if label == DECISION_COSTS else ""
+        sections += [f"## {label} per side{marker}", layer_table(rows)]
     return "\n\n".join(sections)

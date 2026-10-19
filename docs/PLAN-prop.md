@@ -78,6 +78,18 @@ The short-side rule **does not earn a place**: on 2020-2024 with funding charged
 * **P4 — Allocator and firm matrix**, with the owner's confirmed firm list and bot policies; a written pilot plan (fees at risk, limits, kill switch, payout handling, taxes).
 * **P5 — Mock evaluations** (`lab paper challenge`, built 2026-10-19, in the Monday snapshot) on the paper accounts for at least four weeks under the decision sub-family, then the owner decides on a first paid evaluation.
 
+## 7a. P6 — improving the bots and the ensemble to meet the requirements (proposed 2026-10-19)
+
+The owner's instruction: keep it simple but effective. The airtight review (`docs/research/assumptions-register.md`) shows where the requirement actually bites: not in the signal but in **one-day loss against a daily cap measured intraday**, and in the time to reach the target at a size that is safe against that cap. Proposed program, each item pre-registered and counted, scored on the decision sub-family with **both guard-fill bounds** reported:
+
+1. **Cap-aware sizing (replace the volatility target):** size the position so that the worst plausible one-day loss stays inside the cap without relying on the guard: `size = min(1, k × cap ÷ worst-day loss)`, with the worst-day loss taken from the trailing 250 days of hourly worst points (known at the start of the day) and `k` fixed in advance at 0.8. One parameter, no fitting; the guard stays as a backstop. Expected effect: survival close to the optimistic bound without the gap tail; the cost is time to the target.
+2. **Per-coin caps, not per-portfolio:** apply the same sizing to each coin separately, so an ETH gap cannot breach the cap on its own.
+3. **Signal simplification:** test whether the trio is better than its best single member under the family (the three rules are correlated 0.6-0.9; the trio's benefit may be small once sized to the cap). If the shadow candidate alone with cap-aware sizing is not worse on the weak quartile, use it; fewer moving parts.
+4. **A slower, cheaper variant:** decide weekly instead of daily (positions held through the week), which cuts turnover from about 10x to roughly 2x capital a year; test whether the weak-quartile pass rate survives the slower response. Turnover is the main cost at a firm.
+5. **Nothing else new until these are done.** No new signals, no new assets; every addition lowers the Deflated Sharpe of what exists.
+
+Decision for each item: adopted only if the pessimistic-bound weak-quartile survival rises and the pessimistic-bound pass rate does not fall by more than 0.05, at 30 bps per side, with funding charged.
+
 ## 8. What this cannot promise
 
 The pass rates above come from the same history the strategies were selected on, so they are optimistic; daily-close simulation hides intraday breaches; a firm's execution, spreads and funding are not modelled until measured on its demo; and no amount of simulation removes firm risk. A funded account at half size earning about 1% a month is the realistic shape of success, not 10% a month.

@@ -14,6 +14,7 @@ from lab.data.store import Store
 from lab.exit_codes import EXIT_OK
 from lab.research import forecast, leads, regime, timeframe
 from lab.research.allocator import allocator_report
+from lab.research.altcoins import altcoins_report
 from lab.research.band import band_report
 from lab.research.band import cmd_holdout as cmd_band_holdout
 from lab.research.banking import banking_report
@@ -225,6 +226,7 @@ REPORTS: dict[str, Callable[[Store, argparse.Namespace], str]] = {
     "ensemble": ensemble_report,
     "ensemble-two": ensemble_two_report,
     "ensemble-three": ensemble_three_report,
+    "altcoins": altcoins_report,
     "hypothetical": hypothetical_report,
     "prop": prop_report,
     "prop-layers": prop_layers_report,
@@ -256,6 +258,7 @@ NAMES = {
     "ensemble": "ensemble-study",
     "ensemble-two": "ensemble-two-study",
     "ensemble-three": "ensemble-three-study",
+    "altcoins": "altcoins-study",
     "hypothetical": "hypothetical-ensemble",
     "prop": "prop-simulator",
     "prop-layers": "prop-layers-study",
@@ -323,6 +326,10 @@ def register(sub: argparse._SubParsersAction) -> None:
         (
             "ensemble-three",
             "pre-registered: a third batch (macro filters, USDC liquidity, GBTC premium, XRP)",
+        ),
+        (
+            "altcoins",
+            "pre-registered: XRP and SOL trend agents, a four-coin basket and a breadth filter",
         ),
         ("hypothetical", "descriptive: the four paper accounts held together, 25%% each"),
         ("prop", "pre-registered harness: every strategy through the prop-firm rule family"),

@@ -19,7 +19,7 @@ You are the **evaluator**. You own each agent's eval suite: the hidden test set 
 - **Coverage:** sample the **goal**, not the current implementation. Include ordinary cases, edge cases and boundaries. Don't overlap with the public `dev/` examples.
 - **Grading:** deterministic only. If a judgement call is unavoidable, define a rubric in the suite and keep it fixed.
 - **Robustness:** evals must survive a broken agent. Catch per-case exceptions and score them as failures.
-- **Solvability:** prove the suite can be passed with a reference solution. Keep that solution outside the agent package, under `tests/fixtures/`, where builders can't read it. Also check that the current agent doesn't already pass by accident.
+- **Solvability:** prove the suite can be passed with a reference solution. Write it into `evals/` alongside the suite (the hook lets you write only there; builders can't read `evals/`), and say in your final report that the main session should copy it to `tests/fixtures/`, which is where it is kept. The main session does that step. Also check that the current agent doesn't already pass by accident.
 - **Time-series agents:** a temporal holdout must come strictly after all training and dev data, and must never be readable from `agents/<name>/`.
 
 ## What you must not do

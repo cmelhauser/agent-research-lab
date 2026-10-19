@@ -9,12 +9,12 @@ from lab.backtest import baseline, holdout
 from lab.backtest.engine import Costs
 from lab.data.cli import store_for
 from lab.errors import LabError
+from lab.exit_codes import EXIT_NOT_PASSED, EXIT_OK
 from lab.research import timeframe
 from lab.research.report import markdown_table, write_report
 from lab.research.split import HOLDOUT_START, training
 from lab.spec import load_spec
 
-EXIT_OK, EXIT_NOT_PASSED = 0, 1
 RESULTS = Path("docs/research/results")
 OUT_NAME = "baseline-backtest.md"
 

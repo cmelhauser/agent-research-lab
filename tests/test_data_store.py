@@ -71,8 +71,8 @@ def test_read_as_of(tmp_path):
     store = Store(tmp_path)
     store.write("t/x", frame([0, 1, 2]), KEY)
     # Hour 1's row becomes available at 02:00.
-    assert len(store.read("t/x", as_of=pd.Timestamp("2026-01-01T02:00Z"))) == 2
-    assert len(store.read("t/x", as_of=pd.Timestamp("2026-01-01T01:59Z"))) == 1
+    assert len(store.read("t/x", as_of=pd.Timestamp("2026-01-01T02:00:01Z"))) == 2
+    assert len(store.read("t/x", as_of=pd.Timestamp("2026-01-01T02:00Z"))) == 1  # strictly before
 
 
 def test_read_missing(tmp_path):

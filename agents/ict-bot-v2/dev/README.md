@@ -4,7 +4,7 @@ Load development bars (everything before 2023-01-01) only through the harness:
 
 ```python
 from lab.research.dev import dev_bars, dev_report
-from strategy import positions  # run from agents/ict-bot-tuned/tools
+from strategy import positions  # run from agents/ict-bot-v2/tools
 
 bars = dev_bars()  # 4h BTC bars
 print(dev_report(positions))  # Sharpe, drawdown, trades, folds won, on development data

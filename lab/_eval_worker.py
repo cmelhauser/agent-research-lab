@@ -21,10 +21,12 @@ def main() -> int:
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         metrics = module.evaluate(agent_dir)
-        result = {"ok": True, "metrics": metrics}
+        # Serialising here, inside the try, so a metric that is not JSON (a numpy integer, a set) is
+        # reported as an eval failure with its traceback instead of killing the worker.
+        result_path.write_text(json.dumps({"ok": True, "metrics": metrics}), encoding="utf-8")
     except Exception:  # pylint: disable=broad-exception-caught  # any failure is reported, not raised
         result = {"ok": False, "error": traceback.format_exc()}
-    result_path.write_text(json.dumps(result), encoding="utf-8")
+        result_path.write_text(json.dumps(result), encoding="utf-8")
     return 0
 
 

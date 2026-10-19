@@ -2,7 +2,7 @@
 
 A testbed for training AI agents by iteration, then cloning, swarming and deploying the ones that pass. "Training" here means improving an agent's prompts, skills, tools and settings against fixed acceptance criteria. No model weights change. The work is orchestrated by Claude Code on a Claude subscription.
 
-The first real agent will be a Bitcoin trading bot built on ICT ("Inner Circle Trader") concepts, combined with crypto-wide and macroeconomic signals. The plan is in [docs/PLAN.md](docs/PLAN.md).
+The trading side started with ICT ("Inner Circle Trader") bots, which failed their pre-registered bars; what survived is a small set of trend rules, now run as four simulated paper accounts. Since 2026-10-18 the end goal is funded crypto prop-firm accounts, with firm rule sets used as a test family rather than as design targets. The lab plan is in [docs/PLAN.md](docs/PLAN.md) and the prop-firm plan in [docs/PLAN-prop.md](docs/PLAN-prop.md).
 
 ## Credit
 
@@ -25,9 +25,10 @@ The idea for this lab, an agent testbed that trains agents by iterating on their
   - Every evaluation counts as a trial, so later overfitting penalties (Deflated Sharpe Ratio, Probability of Backtest Overfitting) know how many variants were tried.
   - Promoting an agent needs a passing review and your decision.
 - **Data** (`lab/data/`) is stored point in time: every row records when it could first have been known, and features may only use data available before each decision.
-  - Coinbase is the primary venue, the Binance public archive is secondary, plus DefiLlama, CoinMetrics, CoinGecko and FRED.
+  - Coinbase is the primary venue, the Binance public archive is secondary, plus DefiLlama, CoinMetrics, CoinGecko, FRED and Yahoo Finance (daily ETF and stock bars).
   - An hourly recorder captures the series that have no free history.
-- **Research** (`lab/research/`) runs the training-data analyses: which timeframe carries a signal, which macro series lead BTC, a causal GARCH volatility filter and ARIMA skill. Each writes a report to `docs/research/results/`. Data from 2025-01-01 on is a locked holdout that these never read.
+- **Research** (`lab/research/`) runs pre-registered studies on pre-2025 data (timeframe scan, macro leads, volatility and forecast models, classical trend rules, portfolio and ensemble batches, diversifier sleeves, the prop-firm challenge simulator) and writes each report to `docs/research/results/`. Every search is counted for the Deflated Sharpe penalty. Data from 2025-01-01 on is the holdout: a study reads it only through a one-shot `*-holdout` command that refuses a second run, and the descriptive prop-firm and hypothetical reports say when they read it.
+- **Paper trading** (`lab/paper/`) runs four simulated accounts hourly (the incumbent `sma100+voltarget` on BTC, the shadow `btc+eth-ensemble`, `dollar-weak`, and the three diversifier ETF sleeves) against public prices with fees and slippage, and `lab paper report` flags any drift from the backtests. No orders are sent and no keys are held.
 - **Backtests** (`lab/backtest/`) run strategies bar by bar with fees, slippage and funding, and score them with the Deflated Sharpe Ratio, the probability of backtest overfitting and purged cross-validation. Trading agents are scored on a validation period; the final holdout is run once.
 - **Features** (`lab/features/`) are causal ICT detectors: swings, market structure, liquidity sweeps, fair value gaps, order blocks, optimal trade entry, premium/discount, killzones and prior-day levels. Each is proven by truncation-invariance tests to never look ahead.
 
@@ -41,8 +42,9 @@ The idea for this lab, an agent testbed that trains agents by iterating on their
 | M4 ICT detectors | ✅ |
 | M5 Time-series / macro layer, timeframe scan | ✅ (reports in `docs/research/results/`) |
 | M6 Backtest and overfitting controls | ✅ |
-| M7 Bot training | parent plus a swarm of three clones trained; criteria not met (best Deflated Sharpe 0.44 vs 0.95); see `docs/research/results/swarm-findings.md` |
-| M8 Paper trading | built (`lab paper run`, hourly via `scripts/install-paper.sh`): a classical trend rule (`sma100+voltarget`) passed its one-shot holdout; ICT agents and the perpetual-market and on-chain signals did not clear the bar |
+| M7 Bot training | the parent, a swarm of three clones, and `ict-bot-v2`/`v3` trained; criteria not met (best Deflated Sharpe 0.44 against the original 0.95 bar, 0.43 against the relaxed 0.5); see `docs/research/results/swarm-findings.md` |
+| M8 Paper trading | ✅ four simulated accounts, hourly via `scripts/install-paper.sh`: `sma100+voltarget` (from 2026-10-15), `btc+eth-ensemble` and `dollar-weak` (2026-10-16), the diversifier ETF sleeves (2026-10-18); each passed a one-shot holdout first; ICT agents and the perpetual-market and on-chain signals did not clear the bar |
+| Prop-firm track | P1 challenge simulator and P2 sizing/guard layers done (`lab research prop`, `prop-layers`); the current strategies fit no-clock, static-floor evaluations only; next the short-side trial and mock evaluations; see `docs/PLAN-prop.md` |
 | M9 More kinds of agent | ✅ `report-reader` (reads the lab's reports into structured data; trained 0.108 → 0.973, v2 1.0, `report-reader-v2` promoted) and `data-checker` (checks datasets against the lab's point-in-time invariants; 0.326 → 1.0 in one round, promoted). Both red-team passed. `test-writer` (spec in, test inputs out, graded by mutation testing) went 0.386 → 0.971 in one round and is promoted too, and so is `ledger-auditor` (checks agent ledgers against the lab's lifecycle rules; 0.409 → 1.0 in one round), and a sixth, `program-repair` (repairs a function with one small bug from examples; 0.333 → 0.978 in one round, red-team pass, promoted), and a seventh, `regex-synth` (writes a regular expression from positive and negative examples; 0.0 → 1.0 solve rate in one round, red-team pass, promoted), and an eighth, `datetime-extractor` (finds and normalises dates, times and zones in text; 0.17 → 0.95 F1 in one round, red-team pass, promoted). |
 
 ## Setup
@@ -72,9 +74,10 @@ FRED needs a free API key. Keep it in the macOS Keychain and export it as `FRED_
 .venv/bin/lab train start|status|stop <agent>  |  check-diff <agent>  |  review <agent> ...
 .venv/bin/lab promote <agent> --note "..."
 .venv/bin/lab data <source> --help
-.venv/bin/lab research scan|leads|regime|forecast|thresholds|derivs|derivs-confirm|onchain|onchain-confirm|classical|classical-stress|portfolio    # reports
+.venv/bin/lab research scan|leads|regime|forecast|thresholds|derivs|derivs-confirm|onchain|onchain-confirm|classical|classical-stress|portfolio|improvements|basket|moments|timeseries|ensemble|ensemble-two|ensemble-three|diversifiers|banking|strc|hypothetical|prop|prop-layers   # reports
+.venv/bin/lab research classical-holdout|portfolio-holdout|ensemble-holdout|diversifiers-holdout|ensemble-three-holdout --confirm-one-shot   # one-shot, refuses a second run
 .venv/bin/lab backtest baseline                      # baseline ICT strategies, deflated by the search
-.venv/bin/lab paper run|report [--account all]      # paper trading: simulated accounts, no orders
+.venv/bin/lab paper run|report|watch [--account incumbent|shadow|dollar|etf|all]   # paper trading: four simulated accounts, no orders
 .venv/bin/lab backtest accept <agent>                # every gate before the one-shot holdout
 .venv/bin/lab backtest holdout <agent> --confirm-one-shot
 ```

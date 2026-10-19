@@ -2,6 +2,7 @@
 
 import os
 import shutil
+import socket
 import subprocess
 from pathlib import Path
 
@@ -15,6 +16,17 @@ from lab.data.store import AVAILABLE_AT, EVENT_TIME, Store, utc
 
 FIXTURES = Path(__file__).parent / "fixtures"
 DAYS = 900
+
+
+@pytest.fixture(autouse=True)
+def _no_network(monkeypatch):
+    """Tests never touch the network: a forgotten fake client fails loudly instead of fetching."""
+
+    def refuse(*_args, **_kwargs):
+        raise RuntimeError("tests must not use the network; pass a fake HttpClient")
+
+    monkeypatch.setattr(socket, "getaddrinfo", refuse)
+    monkeypatch.setattr(socket, "create_connection", refuse)
 
 
 @pytest.fixture(autouse=True)

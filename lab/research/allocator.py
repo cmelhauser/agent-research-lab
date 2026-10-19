@@ -152,7 +152,8 @@ def attempts(firm: Firm, paths: Paths) -> list[Attempt]:
                 Attempt(firm.name, size, fits(firm), firm.verified, firm.bots, fee, *([math.nan] * 4), None)
             )
             continue
-        drag = FUNDING_DRAG_YEARLY / 12 if firm.funding_charged is True else 0.0
+        # Unknown funding is charged: the conservative reading until the firm confirms in writing.
+        drag = 0.0 if firm.funding_charged is False else FUNDING_DRAG_YEARLY / 12
         monthly = score.monthly - drag
         value = value_of(size, fee, (score.p_pass, score.p_survive, monthly), firm.split)
         out.append(

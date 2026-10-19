@@ -32,6 +32,8 @@ from lab.research.portfolio import cmd_holdout as cmd_portfolio_holdout
 from lab.research.portfolio import portfolio_report
 from lab.research.prop import prop_layers_report, prop_report
 from lab.research.report import markdown_table, write_report
+from lab.research.short_trend import cmd_holdout as cmd_short_trend_holdout
+from lab.research.short_trend import short_trend_report
 from lab.research.split import HOLDOUT_START, training
 from lab.research.stats import ALPHA, stationarity
 from lab.research.strc import strc_report
@@ -222,6 +224,7 @@ REPORTS: dict[str, Callable[[Store, argparse.Namespace], str]] = {
     "hypothetical": hypothetical_report,
     "prop": prop_report,
     "prop-layers": prop_layers_report,
+    "short-trend": short_trend_report,
     "moments": moments_report,
     "timeseries": timeseries_report,
     "banking": banking_report,
@@ -249,6 +252,7 @@ NAMES = {
     "hypothetical": "hypothetical-ensemble",
     "prop": "prop-simulator",
     "prop-layers": "prop-layers-study",
+    "short-trend": "short-trend-study",
     "moments": "moments-study",
     "timeseries": "timeseries-study",
     "banking": "banking-simulation",
@@ -313,6 +317,7 @@ def register(sub: argparse._SubParsersAction) -> None:
         ("hypothetical", "descriptive: the four paper accounts held together, 25%% each"),
         ("prop", "pre-registered harness: every strategy through the prop-firm rule family"),
         ("prop-layers", "pre-registered: the floor-sizer and daily-guard layers through the family"),
+        ("short-trend", "pre-registered: the trend signal allowed to go short on perpetuals, with funding"),
         ("strc", "pre-registered simulation: banking into STRC instead of cash"),
         ("derivs-confirm", "confirm the pre-registered perpetual leads on validation data"),
         ("onchain", "do on-chain metrics predict BTC (development data)"),
@@ -371,5 +376,12 @@ def register(sub: argparse._SubParsersAction) -> None:
     )
     ensemble_three_holdout.set_defaults(func=cmd_ensemble_three_holdout)
     ensemble_three_holdout.add_argument(
+        "--confirm-one-shot", action="store_true", help="acknowledge it can be run only once"
+    )
+    short_trend_holdout = cmds.add_parser(
+        "short-trend-holdout", help="run the short-side trend rule once on the 2025+ holdout"
+    )
+    short_trend_holdout.set_defaults(func=cmd_short_trend_holdout)
+    short_trend_holdout.add_argument(
         "--confirm-one-shot", action="store_true", help="acknowledge it can be run only once"
     )

@@ -27,7 +27,13 @@ MAX_PER_FIRM = 100_000  # the owner's hard cap on account size at any one firm
 PILOT_SIZES = (25_000, 50_000)
 STRATEGY = CRYPTO  # the crypto trio at its picked size, with both layers (docs/PLAN-prop.md, 6b)
 COSTS = Costs(20.0, 10.0)  # 30 bps per side, the decision level
-FUNDING_DRAG_YEARLY = 0.086  # what perpetual funding cost the long/flat candidate in 2020-24 (P3)
+FUNDING_DRAG_YEARLY = (
+    0.086  # Binance funding on the long side in 2020-24 (P3); the default when a firm's own is unknown
+)
+# Yearly cost of holding a long at the firm's own swap or funding terms, from docs/research/prop-firms.md,
+# as a fraction of the notional held; None means the firm charges exchange funding (Binance assumed).
+SWAP_YEARLY = {"Velotrade": 0.18, "Breakout": 0.12, "SizeProp": 0.18}
+PAYOUT_CAPS = {"HyroTrader": 0.05}  # largest single payout as a fraction of the starting balance
 SPLIT_DEFAULT = 0.8
 BOTH = Layers(True, True)
 
@@ -80,26 +86,23 @@ def load_firms(path: Path) -> list[Firm]:
     return firms
 
 
-def nearest(value: float | None, choices: tuple[float, ...], default: float) -> float:
-    """The family value closest to a firm's number (the family is the test harness, not the firm)."""
-    if value is None:
-        return default
-    return min(choices, key=lambda c: abs(c - float(value)))
-
-
 def to_cell(firm: Firm) -> RuleSet:
-    """The family cell nearest to a firm's rule shape."""
-    phases = (0.10,) if len(firm.phases) == 1 else (0.10, 0.05)
-    qualifying = (5, 0.008) if (firm.min_trading_days or 0) > 0 or firm.qualifying_day else (0, 0.0)
-    limit = None if firm.time_limit_days is None else int(nearest(firm.time_limit_days, (30, 60), 60))
+    """The firm's own rule shape as a rule set: its targets, cap, floor, qualifying days, consistency and
+    payout cap, with the family's defaults only where the matrix has no number."""
+    qualifying = (
+        (firm.min_trading_days or 5, firm.qualifying_day or 0.0)
+        if (firm.min_trading_days or 0) > 0 or firm.qualifying_day
+        else (0, 0.0)
+    )
     return RuleSet(
-        phases,
-        nearest(firm.daily_cap, (0.03, 0.05), 0.05),
-        nearest(firm.floor, (0.06, 0.10), 0.10),
+        tuple(firm.phases),
+        float(firm.daily_cap) if firm.daily_cap is not None else 0.05,
+        float(firm.floor) if firm.floor is not None else 0.10,
         firm.floor_model not in ("static", "unknown"),
         qualifying,
-        limit,
-        0.40 if firm.consistency_cap else None,
+        firm.time_limit_days,
+        float(firm.consistency_cap) if firm.consistency_cap else None,
+        PAYOUT_CAPS.get(firm.name),
     )
 
 
@@ -117,11 +120,13 @@ class Attempt(NamedTuple):
     verified: bool
     bots: str
     fee: float | None
-    p_pass: float
+    p_pass: float  # hourly-fill (pessimistic) bound
+    stuck: float
     median_days: float
     p_survive: float
     income_net: float  # funded income per year as a fraction of the balance, funding priced in
     value: float | None
+    p_pass_stop: float  # the optimistic bound (an ideal resting stop), informational
 
 
 def value_of(size: int, fee: float | None, outcome: tuple[float, float, float], split: float) -> float | None:
@@ -133,22 +138,30 @@ def value_of(size: int, fee: float | None, outcome: tuple[float, float, float], 
     return p_pass * (0.0 if math.isnan(p_survive) else p_survive) * income * size * split - fee
 
 
+def yearly_drag(firm: Firm) -> float:
+    """What holding the long side costs at the firm, per year, as a fraction of capital held."""
+    if firm.funding_charged is False:
+        return 0.0
+    return SWAP_YEARLY.get(firm.name, FUNDING_DRAG_YEARLY)
+
+
 def attempts(firm: Firm, paths: Paths) -> list[Attempt]:
-    """The firm scored at each pilot size (sizes above the cap are never produced)."""
-    score = score_rules(paths, to_cell(firm), BOTH)
+    """The firm scored at each pilot size on its own rule shape; both guard fills, the hourly one deciding."""
+    cell = to_cell(firm)
+    score = score_rules(paths, cell, BOTH)
+    optimistic = score_rules(paths, cell, Layers(True, True, True))
     out = []
     for size in PILOT_SIZES:
         if size > MAX_PER_FIRM:
             raise LabError(f"{size} exceeds the owner's cap of {MAX_PER_FIRM} per firm")
         fee = firm.fees.get(size)
         if score is None:
+            blanks = [math.nan] * 5  # pass, stuck, days, survival, income
             out.append(
-                Attempt(firm.name, size, fits(firm), firm.verified, firm.bots, fee, *([math.nan] * 4), None)
+                Attempt(firm.name, size, fits(firm), firm.verified, firm.bots, fee, *blanks, None, math.nan)
             )
             continue
-        # Unknown funding is charged: the conservative reading until the firm confirms in writing.
-        drag = 0.0 if firm.funding_charged is False else FUNDING_DRAG_YEARLY
-        income = score.income - drag
+        income = score.income - yearly_drag(firm)
         value = value_of(size, fee, (score.p_pass, score.p_survive, income), firm.split)
         out.append(
             Attempt(
@@ -159,22 +172,21 @@ def attempts(firm: Firm, paths: Paths) -> list[Attempt]:
                 firm.bots,
                 fee,
                 score.p_pass,
+                score.stuck,
                 score.median_days,
                 score.p_survive,
                 income,
                 value,
+                optimistic.p_pass if optimistic else math.nan,
             )
         )
     return out
 
 
 def ranked(rows: list[Attempt]) -> list[Attempt]:
-    """Firms that fit the sub-family, with verified rules and bots not forbidden, best value first."""
-    eligible = [
-        r
-        for r in rows
-        if r.fits and r.verified and r.bots in ("allowed", "restricted") and r.value is not None
-    ]
+    """Firms that fit the sub-family, with verified rules and automation allowed in writing, best value
+    first (the hourly-fill bound)."""
+    eligible = [r for r in rows if r.fits and r.verified and r.bots == "allowed" and r.value is not None]
     return sorted(eligible, key=lambda r: r.value, reverse=True)
 
 
@@ -194,11 +206,13 @@ def allocator_text(rows: list[Attempt], firms: list[Firm]) -> str:
         "rules verified",
         "bots",
         "fee",
-        "P(pass)",
+        "P(pass within a year), hourly fill",
+        "stuck share",
         "median days",
         "P(survive 1y)",
-        "net yearly income (funding priced in)",
+        "net yearly income (swap or funding priced in)",
         "rough value per attempt",
+        "P(pass), ideal stop (informational)",
     ]
     cells = markdown_table(
         ["firm", "nearest family cell", "fits", "verified"],
@@ -217,7 +231,7 @@ def allocator_text(rows: list[Attempt], firms: list[Firm]) -> str:
         if best
         else (
             "**No firm is eligible yet**: eligibility needs a verified no-clock, static-floor rule set with "
-            "bots not forbidden."
+            "automation allowed in writing."
         )
     )
     return "\n\n".join(
@@ -234,11 +248,11 @@ def allocator_text(rows: list[Attempt], firms: list[Firm]) -> str:
             "come from "
             "`docs/research/prop-firms.md` and must be verified in writing before any fee is paid.",
             plan,
-            "## Firms and their nearest family cell",
+            "## Firms on their own rule shapes",
             cells,
             "## Every firm at each pilot size",
             markdown_table(columns, [list(r) for r in rows]),
-            "## Eligible firms, best value first (fits, verified, bots not forbidden)",
+            "## Eligible firms, best value first (fits, verified, automation allowed)",
             markdown_table(columns, [list(r) for r in best]) if best else "none",
             "Value per attempt ignores firm execution and firm risk (payout denial, shutdown); it "
             "ranks firms, "

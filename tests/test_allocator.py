@@ -79,18 +79,21 @@ def test_firms_map_to_the_nearest_family_cell_and_fit_is_strict(tmp_path):
     firms = allocator.load_firms(write_firms(tmp_path))
     alpha, beta, gamma = firms[0], firms[1], firms[2]
     cell = allocator.to_cell(alpha)
-    assert cell == prop.RuleSet((0.10, 0.05), 0.05, 0.10, False, (5, 0.008), None, None)
+    assert cell == prop.RuleSet((0.10, 0.05), 0.05, 0.10, False, (5, 0.008), None, None, None)
     assert allocator.fits(alpha)
     cell = allocator.to_cell(beta)
     assert cell.phases == (0.10,)
-    assert cell.cap == 0.03
-    assert cell.floor == 0.06
+    assert cell.cap == 0.04  # the firm's own numbers, not the nearest family cell
+    assert cell.floor == 0.08
     assert cell.trailing
     assert cell.time_limit == 30
     assert cell.consistency == 0.40
+    assert allocator.to_cell(gamma).cap == 0.05  # the family default where the matrix has no number
+    assert allocator.yearly_drag(alpha) == allocator.FUNDING_DRAG_YEARLY
+    assert allocator.yearly_drag(alpha._replace(name="Velotrade")) == allocator.SWAP_YEARLY["Velotrade"]
+    assert allocator.yearly_drag(alpha._replace(funding_charged=False)) == 0.0
     assert not allocator.fits(beta)
     assert not allocator.fits(gamma)  # an unknown floor model never fits
-    assert allocator.nearest(None, (0.03, 0.05), 0.05) == 0.05
 
 
 def test_value_and_the_cap(monkeypatch):
@@ -118,6 +121,7 @@ def test_attempts_price_funding_in_and_ranking_needs_fit_verified_and_bots(tmp_p
     assert all(r.fits and r.verified for r in alpha_rows)
     best = allocator.ranked(rows)
     assert {r.firm for r in best} == {"Alpha"}  # Beta is forbidden and does not fit; Gamma is unknown
+    assert all(not math.isnan(r.p_pass_stop) for r in alpha_rows)
     text = allocator.allocator_text(rows, firms)
     assert "Recommended first attempt" in text
     assert "## Eligible firms" in text
@@ -128,7 +132,8 @@ def test_attempts_without_a_decided_score_give_nan_rows(tmp_path):
     firms = allocator.load_firms(write_firms(tmp_path))
     paths = prop.Paths.from_daily(np.zeros(50))  # too short for any full-window start
     rows = allocator.attempts(firms[0], paths)
-    assert all(math.isnan(r.p_pass) and r.value is None for r in rows)
+    assert all(math.isnan(r.p_pass) for r in rows)
+    assert all(r.value is None for r in rows)
 
 
 def test_report_end_to_end(tmp_path, capsys, monkeypatch):

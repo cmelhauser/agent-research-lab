@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 from conftest import lab
 from test_diversifiers import write_store
+from test_prop import with_hourly_and_funding
 
 from lab.cli import EXIT_OK
 from lab.errors import LabError
@@ -93,16 +94,16 @@ def test_firms_map_to_the_nearest_family_cell_and_fit_is_strict(tmp_path):
 
 
 def test_value_and_the_cap(monkeypatch):
-    assert allocator.value_of(50_000, None, (0.9, 0.9, 0.01), 0.8) is None
-    assert allocator.value_of(50_000, 500.0, (math.nan, 0.9, 0.01), 0.8) is None
-    value = allocator.value_of(50_000, 500.0, (1.0, 1.0, 0.01), 0.8)
-    assert value == pytest.approx(0.01 * 50_000 * 0.8 * 12 - 500)
+    assert allocator.value_of(50_000, None, (0.9, 0.9, 0.12), 0.8) is None
+    assert allocator.value_of(50_000, 500.0, (math.nan, 0.9, 0.12), 0.8) is None
+    value = allocator.value_of(50_000, 500.0, (1.0, 1.0, 0.12), 0.8)
+    assert value == pytest.approx(0.12 * 50_000 * 0.8 - 500)
     monkeypatch.setattr(allocator, "PILOT_SIZES", (250_000,))
     firm = allocator.Firm(
         "X", {}, (0.1,), None, None, "static", None, None, None, None, "allowed", True, 0.8, True
     )
     rng = np.random.default_rng(1)
-    paths = prop.Paths(rng.normal(0.001, 0.01, 1500), rng.normal(0.001, 0.01, 1500))
+    paths = prop.Paths.from_daily(rng.normal(0.001, 0.01, 1500))
     with pytest.raises(LabError, match="cap"):
         allocator.attempts(firm, paths)
 
@@ -110,8 +111,7 @@ def test_value_and_the_cap(monkeypatch):
 def test_attempts_price_funding_in_and_ranking_needs_fit_verified_and_bots(tmp_path):
     firms = allocator.load_firms(write_firms(tmp_path))
     rng = np.random.default_rng(2)
-    daily = rng.normal(0.002, 0.01, 2000)
-    paths = prop.Paths(daily, daily.copy())
+    paths = prop.Paths.from_daily(rng.normal(0.002, 0.01, 2000))
     rows = [row for firm in firms for row in allocator.attempts(firm, paths)]
     assert len(rows) == 6
     alpha_rows = [r for r in rows if r.firm == "Alpha"]
@@ -126,7 +126,7 @@ def test_attempts_price_funding_in_and_ranking_needs_fit_verified_and_bots(tmp_p
 
 def test_attempts_without_a_decided_score_give_nan_rows(tmp_path):
     firms = allocator.load_firms(write_firms(tmp_path))
-    paths = prop.Paths(np.zeros(50), np.zeros(50))  # too short for any decided start
+    paths = prop.Paths.from_daily(np.zeros(50))  # too short for any full-window start
     rows = allocator.attempts(firms[0], paths)
     assert all(math.isnan(r.p_pass) and r.value is None for r in rows)
 
@@ -134,7 +134,10 @@ def test_attempts_without_a_decided_score_give_nan_rows(tmp_path):
 def test_report_end_to_end(tmp_path, capsys, monkeypatch):
     store = write_store(tmp_path)
     write_firms(tmp_path)
-    monkeypatch.setattr(prop, "HOURLY", {})
+    rng = np.random.default_rng(3)
+    monkeypatch.setattr(
+        allocator, "strategy_paths_for", lambda _store: prop.Paths.from_daily(rng.normal(0.002, 0.01, 1500))
+    )
     out = tmp_path / "a.md"
     monkeypatch.chdir(tmp_path)
     code = lab(tmp_path, "research", "--data-dir", str(store.root), "allocator", "--out", str(out))
@@ -144,3 +147,10 @@ def test_report_end_to_end(tmp_path, capsys, monkeypatch):
     assert "# Firm allocator" in text
     assert "Alpha" in text
     assert allocator.allocator_report(store, argparse.Namespace()).startswith("# Firm allocator")
+
+
+def test_strategy_paths_for_uses_the_real_data_path(tmp_path):
+    store = with_hourly_and_funding(write_store(tmp_path))
+    paths = allocator.strategy_paths_for(store)
+    assert paths.daily.shape[0] == paths.lows.shape[0]
+    assert paths.per_side == pytest.approx(0.003)

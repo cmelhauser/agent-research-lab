@@ -13,18 +13,13 @@ import math
 from pathlib import Path
 from typing import NamedTuple
 
-import pandas as pd
 import yaml
 
 from lab.backtest.engine import Costs
-from lab.data.store import EVENT_TIME, Store
+from lab.data.store import Store
 from lab.errors import LabError
-from lab.research.classical import DAILY
-from lab.research.diversifiers import CASH, RULES, load_prices
-from lab.research.ensemble_two import FILTERS
-from lab.research.hypothetical import CRYPTO, account_returns
-from lab.research.portfolio import ETH_DAILY
-from lab.research.prop import PICKED, START, Layers, Paths, RuleSet, held_weights, score_rules, strategy_paths
+from lab.research.hypothetical import CRYPTO
+from lab.research.prop import PICKED, Layers, Paths, RuleSet, load_inputs, score_rules, strategy_paths
 from lab.research.report import markdown_table
 
 FIRMS_FILE = Path("docs/research/prop-firms.yaml")
@@ -125,18 +120,17 @@ class Attempt(NamedTuple):
     p_pass: float
     median_days: float
     p_survive: float
-    monthly_net: float
+    income_net: float  # funded income per year as a fraction of the balance, funding priced in
     value: float | None
 
 
 def value_of(size: int, fee: float | None, outcome: tuple[float, float, float], split: float) -> float | None:
-    """Rough value per attempt: pass chance x funded months (a year scaled by survival) x net monthly x
-    split x size, minus the fee; None without a known fee. `outcome` is (p_pass, p_survive, net monthly)."""
-    p_pass, p_survive, monthly = outcome
-    if fee is None or math.isnan(p_pass) or math.isnan(monthly):
+    """Rough value per attempt: pass chance x survival x net yearly income x split x size, minus the fee;
+    None without a known fee. `outcome` is (p_pass, p_survive, net yearly income as a fraction)."""
+    p_pass, p_survive, income = outcome
+    if fee is None or math.isnan(p_pass) or math.isnan(income):
         return None
-    months = 12.0 * (0.0 if math.isnan(p_survive) else p_survive)
-    return p_pass * monthly * size * split * months - fee
+    return p_pass * (0.0 if math.isnan(p_survive) else p_survive) * income * size * split - fee
 
 
 def attempts(firm: Firm, paths: Paths) -> list[Attempt]:
@@ -153,9 +147,9 @@ def attempts(firm: Firm, paths: Paths) -> list[Attempt]:
             )
             continue
         # Unknown funding is charged: the conservative reading until the firm confirms in writing.
-        drag = 0.0 if firm.funding_charged is False else FUNDING_DRAG_YEARLY / 12
-        monthly = score.monthly - drag
-        value = value_of(size, fee, (score.p_pass, score.p_survive, monthly), firm.split)
+        drag = 0.0 if firm.funding_charged is False else FUNDING_DRAG_YEARLY
+        income = score.income - drag
+        value = value_of(size, fee, (score.p_pass, score.p_survive, income), firm.split)
         out.append(
             Attempt(
                 firm.name,
@@ -167,7 +161,7 @@ def attempts(firm: Firm, paths: Paths) -> list[Attempt]:
                 score.p_pass,
                 score.median_days,
                 score.p_survive,
-                monthly,
+                income,
                 value,
             )
         )
@@ -186,14 +180,7 @@ def ranked(rows: list[Attempt]) -> list[Attempt]:
 
 def strategy_paths_for(store: Store) -> Paths:
     """The chosen strategy's paths at the decision cost level and its picked size."""
-    btc, eth = store.read(DAILY), store.read(ETH_DAILY)
-    for frame in (btc, eth):
-        frame[EVENT_TIME] = pd.to_datetime(frame[EVENT_TIME])
-    series = {dataset: store.read(dataset) for dataset, _ in FILTERS.values()}
-    prices = {t: load_prices(store, t) for t in {t for rule in RULES.values() for t, _, _ in rule} | {CASH}}
-    returns = account_returns(btc, eth, series, prices, COSTS)
-    returns = returns[returns.index >= START]
-    paths = strategy_paths(store, returns, held_weights(btc, eth, series, COSTS))
+    paths = strategy_paths(store, load_inputs(store), COSTS)
     return paths[STRATEGY].scaled(PICKED[STRATEGY])
 
 
@@ -210,7 +197,7 @@ def allocator_text(rows: list[Attempt], firms: list[Firm]) -> str:
         "P(pass)",
         "median days",
         "P(survive 1y)",
-        "net monthly (funding priced in)",
+        "net yearly income (funding priced in)",
         "rough value per attempt",
     ]
     cells = markdown_table(

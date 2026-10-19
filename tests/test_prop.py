@@ -1,4 +1,4 @@
-"""The challenge simulator: phase logic on hand-made paths, the family, scoring and the report."""
+"""The corrected challenge simulator: phase logic on hand-made paths, the layers, hourly paths, scoring."""
 
 import argparse
 import math
@@ -11,272 +11,297 @@ from test_diversifiers import write_store
 
 from lab.cli import EXIT_OK
 from lab.data.store import AVAILABLE_AT, EVENT_TIME, Store
+from lab.errors import LabError
 from lab.research import prop
 
 ONE = prop.RuleSet((0.10,), 0.05, 0.10, False, (0, 0.0), None, None)
+P = prop.Paths.from_daily
 
 
 def paths(*daily):
-    arr = np.array(daily, dtype=float)
-    return prop.Paths(arr, arr.copy())
+    return P(np.array(daily, dtype=float))
 
 
-def test_the_family_has_192_rule_sets_with_labels():
+def test_the_family_has_192_rule_sets_and_the_decision_sub_family_32():
     rules = prop.family()
     assert len(rules) == 192
-    assert len({r.label for r in rules}) == 16  # phases x cap x floor x model
-    assert "2-step cap 3% floor 6% trailing" in {r.label for r in rules}
+    assert len({r.label for r in rules}) == 16
+    sub = prop.decision_family()
+    assert len(sub) == 32
+    assert all(r.time_limit is None and not r.trailing for r in sub)
+
+
+def test_from_daily_and_scaling_and_windows():
+    p = P([0.01, -0.02], worst=[0.0, -0.03], funding=[0.001, 0.001])
+    assert p.closes.shape == (2, prop.HOURS)
+    assert p.closes[1, -1] == -0.02
+    assert p.lows[1, 0] == -0.03
+    half = p.scaled(0.5)
+    assert half.daily[1] == -0.01
+    assert half.funding[0] == 0.0005
+    assert half.window(np.array([False, True])).daily.tolist() == [-0.01]
 
 
 def test_a_steady_climb_passes_and_a_crash_fails():
-    climb = paths(*([0.01] * 20))
-    out = prop.run_phase(climb, ONE, 0.10, np.array([0]))
+    out = prop.run_phase(paths(*([0.01] * 20)), ONE, 0.10, np.array([0]))
     assert out.result.tolist() == [1]
-    assert out.days[0] == 10  # 1.01**10 > 1.10 on day 10
-    crash = paths(0.01, -0.06, 0.01)
-    assert prop.run_phase(crash, ONE, 0.10, np.array([0])).result.tolist() == [0]  # daily cap
-    slide = paths(*([-0.02] * 8))
-    out = prop.run_phase(slide, ONE, 0.10, np.array([0]))
+    assert out.days[0] == 10
+    assert prop.run_phase(paths(0.01, -0.06, 0.01), ONE, 0.10, np.array([0])).result.tolist() == [0]
+    out = prop.run_phase(paths(*([-0.02] * 8)), ONE, 0.10, np.array([0]))
     assert out.result.tolist() == [0]
-    assert out.days[0] == 6  # 0.98**6 < 0.90
-    flat = paths(*([0.0] * 5))
-    assert prop.run_phase(flat, ONE, 0.10, np.array([0])).result.tolist() == [-1]
+    assert out.days[0] == 6
+    assert prop.run_phase(paths(*([0.0] * 5)), ONE, 0.10, np.array([0])).result.tolist() == [-1]
 
 
-def test_intraday_worst_can_breach_the_cap_when_the_close_does_not():
-    p = prop.Paths(np.array([0.01, 0.0, 0.01]), np.array([0.01, -0.06, 0.01]))
-    assert prop.run_phase(p, ONE, 0.10, np.array([0])).result.tolist() == [0]
+def test_cap_and_floor_are_tested_on_the_lows_against_the_phase_start():
+    dip = P([0.01, 0.0, 0.01], worst=[0.01, -0.06, 0.01])
+    assert prop.run_phase(dip, ONE, 0.10, np.array([0])).result.tolist() == [0]
+    # Ahead by 12%, a 5.5% loss is allowed on current equity but not against the starting balance.
+    ahead = P([0.12, -0.055, 0.0])
+    assert prop.run_phase(ahead, ONE, 0.20, np.array([0])).result.tolist() == [0]
+    floor_dip = P([0.0, -0.05, 0.0], worst=[0.0, -0.11, 0.0])
+    assert prop.run_phase(floor_dip, ONE, 0.10, np.array([0])).result.tolist() == [0]
 
 
 def test_trailing_floor_follows_the_peak_and_static_does_not():
-    up_then_down = paths(0.05, 0.04, -0.03, -0.03, -0.03)  # peak 1.092, then down to 0.997
-    static = prop.run_phase(up_then_down, ONE, 0.20, np.array([0]))
-    trailing = prop.run_phase(up_then_down, ONE._replace(trailing=True, floor=0.06), 0.20, np.array([0]))
-    assert static.result.tolist() == [-1]
-    assert trailing.result.tolist() == [0]
+    up_then_down = paths(0.05, 0.04, -0.03, -0.03, -0.03)
+    assert prop.run_phase(up_then_down, ONE, 0.20, np.array([0])).result.tolist() == [-1]
+    trailing = ONE._replace(trailing=True, floor=0.06)
+    assert prop.run_phase(up_then_down, trailing, 0.20, np.array([0])).result.tolist() == [0]
 
 
 def test_qualifying_days_time_limit_and_consistency_gate_the_pass():
-    climb = paths(0.11, 0.0, 0.0, 0.0, 0.0)  # target hit on day 1 in one jump
+    climb = paths(0.11, 0.0, 0.0, 0.0, 0.0)
     assert prop.run_phase(climb, ONE, 0.10, np.array([0])).days.tolist() == [1]
     need_five = ONE._replace(qualifying=(5, 0.008))
     assert prop.run_phase(climb, need_five, 0.10, np.array([0])).result.tolist() == [-1]
-    consistent = ONE._replace(consistency=0.40)
-    assert prop.run_phase(climb, consistent, 0.10, np.array([0])).result.tolist() == [-1]
-    slow = paths(*([0.005] * 40))
-    out = prop.run_phase(slow, ONE._replace(time_limit=10), 0.10, np.array([0]))
+    assert prop.run_phase(climb, ONE._replace(consistency=0.40), 0.10, np.array([0])).result.tolist() == [-1]
+    out = prop.run_phase(paths(*([0.005] * 40)), ONE._replace(time_limit=10), 0.10, np.array([0]))
     assert out.result.tolist() == [0]
     assert out.days[0] == 11
 
 
-def test_two_phases_run_in_turn_and_add_their_days():
+def test_two_phases_run_in_turn_and_stop_when_every_start_fails():
     two = ONE._replace(phases=(0.10, 0.05))
-    climb = paths(*([0.01] * 40))
-    out = prop.run_evaluation(climb, two, np.array([0, 5]))
+    out = prop.run_evaluation(paths(*([0.01] * 40)), two, np.array([0, 5]))
     assert out.result.tolist() == [1, 1]
-    assert out.days[0] == 10 + 5  # 1.01**5 > 1.05
-    fail_late = paths(*([0.01] * 10), -0.06)
-    assert prop.run_evaluation(fail_late, two, np.array([0])).result.tolist() == [0]
+    assert out.days[0] == 15
+    assert prop.run_evaluation(paths(*([0.01] * 10), -0.06), two, np.array([0])).result.tolist() == [0]
+    assert prop.run_evaluation(paths(0.01, -0.06, 0.01, 0.01), two, np.array([0, 1])).result.tolist() == [
+        0,
+        0,
+    ]
 
 
-def test_a_funded_year_survives_only_without_a_breach_and_only_when_complete():
+def test_funding_is_charged_in_the_pass_path():
+    free = prop.run_phase(paths(*([0.01] * 20)), ONE, 0.10, np.array([0]))
+    paid = prop.run_phase(P(np.full(20, 0.01), funding=np.full(20, 0.004)), ONE, 0.10, np.array([0]))
+    assert paid.days[0] > free.days[0]
+
+
+def test_a_funded_year_pays_out_monthly_and_survives_only_without_a_breach():
     calm = paths(*([0.001] * 400))
-    survives, monthly = prop.funded_year(calm, ONE, np.array([0, 10]))
+    survives, paid = prop.funded_year(calm, ONE, np.array([0, 10]))
     assert survives.tolist() == [True, True]
-    assert monthly[0] == pytest.approx(1.001**30 - 1)
+    assert paid[0] == pytest.approx(12 * (1.001**30 - 1))
+    capped = ONE._replace(payout_cap=0.01)
+    assert prop.funded_year(calm, capped, np.array([0]))[1][0] == pytest.approx(0.12)
     breach = paths(*([0.001] * 100), -0.07, *([0.001] * 300))
-    survives, _ = prop.funded_year(breach, ONE, np.array([0]))
-    assert survives.tolist() == [False]
-    short = paths(*([0.001] * 100))
-    survives, _ = prop.funded_year(short, ONE, np.array([0]))
-    assert survives.size == 0
+    assert prop.funded_year(breach, ONE, np.array([0]))[0].tolist() == [False]
+    assert prop.funded_year(paths(*([0.001] * 100)), ONE, np.array([0]))[0].size == 0
 
 
-def test_scoring_skips_undecided_rule_sets_and_summarises_the_weak_quartile():
+def test_the_guard_fills_at_the_hourly_close_or_at_the_trigger():
+    p = P([0.01, -0.01, 0.02], worst=[0.01, -0.04, 0.02], per_side=0.001)
+    hourly = prop.simulate(p, ONE, np.array([0]), prop.Layers(guard=True))[0]
+    assert hourly.returns[0, 1] == pytest.approx(-0.04 - 0.002)  # the next hourly close after the cross
+    assert not hourly.breach[0, 1]
+    stop = prop.simulate(p, ONE, np.array([0]), prop.Layers(guard=True, stop=True))[0]
+    assert stop.returns[0, 1] == pytest.approx(-0.03 / 1.01 - 0.002)  # a resting stop at 60% of the cap
+    assert hourly.returns[0, 2] == pytest.approx(0.02)
+    plain = prop.simulate(p, ONE, np.array([0]), prop.NONE)[0]
+    assert plain.returns[0, 1] == pytest.approx(-0.01)
+
+
+def test_the_sizer_shrinks_after_losses_and_caps_by_volatility():
+    quiet = paths(*([0.0] * 30), -0.04, 0.02, 0.02)
+    sized = prop.simulate(quiet, ONE, np.array([0]), prop.Layers(sizer=True))[0]
+    assert sized.returns[0, 30] == pytest.approx(-0.04)
+    assert sized.returns[0, 31] == pytest.approx(0.02 * 0.6)  # 6% of the initial 10% distance remains
+    wild = paths(*([0.05, -0.05] * 15))
+    sized = prop.simulate(wild, ONE, np.array([0]), prop.Layers(sizer=True))[0]
+    assert abs(sized.returns[0, 29]) < 0.05 * 0.4
+    trailing = ONE._replace(trailing=True)
+    sized = prop.simulate(paths(0.10, -0.02, 0.01), trailing, np.array([0]), prop.Layers(sizer=True))[0]
+    assert sized.returns[0, 2] == pytest.approx(0.01 * ((1.10 * 0.98) - (1.10 - 0.10)) / 0.10)
+
+
+def test_layers_keep_nan_past_the_end_of_the_data():
+    out = prop.simulate(paths(0.01, 0.01), ONE, np.array([0]), prop.Layers(True, True))[0]
+    assert np.isnan(out.returns[0, 2:]).all()
+    assert not out.known[0, 2:].any()
+
+
+def test_layer_labels():
+    assert [v.label for v in prop.VARIANTS] == [
+        "baseline",
+        "floor-sizer",
+        "daily-guard (hourly fill)",
+        "floor-sizer + daily-guard (hourly fill)",
+        "floor-sizer + daily-guard (stop fill)",
+    ]
+
+
+def test_scoring_counts_all_full_window_starts_and_the_stuck_share():
     rng = np.random.default_rng(1)
     noisy = paths(*rng.normal(0.002, 0.01, 3000))
     score = prop.score_rules(noisy, ONE)
     assert score is not None
     assert score.rules == ONE
     assert 0.0 <= score.p_pass <= 1.0
-    assert score.decided >= prop.MIN_DECIDED
+    assert 0.0 <= score.stuck <= 1.0
+    assert score.p_pass + score.stuck <= 1.0 + 1e-9
+    assert score.starts >= prop.MIN_STARTS
     assert prop.score_rules(paths(*([0.0] * 100)), ONE) is None
-    scores = [score._replace(p_pass=p) for p in (0.2, 0.4, 0.6, 0.8)]
+    flat = prop.score_rules(paths(*([0.0] * 800)), ONE)
+    assert flat.stuck == 1.0
+    assert flat.p_pass == 0.0
+    assert math.isnan(flat.median_days)
+    scores = [score._replace(p_pass=p, stuck=s) for p, s in ((0.2, 0.5), (0.4, 0.4), (0.6, 0.3), (0.8, 0.2))]
     summary = prop.summarise("x", 0.5, scores)
     assert summary.weak_pass == pytest.approx(0.35)
+    assert summary.weak_stuck == pytest.approx(0.425)
     assert summary.rule_sets == 4
-    best = prop.best_by_size([summary, summary._replace(size=1.0, weak_pass=0.5)])
-    assert [(b.strategy, b.size) for b in best] == []  # "x" is not a listed strategy
-    listed = [
-        summary._replace(strategy=prop.STRATEGIES[0]),
-        summary._replace(strategy=prop.STRATEGIES[0], size=1.0, weak_pass=0.9),
-    ]
-    assert prop.best_by_size(listed)[0].size == 1.0
+    assert math.isnan(prop.quantile([math.nan], 50))
+
+
+def test_best_by_size_prefers_the_smaller_size_on_ties():
+    base = prop.Summary(prop.STRATEGIES[1], 0.25, 0.6, 0.1, 50.0, 0.9, 0.1, 100.0, 4)
+    picked = prop.best_by_size([base._replace(size=0.5), base])
+    assert [(p.strategy, p.size) for p in picked] == [(prop.STRATEGIES[1], 0.25)]
+    assert prop.best_by_size([base, base._replace(size=1.0, weak_pass=0.9)])[0].size == 1.0
 
 
 def hourly_frame(start: str, days: int, dip: float) -> pd.DataFrame:
     hours = pd.date_range(start, periods=days * 24, freq="h", tz="UTC")
     close = np.full(len(hours), 100.0)
-    close[12::24] = 100.0 * (1 + dip)  # a midday dip every day, closed flat
-    return pd.DataFrame({EVENT_TIME: hours, AVAILABLE_AT: hours + pd.Timedelta(hours=1), "close": close})
-
-
-def test_intraday_worst_takes_the_held_share_of_the_days_lowest_point(tmp_path):
-    store = Store(tmp_path / "data")
-    store.write("hourly/a", hourly_frame("2024-01-01", 5, -0.04), [EVENT_TIME])
-    store.write("hourly/b", hourly_frame("2024-01-01", 5, -0.02), [EVENT_TIME])
-    days = pd.date_range("2024-01-02", periods=3, freq="D", tz="UTC")
-    held = pd.Series([1.0, 0.5, 0.0], index=days)
-    worst = prop.intraday_worst(store, {"hourly/a": 0.5, "hourly/b": 0.5}, held)
-    assert worst.tolist() == pytest.approx([-0.03, -0.015, 0.0])
-
-
-def test_report_end_to_end_without_hourly_data(tmp_path, capsys, monkeypatch):
-    store = write_store(tmp_path)
-    monkeypatch.setattr(prop, "SIZES", (0.5,))
-    monkeypatch.setattr(prop, "COST_LEVELS", (("30 bps", prop.Costs(20.0, 10.0)),))
-    few = prop.family()[:4]
-    monkeypatch.setattr(prop, "family", lambda: few)
-    monkeypatch.setattr(prop, "HOURLY", {})
-    out = tmp_path / "p.md"
-    code = lab(tmp_path, "research", "--data-dir", str(store.root), "prop", "--out", str(out))
-    assert code == EXIT_OK
-    capsys.readouterr()
-    text = out.read_text(encoding="utf-8")
-    assert "## 30 bps per side (decision level)" in text
-    assert "P(pass), weak quartile" in text
-    assert prop.prop_report(store, argparse.Namespace()).startswith("# Challenge simulator")
-
-
-def test_two_phases_stop_early_when_every_start_fails_phase_one():
-    two = ONE._replace(phases=(0.10, 0.05))
-    crash = paths(0.01, -0.06, 0.01, 0.01)
-    out = prop.run_evaluation(crash, two, np.array([0, 1]))
-    assert out.result.tolist() == [0, 0]
-
-
-def test_strategy_paths_use_hourly_data_only_where_it_exists(tmp_path, monkeypatch):
-    store = Store(tmp_path / "data")
-    store.write("hourly/btc", hourly_frame("2024-01-01", 4, -0.05), [EVENT_TIME])
-    days = pd.date_range("2024-01-02", periods=5, freq="D", tz="UTC")  # the last day has no hourly bars
-    returns = pd.DataFrame({name: np.full(5, 0.001) for name in prop.STRATEGIES}, index=days)
-    held = {"incumbent": pd.Series(1.0, index=days)}
-    monkeypatch.setattr(prop, "HOURLY", {"incumbent": {"hourly/btc": 1.0}})
-    out = prop.strategy_paths(store, returns, held)
-    assert out["incumbent"].worst.tolist() == pytest.approx([-0.05, -0.05, -0.05, 0.001, 0.001])
-    assert out["shadow"].worst.tolist() == pytest.approx([0.001] * 5)  # no hourly data, daily only
-
-
-def test_best_by_size_keeps_the_higher_weak_quartile():
-    base = prop.Summary(prop.STRATEGIES[1], 0.25, 0.6, 50.0, 0.9, 0.01, 100.0, 4)
-    picked = prop.best_by_size([base, base._replace(size=0.5, weak_pass=0.4)])
-    assert [(p.strategy, p.size) for p in picked] == [(prop.STRATEGIES[1], 0.25)]
-
-
-def test_cost_sections_without_any_decided_rule_set_give_empty_tables(tmp_path, monkeypatch):
-    store = write_store(tmp_path)
-    monkeypatch.setattr(prop, "score_rules", lambda *_: None)
-    monkeypatch.setattr(prop, "SIZES", (0.5,))
-    monkeypatch.setattr(prop, "HOURLY", {})
-    btc, eth = store.read(prop.DAILY), store.read(prop.ETH_DAILY)
-    for frame in (btc, eth):
-        frame[EVENT_TIME] = pd.to_datetime(frame[EVENT_TIME])
-    series = {dataset: store.read(dataset) for dataset, _ in prop.FILTERS.values()}
-    tickers = {t for rule in prop.RULES.values() for t, _, _ in rule} | {prop.CASH}
-    prices = {t: prop.load_prices(store, t) for t in tickers}
-    sections = prop.cost_sections(
-        store, (btc, eth, series, prices), "30 bps", prop.Costs(20.0, 10.0), prop.family()[:2]
+    low = close.copy()
+    low[12::24] = 100.0 * (1 + dip)  # a midday wick every day, closed flat
+    return pd.DataFrame(
+        {
+            EVENT_TIME: hours,
+            AVAILABLE_AT: hours + pd.Timedelta(hours=1),
+            "close": close,
+            "low": low,
+            "high": close,
+        }
     )
-    assert sections[0].startswith("## 30 bps per side (decision level)")
-    assert sections[1].count("\n") == 1  # a header row and its rule only
+
+
+def funding_frame(start: str, days: int, rate: float) -> pd.DataFrame:
+    times = pd.date_range(start, periods=days * 3, freq="8h", tz="UTC")
+    return pd.DataFrame({EVENT_TIME: times, AVAILABLE_AT: times, "funding_rate": rate})
+
+
+def test_hourly_matrix_and_daily_funding(tmp_path):
+    store = Store(tmp_path / "data")
+    store.write("hourly/x", hourly_frame("2024-01-01", 3, -0.04), [EVENT_TIME])
+    closes, lows = prop.hourly_matrix(store, "hourly/x")
+    assert closes.shape[1] == prop.HOURS
+    assert lows.iloc[1, 12] == pytest.approx(-0.04)
+    assert closes.iloc[1, 12] == pytest.approx(0.0)
+    store.write("funding/x", funding_frame("2024-01-01", 2, 0.0001), [EVENT_TIME])
+    assert prop.daily_funding(store, "funding/x").iloc[0] == pytest.approx(0.0003)
+
+
+def with_hourly_and_funding(store: Store, days=1400):
+    for dataset in prop.HOURLY_BARS.values():
+        store.write(dataset, hourly_frame("2018-06-01", days, -0.03), [EVENT_TIME])
+    for dataset in prop.FUNDING.values():
+        store.write(dataset, funding_frame("2018-06-01", days, 0.0001), [EVENT_TIME])
+    return store
+
+
+def test_strategy_paths_combine_the_coins_by_held_weight_and_refuse_closes_only(tmp_path):
+    store = with_hourly_and_funding(write_store(tmp_path))
+    inputs = prop.load_inputs(store)
+    paths = prop.strategy_paths(store, inputs, prop.Costs(20.0, 10.0))
+    assert set(paths) == set(prop.STRATEGIES)
+    hold = paths[prop.HOLD[0]]
+    with_data = ~np.isnan(hold.lows).all(axis=1)
+    assert with_data.any()
+    assert np.nanmin(hold.lows[with_data]) == pytest.approx(-0.03)  # full BTC: the wick in full
+    assert (hold.funding[with_data] >= 0).all()
+    trio = paths[prop.CRYPTO]
+    assert np.nanmin(trio.lows[with_data]) >= -0.03  # a fraction of capital, a fraction of the wick
+    assert trio.per_side == pytest.approx(0.003)
+    bare = prop.Paths(
+        hold.daily, np.full_like(hold.lows, np.nan), np.full_like(hold.lows, np.nan), hold.funding
+    )
+    with pytest.raises(LabError, match="no hourly path"):
+        prop.check_paths(bare, "x")
+    prop.check_paths(hold, "hold")
 
 
 def test_factor_rows_group_scores_by_each_rule_feature():
-    quick = prop.Score(ONE._replace(time_limit=30), 0.2, 20.0, 0.1, 0.01, 50)
-    slow = prop.Score(ONE, 0.8, 100.0, math.nan, 0.01, 50)
+    quick = prop.Score(ONE._replace(time_limit=30), 0.2, 0.1, 0.2, 20.0, 0.1, 0.05, 50)
+    slow = prop.Score(ONE, 0.8, 0.0, 0.8, 100.0, math.nan, 0.1, 50)
     rows = prop.factor_rows("x", 0.5, [quick, slow])
     by_limit = {r[3]: r[4] for r in rows if r[2] == "time limit"}
     assert by_limit == {"none": 0.8, "30 days": 0.2}
     static = next(r for r in rows if r[2] == "floor model")
     assert static[3] == "static"
-    assert static[4] == pytest.approx(0.5)
-    assert static[5] == pytest.approx(0.1)  # the NaN survival is left out of the mean
+    assert static[5] == pytest.approx(0.1)
 
 
-SUB = ONE._replace(phases=(0.10,))
+def test_adoption_rule_uses_the_hourly_fill_only():
+    base = prop.Summary("x", 0.75, 0.5, 0.2, 90.0, 0.4, 0.1, 0.0, 32)
+    better = base._replace(weak_survive=0.6)
+    assert prop.adopted(prop.Layers(True, True), base, better)
+    assert not prop.adopted(prop.Layers(True, True, True), base, better)
+    assert not prop.adopted(prop.NONE, base, better)
+    assert not prop.adopted(prop.Layers(True, True), base, better._replace(weak_pass=0.4))
+    assert not prop.adopted(prop.Layers(True, True), base, better._replace(weak_survive=math.nan))
+    assert prop.adopted(prop.Layers(True, True), base._replace(weak_survive=math.nan), better)
 
 
-def test_the_sizer_shrinks_after_losses_and_caps_by_volatility():
-    quiet = paths(*([0.0] * 30), -0.04, 0.02, 0.02)
-    sized = prop.Layers(sizer=True)
-    daily, worst = prop.layered_windows(quiet, ONE, np.array([0]), 33, sized)
-    assert daily[0, 30] == pytest.approx(-0.04)  # full size before any loss (no volatility yet: cap unused)
-    assert daily[0, 31] == pytest.approx(0.02 * 0.6)  # distance to the 10% floor is 6% of the initial 10%
-    assert worst[0, 31] == daily[0, 31]
-    wild = paths(*([0.05, -0.05] * 15))  # 20-day sigma about 5%: cap 5% / (3 x 5%) = 0.33
-    daily, _ = prop.layered_windows(wild, ONE, np.array([0]), 30, sized)
-    assert abs(daily[0, 29]) < 0.05 * 0.4
-    plain, _ = prop.layered_windows(wild, ONE, np.array([0]), 30, prop.NONE)
-    assert plain[0, 29] == pytest.approx(-0.05)
-
-
-def test_the_sizer_uses_the_trailing_floor_when_the_floor_trails():
-    up_then_down = paths(0.10, -0.02, 0.01)
-    daily, _ = prop.layered_windows(
-        up_then_down, ONE._replace(trailing=True), np.array([0]), 3, prop.Layers(sizer=True)
-    )
-    assert daily[0, 2] == pytest.approx(0.01 * ((1.10 * 0.98) - (1.10 - 0.10)) / 0.10)
-
-
-def test_the_guard_flattens_at_sixty_percent_of_the_cap():
-    p = prop.Paths(np.array([0.01, -0.01, 0.02]), np.array([0.01, -0.04, 0.02]))
-    daily, worst = prop.layered_windows(p, ONE, np.array([0]), 3, prop.Layers(guard=True))
-    assert daily[0, 1] == pytest.approx(-0.03 - prop.GUARD_COST)
-    assert worst[0, 1] == daily[0, 1]
-    assert daily[0, 2] == pytest.approx(0.02)
-    out = prop.run_phase(p, ONE, 0.10, np.array([0]), prop.Layers(guard=True))
-    assert out.result.tolist() == [-1]  # the cap was not breached thanks to the guard
-
-
-def test_layers_keep_nan_past_the_end_of_the_data():
-    short = paths(0.01, 0.01)
-    daily, worst = prop.layered_windows(short, ONE, np.array([0]), 4, prop.Layers(True, True))
-    assert np.isnan(daily[0, 2:]).all()
-    assert np.isnan(worst[0, 2:]).all()
-
-
-def test_layer_labels_and_the_decision_family():
-    assert [v.label for v in prop.VARIANTS] == ["baseline", "floor-sizer", "daily-guard", "both"]
-    sub = prop.decision_family()
-    assert len(sub) == 32
-    assert all(r.time_limit is None and not r.trailing for r in sub)
-
-
-def test_layer_rows_judge_adoption_on_the_sub_family(monkeypatch):
+def test_layer_rows_and_table():
     rng = np.random.default_rng(2)
-    noisy = paths(*rng.normal(0.002, 0.015, 2500))
-    rows = prop.layer_rows(prop.STRATEGIES[0], noisy, prop.family()[:3], prop.decision_family()[:3])
-    assert [r.layers for r in rows] == ["baseline", "floor-sizer", "daily-guard", "both"]
+    noisy = paths(*rng.normal(0.002, 0.012, 2000))
+    rows = prop.layer_rows(prop.STRATEGIES[0], noisy, prop.family()[:2], prop.decision_family()[:2])
+    assert [r.layers for r in rows] == [v.label for v in prop.VARIANTS]
     assert not rows[0].adopted
-    table = prop.layer_table(rows)
-    assert "decision sub-family: P(pass) weak quartile" in table
-    monkeypatch.setattr(prop, "score_rules", lambda *_: None)
-    assert not prop.layer_rows(prop.STRATEGIES[0], noisy, prop.family()[:1], prop.decision_family()[:1])
+    assert "sub-family: stuck share" in prop.layer_table(rows)
 
 
-def test_layers_report_end_to_end(tmp_path, capsys, monkeypatch):
-    store = write_store(tmp_path)
+def test_reports_end_to_end(tmp_path, capsys, monkeypatch):
+    store = with_hourly_and_funding(write_store(tmp_path))
     few = prop.family()[:2] + prop.decision_family()[:2]
     monkeypatch.setattr(prop, "family", lambda: few)
+    monkeypatch.setattr(prop, "SIZES", (0.5,))
     monkeypatch.setattr(prop, "COST_LEVELS", (("30 bps", prop.Costs(20.0, 10.0)),))
-    monkeypatch.setattr(prop, "HOURLY", {})
     monkeypatch.setattr(prop, "STRATEGIES", prop.STRATEGIES[:2])
-    out = tmp_path / "l.md"
-    assert (
-        lab(tmp_path, "research", "--data-dir", str(store.root), "prop-layers", "--out", str(out)) == EXIT_OK
-    )
+    out = tmp_path / "p.md"
+    assert lab(tmp_path, "research", "--data-dir", str(store.root), "prop", "--out", str(out)) == EXIT_OK
     capsys.readouterr()
     text = out.read_text(encoding="utf-8")
     assert "## 30 bps per side (decision level)" in text
-    assert "| adopted |" in text
-    assert prop.prop_layers_report(store, argparse.Namespace()).startswith("# Prop layers")
+    assert "stuck share, worse quartile" in text
+    assert prop.prop_report(store, argparse.Namespace()).startswith("# Challenge simulator")
+    out2 = tmp_path / "l.md"
+    code = lab(tmp_path, "research", "--data-dir", str(store.root), "prop-layers", "--out", str(out2))
+    assert code == EXIT_OK
+    capsys.readouterr()
+    assert "| adopted |" in out2.read_text(encoding="utf-8")
+
+
+def test_sections_and_layer_rows_skip_strategies_with_no_decided_cells(tmp_path, monkeypatch):
+    store = with_hourly_and_funding(write_store(tmp_path))
+    inputs = prop.load_inputs(store)
+    monkeypatch.setattr(prop, "score_rules", lambda *_: None)
+    monkeypatch.setattr(prop, "SIZES", (0.5,))
+    sections = prop.cost_sections(store, inputs, "30 bps", prop.Costs(20.0, 10.0), prop.family()[:1])
+    assert sections[1].count("\n") == 1  # a header and its rule, no rows
+    assert not prop.layer_rows(
+        prop.STRATEGIES[0], P(np.zeros(800)), prop.family()[:1], prop.decision_family()[:1]
+    )

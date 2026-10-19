@@ -104,14 +104,14 @@ def build(frames: dict[str, pd.DataFrame], funding: dict[str, pd.DataFrame], cos
 
 
 def intraday_extremes(store: Store, dataset: str) -> pd.DataFrame:
-    """Each day's lowest and highest intraday return relative to the previous close, from hourly bars."""
-    bars = store.read(dataset).sort_values(EVENT_TIME)
-    close = bars.set_index(EVENT_TIME)["close"].astype(float)
-    day = close.index.normalize()
-    previous = close.groupby(day).last().shift(1)
-    path = close / previous.reindex(day).to_numpy() - 1.0
-    grouped = path.groupby(day)
-    return pd.DataFrame({"low": grouped.min(), "high": grouped.max()})
+    """Each day's lowest low and highest high as returns relative to the previous day's last close."""
+    bars = store.read(dataset).sort_values(EVENT_TIME).reset_index(drop=True)
+    day = pd.to_datetime(bars[EVENT_TIME]).dt.normalize()
+    close = bars["close"].astype(float)
+    previous = close.groupby(day).last().shift(1).reindex(day).to_numpy()
+    low = pd.Series(bars["low"].astype(float).to_numpy() / previous - 1.0, index=day.to_numpy())
+    high = pd.Series(bars["high"].astype(float).to_numpy() / previous - 1.0, index=day.to_numpy())
+    return pd.DataFrame({"low": low.groupby(level=0).min(), "high": high.groupby(level=0).max()})
 
 
 def worst_intraday(store: Store, coins: dict[str, CoinLegs], name: str, index: pd.Index) -> np.ndarray:
@@ -137,7 +137,7 @@ def paths_for(store: Store, built: dict, name: str) -> Paths:
     leg = built["combined"][name]
     daily = leg.returns.to_numpy()
     intraday = worst_intraday(store, built["coins"], name, leg.returns.index)
-    return Paths(daily, np.where(np.isnan(intraday), daily, np.minimum(daily, intraday)))
+    return Paths.from_daily(daily, np.where(np.isnan(intraday), daily, np.minimum(daily, intraday)))
 
 
 class SubFamily(NamedTuple):
@@ -155,8 +155,7 @@ def sub_family_scores(store: Store, built: dict, start: pd.Timestamp | None = No
     for name in RULES:
         paths = paths_for(store, built, name)
         if start is not None:
-            keep = built["combined"][name].returns.index >= start
-            paths = Paths(paths.daily[keep], paths.worst[keep])
+            paths = paths.window(np.asarray(built["combined"][name].returns.index >= start))
         scores = [s for s in (score_rules(paths, r, BOTH) for r in decision_family()) if s]
         summary = summarise(name, 1.0, scores) if scores else None
         out.append(

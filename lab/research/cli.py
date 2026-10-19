@@ -31,6 +31,7 @@ from lab.research.hypothetical import hypothetical_report
 from lab.research.improve import improvements_report
 from lab.research.moments import moments_report
 from lab.research.onchain_report import onchain_confirm_report, onchain_report
+from lab.research.p6 import p6_report
 from lab.research.portfolio import cmd_holdout as cmd_portfolio_holdout
 from lab.research.portfolio import portfolio_report
 from lab.research.prop import prop_layers_report, prop_report
@@ -230,6 +231,7 @@ REPORTS: dict[str, Callable[[Store, argparse.Namespace], str]] = {
     "short-trend": short_trend_report,
     "allocator": allocator_report,
     "band": band_report,
+    "p6": p6_report,
     "moments": moments_report,
     "timeseries": timeseries_report,
     "banking": banking_report,
@@ -260,6 +262,7 @@ NAMES = {
     "short-trend": "short-trend-study",
     "allocator": "prop-allocator",
     "band": "no-trade-band-study",
+    "p6": "p6-sizing",
     "moments": "moments-study",
     "timeseries": "timeseries-study",
     "banking": "banking-simulation",
@@ -327,6 +330,7 @@ def register(sub: argparse._SubParsersAction) -> None:
         ("short-trend", "pre-registered: the trend signal allowed to go short on perpetuals, with funding"),
         ("allocator", "descriptive: the surveyed prop firms through the family at the pilot sizes"),
         ("band", "pre-registered: a 10%% no-trade band on the shadow candidate at 10 and 60 bps"),
+        ("p6", "pre-registered: cap-aware sizing, per-coin caps, shadow alone, weekly decisions"),
         ("strc", "pre-registered simulation: banking into STRC instead of cash"),
         ("derivs-confirm", "confirm the pre-registered perpetual leads on validation data"),
         ("onchain", "do on-chain metrics predict BTC (development data)"),

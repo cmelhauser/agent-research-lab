@@ -28,7 +28,7 @@ Written 2026-10-19 (milestone P4 of `docs/PLAN-prop.md`). This is a plan for the
 
 The pilot stops (flat, no new orders) when any of these holds, and resumes only on the owner's word:
 
-* intraday loss reaches 60% of the daily cap (the guard), or the distance to the floor falls below 25% of its initial distance;
+* intraday loss reaches 60% of the daily cap (the guard); the sizer already shrinks the position as equity nears the floor, and the review showed that a separate distance-to-floor stop only turns slow starts into lost fees, so there is no such stop;
 * the data feed is stale (no closed daily bar by 02:00 UTC) or the hourly job has not run for six hours;
 * the pilot's equity differs from the paper account's by more than two percentage points;
 * the firm changes a rule, delays a payout, or the owner says stop.

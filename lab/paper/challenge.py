@@ -58,7 +58,7 @@ def logged_returns(path: Path) -> pd.Series:
 
 def evaluate(returns: pd.Series, family: list[RuleSet] | None = None) -> list[CellStatus]:
     """Every rule shape from the first logged day (daily closes only: the logs have no intraday points)."""
-    paths = Paths(returns.to_numpy(float), returns.to_numpy(float))
+    paths = Paths.from_daily(returns.to_numpy(float))
     out = []
     for rules in family if family is not None else decision_family():
         result = run_evaluation(paths, rules, np.array([0]))

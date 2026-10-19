@@ -14,6 +14,8 @@ from lab.data.store import Store
 from lab.exit_codes import EXIT_OK
 from lab.research import forecast, leads, regime, timeframe
 from lab.research.allocator import allocator_report
+from lab.research.band import band_report
+from lab.research.band import cmd_holdout as cmd_band_holdout
 from lab.research.banking import banking_report
 from lab.research.basket import basket_report
 from lab.research.classical import classical_report, cmd_holdout
@@ -227,6 +229,7 @@ REPORTS: dict[str, Callable[[Store, argparse.Namespace], str]] = {
     "prop-layers": prop_layers_report,
     "short-trend": short_trend_report,
     "allocator": allocator_report,
+    "band": band_report,
     "moments": moments_report,
     "timeseries": timeseries_report,
     "banking": banking_report,
@@ -256,6 +259,7 @@ NAMES = {
     "prop-layers": "prop-layers-study",
     "short-trend": "short-trend-study",
     "allocator": "prop-allocator",
+    "band": "no-trade-band-study",
     "moments": "moments-study",
     "timeseries": "timeseries-study",
     "banking": "banking-simulation",
@@ -322,6 +326,7 @@ def register(sub: argparse._SubParsersAction) -> None:
         ("prop-layers", "pre-registered: the floor-sizer and daily-guard layers through the family"),
         ("short-trend", "pre-registered: the trend signal allowed to go short on perpetuals, with funding"),
         ("allocator", "descriptive: the surveyed prop firms through the family at the pilot sizes"),
+        ("band", "pre-registered: a 10%% no-trade band on the shadow candidate at 10 and 60 bps"),
         ("strc", "pre-registered simulation: banking into STRC instead of cash"),
         ("derivs-confirm", "confirm the pre-registered perpetual leads on validation data"),
         ("onchain", "do on-chain metrics predict BTC (development data)"),
@@ -387,5 +392,10 @@ def register(sub: argparse._SubParsersAction) -> None:
     )
     short_trend_holdout.set_defaults(func=cmd_short_trend_holdout)
     short_trend_holdout.add_argument(
+        "--confirm-one-shot", action="store_true", help="acknowledge it can be run only once"
+    )
+    band_holdout = cmds.add_parser("band-holdout", help="run the no-trade band once on the 2025+ holdout")
+    band_holdout.set_defaults(func=cmd_band_holdout)
+    band_holdout.add_argument(
         "--confirm-one-shot", action="store_true", help="acknowledge it can be run only once"
     )

@@ -1,5 +1,7 @@
 # Pilot plan: a first paid prop-firm evaluation
 
+**PAUSED 2026-10-19 by the owner** until the corrections in `docs/research/assumptions-register.md` (section 9, items 1-11 and 14-15) are made and re-run. No fee, no firm contact, no demo account until the owner lifts the pause. The owner's money plan is `docs/MONEY-PLAN.md`; this document is the technical procedure it will call on.
+
 Written 2026-10-19 (milestone P4 of `docs/PLAN-prop.md`). This is a plan for the owner to act on; nothing in it is automated, no fee is paid by the lab, no key is held by the lab, and no code that places orders exists or will be written until the owner approves this plan in writing, with the position limits and the kill switch below.
 
 ## 1. Limits set by the owner

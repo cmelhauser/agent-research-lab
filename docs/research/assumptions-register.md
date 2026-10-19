@@ -69,6 +69,27 @@ Started 2026-10-19 at the owner's request ("make everything airtight; real money
 
 Leverage and margin calls; liquidation before the firm's floor; weekend and holiday gaps; platform outages and API limits; spread widening in stress; funding settled at intervals rather than daily; payout caps and consistency rules; KYC and account rules that change; the firm's own risk desk closing positions; the owner's execution latency when orders are manual.
 
-## 9. Findings of the adversarial review
+## 9. Findings of the adversarial review (red-team, 2026-10-19)
 
-To be appended from the red-team review.
+Verdict: **not safe to pay a fee on the current numbers.** Ordered by cost; status is what remains to do.
+
+| # | finding | status |
+|---|---|---|
+| 1 | The trio, the four-account mix and BTC hold have no intraday path (`HOURLY` covers only the three single strategies), so the guard was a perfect stop at the close; contradicts the pre-registration | **to fix**: build composite intraday paths from per-coin held weights x hourly bars; refuse to score a crypto strategy without one |
+| 2 | Starts that never finish are dropped from the pass-rate denominator; with the sizer 28% of trio starts sit more than 400 days per phase; honest weak-quartile pass 0.69, not 0.998; the sizer alone would fail its own adoption rule on an honest denominator | **to fix**: report P(pass within 6 and 12 months) over all full-window starts, plus the stuck share |
+| 3 | Guard modelled as a fill at the trigger; the pilot runs an hourly check, so the realistic model is: check at each hourly close, fill there, test cap and floor on hourly lows; gap-through on 9-21% of triggers; pilot-as-written model gives pass 0.36 (0.23 with stuck counted) and survival 0.11 | **to fix**: simulate the guard on the execution path; require a platform-side equity stop and measure its fills on the demo |
+| 4 | The floor is tested only at the daily close; a sized-down account sitting just above the floor can dip through it intraday | **to fix**: test `equity_prev x (1 + worst) < floor` |
+| 5 | The pilot's own kill switch (25% of the floor distance) is not simulated; applied, pass falls to 0.54 (reported model) or 0.22 (pilot as written), with 35-60% of attempts stopped | **to fix**: simulate it, or drop it from the plan |
+| 6 | Funded-year value ignores payouts (which remove the cushion), payout caps (HyroTrader 5% of balance, Velotrade 20x fee) and zombie accounts near the floor; passes cluster on 37 distinct funded days; a $50k HyroTrader attempt is about +$6.9k in the reported model and about -$240 as written | **to fix**: model monthly payouts and caps in the funded year |
+| 7 | Allocator ranks by fee and size when P is 1 everywhere; accepts "restricted" bots (FundedNext forbids EAs for US clients; weekday-only CFDs); ignores cap basis (balance vs equity), reset times, SizeProp's 5% floor; HyroTrader may have a trailing intraday cap; manual-only firms run without a guard | **to fix**: per-firm basis, reset, floor, swap and payout cap; exclude restricted or US-forbidden automation; rank by risk-adjusted value |
+| 8 | Funding sign correct; the 00:00 settlement charged to the next day's position (minor); 43% over 2020-24 plausible (Binance BTC 17/31/4/8/12% a year); not charged in the P1/P2 pass path; the trio's drag is 7.8% a year in 2020-24 and 2.0% in 2025-26; firm swaps differ (Velotrade about 18% a year of notional, Breakout about 12%) | **to fix**: funding in the pass path, per firm |
+| 9 | The mock evaluation has no trio account, runs unlayered at full size on closes, treats logged rows as consecutive days; the 2-point drift stop compares unlike accounts | **to fix**: a trio paper account at pilot sizing with both layers and hourly equity logging |
+| 10 | Cap and qualifying thresholds are fractions of start-of-day equity, not the phase's starting balance (lenient when ahead) | **to fix** |
+| 11 | Guard costs understated: 10 bps flat and no re-entry cost; about 3-5% of equity a year uncharged at a 3% cap | **to fix** |
+| 12 | Sizer uses only prior information (correct); its volatility cap is lax after flat spells | caveat |
+| 13 | Samples dependent and in-sample: about 7 independent years, 3 regimes; strategies, sizes, layers and the sub-family all chosen on the same history; pass rate by start year 0.0 to 1.0 | caveat; only live evidence resolves it |
+| 14 | `intraday_worst` uses a fixed 50/50 basket times the average held weight (effect at most 0.6 pt on 0.3% of days) | **to fix** with per-coin weights |
+| 15 | Bookkeeping: band pre-registration says total 53, code says 57 (52 + 1 ETF forward = 53 before P2; P2 took 54-55; P3 56; band 57, so the code is right and the band's pre-registration text is stale); PLAN-prop called the band unrun after it ran (fixed in 6d); pilot's 0.5-1% monthly was not produced by code | **to fix** the stale lines |
+| 16 | Return series net of costs; the trio implementable as one account; no funding; ETF sleeves chosen after seeing 2025-26 | caveat |
+
+What a real account has that the simulation lacks (from the review): leverage, margin and liquidation; the firm's own feed and wicks; spreads widening when the guard fires; weekday-only crypto at FundedNext; per-firm daily resets and cap bases; 8-hourly or nightly funding; outages; the need to close positions to book the target; phase-transition, KYC and payout delays; funded-stage activity rules; automation and US-residency restrictions; taxes.

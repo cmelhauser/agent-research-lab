@@ -1,5 +1,7 @@
 # Plan: funded (prop-firm) crypto accounts
 
+The owner's money plan (which firm, which size, when to step up) is kept separate in `docs/MONEY-PLAN.md`; this document and the research under it produce the configurations that plan executes.
+
 Written 2026-10-18 after the owner set the end goal: make money through crypto prop-firm funded accounts, aiming at a $100k account, across several firms. This plan sits on top of `docs/PLAN.md` and keeps its rules: pre-register before running, count every trial, never read the 2025+ holdout for tuning, no real orders or keys without the owner's explicit approval, position limits and a kill switch.
 
 **Design principle (owner's instruction):** firm rule sets are used as a *test harness*, a family of constraints to evaluate against, not as numbers to design toward. Strategies are designed for the general properties every evaluation rewards (steady equity, bounded daily loss, bounded drawdown from a floor, a target reached in reasonable time, survival once funded) and are then scored across the whole family. A strategy that only passes one firm's exact numbers is a failure of this plan.
@@ -69,6 +71,9 @@ Under the pre-registered rule the two layers **together** are adopted for every 
 The short-side rule **does not earn a place**: on 2020-2024 with funding charged, `short-trend` has Sharpe 0.79 against the funded long/flat candidate's 1.20, a Deflated Sharpe of 0.29 at 56 trials, an 8% bootstrap chance of beating the candidate, a slightly larger drawdown (34% against 33%), and on the decision sub-family with both P2 layers a weak-quartile pass rate of 58% against 89% (survival 86% against 91%). All four pre-registered conditions fail, so there is no holdout step; the long/flat candidate stays the base strategy and the 2025+ data is unread for the short rule. The yearly table shows the short side far behind in the 2020-21 bull years (Sharpe 1.54 and 0.34 against 2.25 and 0.91), the only positive strategy in 2022 (0.58 against -1.96), and behind again in 2023-24; one good bear year does not pay for the rest. Funding over the window cost the long/flat candidate 43% of capital and the short rule 38%, so funding is a real drag on any perpetual strategy and belongs in the pilot plan's cost estimate.
 
 **Owner's limits (2026-10-19):** never more than a **$100,000** account at any one firm; the pilot starts with **$25k-$50k** evaluations, **one paid attempt at a time** (a second firm only after the first is funded or has failed); perpetual funding is priced into every estimate; firms with no time limit and a static floor only. The allocator enforces the cap in code.
+## 6d. No-trade band result (2026-10-19, `docs/research/results/no-trade-band-study.md`, trial 57)
+
+**Not supported.** A 10% band on the shadow candidate leaves the Sharpe unchanged (1.321 against 1.322 at 10 bps; 1.153 against 1.130 at 60 bps) but cuts turnover only from 10.8 to 9.7 times capital a year, far short of the pre-registered halving: the daily volatility-target adjustments are mostly larger than 10% of the position, so the band rarely binds. Positions keep being adjusted daily; the holdout command (`band-holdout`) is never to be run. The lesson for the pilot: turnover of about 10x capital a year per side is intrinsic to volatility targeting, so the cost assumption (30 bps per side) must be checked on the firm's demo, not assumed away.
 
 ## 7. Milestones
 

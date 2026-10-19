@@ -12,7 +12,7 @@ from lab.backtest.engine import Costs
 from lab.data.cli import make_client, now, store_for
 from lab.errors import DataError
 from lab.exit_codes import EXIT_NOT_PASSED, EXIT_OK
-from lab.paper import dollar, etf, report, runner, shadow
+from lab.paper import challenge, dollar, etf, report, runner, shadow
 from lab.research.strc import STRC_DATASET, watch_text
 
 EXIT_WAITING = EXIT_NOT_PASSED  # the run could not decide (a data error); benign waits exit 0
@@ -122,6 +122,13 @@ def cmd_report(root: Path, args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def cmd_challenge(root: Path, args: argparse.Namespace) -> int:
+    """Print the mock-evaluation view: each account's logged equity through the decision sub-family."""
+    chosen = list(challenge.ACCOUNTS) if args.account == "all" else [args.account]
+    print(challenge.challenge_report(root, chosen))
+    return EXIT_OK
+
+
 def cmd_watch(root: Path, args: argparse.Namespace) -> int:
     """Print a watch-only note on STRC from stored prices (fetch them with `lab data yahoo-daily`)."""
     try:
@@ -145,6 +152,11 @@ def register(sub: argparse._SubParsersAction) -> None:
         ("run", cmd_run, "make today's decision if it has not been made yet"),
         ("report", cmd_report, "equity, position, trades and tracking against the backtest"),
         ("watch", cmd_watch, "a watch-only note on STRC (no position held)"),
+        (
+            "challenge",
+            cmd_challenge,
+            "mock evaluations: the accounts' logged equity under the prop rule shapes",
+        ),
     ):
         p = cmds.add_parser(name, help=help_text)
         p.set_defaults(func=func)

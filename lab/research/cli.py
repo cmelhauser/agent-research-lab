@@ -13,6 +13,7 @@ from lab.data.cli import store_for
 from lab.data.store import Store
 from lab.exit_codes import EXIT_OK
 from lab.research import forecast, leads, regime, timeframe
+from lab.research.allocator import allocator_report
 from lab.research.banking import banking_report
 from lab.research.basket import basket_report
 from lab.research.classical import classical_report, cmd_holdout
@@ -225,6 +226,7 @@ REPORTS: dict[str, Callable[[Store, argparse.Namespace], str]] = {
     "prop": prop_report,
     "prop-layers": prop_layers_report,
     "short-trend": short_trend_report,
+    "allocator": allocator_report,
     "moments": moments_report,
     "timeseries": timeseries_report,
     "banking": banking_report,
@@ -253,6 +255,7 @@ NAMES = {
     "prop": "prop-simulator",
     "prop-layers": "prop-layers-study",
     "short-trend": "short-trend-study",
+    "allocator": "prop-allocator",
     "moments": "moments-study",
     "timeseries": "timeseries-study",
     "banking": "banking-simulation",
@@ -318,6 +321,7 @@ def register(sub: argparse._SubParsersAction) -> None:
         ("prop", "pre-registered harness: every strategy through the prop-firm rule family"),
         ("prop-layers", "pre-registered: the floor-sizer and daily-guard layers through the family"),
         ("short-trend", "pre-registered: the trend signal allowed to go short on perpetuals, with funding"),
+        ("allocator", "descriptive: the surveyed prop firms through the family at the pilot sizes"),
         ("strc", "pre-registered simulation: banking into STRC instead of cash"),
         ("derivs-confirm", "confirm the pre-registered perpetual leads on validation data"),
         ("onchain", "do on-chain metrics predict BTC (development data)"),

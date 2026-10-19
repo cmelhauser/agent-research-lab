@@ -68,6 +68,8 @@ Under the pre-registered rule the two layers **together** are adopted for every 
 
 The short-side rule **does not earn a place**: on 2020-2024 with funding charged, `short-trend` has Sharpe 0.79 against the funded long/flat candidate's 1.20, a Deflated Sharpe of 0.29 at 56 trials, an 8% bootstrap chance of beating the candidate, a slightly larger drawdown (34% against 33%), and on the decision sub-family with both P2 layers a weak-quartile pass rate of 58% against 89% (survival 86% against 91%). All four pre-registered conditions fail, so there is no holdout step; the long/flat candidate stays the base strategy and the 2025+ data is unread for the short rule. The yearly table shows the short side far behind in the 2020-21 bull years (Sharpe 1.54 and 0.34 against 2.25 and 0.91), the only positive strategy in 2022 (0.58 against -1.96), and behind again in 2023-24; one good bear year does not pay for the rest. Funding over the window cost the long/flat candidate 43% of capital and the short rule 38%, so funding is a real drag on any perpetual strategy and belongs in the pilot plan's cost estimate.
 
+**Owner's limits (2026-10-19):** never more than a **$100,000** account at any one firm; the pilot starts with **$25k-$50k** evaluations, **one paid attempt at a time** (a second firm only after the first is funded or has failed); perpetual funding is priced into every estimate; firms with no time limit and a static floor only. The allocator enforces the cap in code.
+
 ## 7. Milestones
 
 * **P1 — Simulator and rule family** ✅ (`lab research prop`), pre-registered scoring; current strategies scored. No trials. The `lab paper challenge` view moved to P5.

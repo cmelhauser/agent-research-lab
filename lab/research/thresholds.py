@@ -79,7 +79,11 @@ def effective_trials(n_trials: int, mean_correlation: float) -> float:
 
 
 def dsr_power(study: Study, sharpes: Sequence[float], n_trials: float) -> dict[float, float]:
-    """Chance a strategy with each true annual Sharpe clears DSR >= 0.95 (trial variance at its 1/T floor)."""
+    """Chance a strategy with each true annual Sharpe clears the original DSR >= 0.95 bar (`DSR_REQUIRED`).
+
+    This simulates the acceptance bar as first specified; the live bars are 0.5 for screening and 0.75
+    for certification (lab/backtest/holdout.py). Trial variance is at its 1/T floor.
+    """
     rng, floor = study.rng, 1.0 / study.bars
     return {
         s: float(

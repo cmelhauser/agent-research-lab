@@ -15,8 +15,7 @@ from lab.data import binance, coinbase, macro, market, yahoo
 from lab.data.http import HttpClient
 from lab.data.store import Store
 from lab.errors import DataError
-
-EXIT_OK, EXIT_ERROR = 0, 2
+from lab.exit_codes import EXIT_ERROR, EXIT_OK
 
 
 def now() -> datetime:

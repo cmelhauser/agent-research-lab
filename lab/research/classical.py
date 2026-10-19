@@ -30,6 +30,7 @@ from lab.backtest.pbo import pbo_cscv
 from lab.data.cli import store_for
 from lab.data.store import EVENT_TIME, Store
 from lab.errors import LabError
+from lab.exit_codes import EXIT_NOT_PASSED, EXIT_OK
 from lab.research.report import markdown_table, write_report
 from lab.research.split import HOLDOUT_START, training
 from lab.research.thresholds import alpha_t_stats
@@ -292,4 +293,4 @@ def cmd_holdout(root: Path, args: argparse.Namespace) -> int:
     records.parent.mkdir(parents=True, exist_ok=True)
     with records.open("a", encoding="utf-8") as f:
         f.write(json.dumps({**record, **result._asdict()}, sort_keys=True) + "\n")
-    return 0 if result.confirmed else 1
+    return EXIT_OK if result.confirmed else EXIT_NOT_PASSED

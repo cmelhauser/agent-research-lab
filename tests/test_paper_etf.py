@@ -171,7 +171,7 @@ def test_the_command_line_runs_reports_and_waits(tmp_path, monkeypatch, capsys):
     assert "Not enough days" in capsys.readouterr().out
     monkeypatch.setattr(cli, "make_client", lambda: market("2026-01-02"))
     monkeypatch.setattr(cli, "now", lambda: THURSDAY + timedelta(days=30))
-    assert lab(tmp_path, "paper", "run", "--account", "etf") == cli.EXIT_WAITING
+    assert lab(tmp_path, "paper", "run", "--account", "etf") == cli.EXIT_OK  # a benign wait
     assert "paper etf: the price data is stale" in capsys.readouterr().out
 
     def broken(*_args):

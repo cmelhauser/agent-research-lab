@@ -125,7 +125,7 @@ def test_the_watch_note_reports_the_close_the_week_the_drawdown_and_the_dividend
 
 
 def test_the_watch_command_needs_stored_prices_then_prints_the_note(tmp_path, capsys):
-    assert lab(tmp_path, "paper", "watch") == paper_cli.EXIT_WAITING
+    assert lab(tmp_path, "paper", "watch") == paper_cli.EXIT_OK
     assert "no stored prices yet" in capsys.readouterr().out
     store = Store(tmp_path / "data")
     store.write(strc.STRC_DATASET, watch_frame(), [EVENT_TIME])

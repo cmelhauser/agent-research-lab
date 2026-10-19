@@ -14,7 +14,7 @@ from lab.backtest.engine import Costs
 from lab.cli import EXIT_OK
 from lab.data.http import HttpClient
 from lab.data.store import AVAILABLE_AT, EVENT_TIME, Store, utc
-from lab.errors import DataError
+from lab.errors import DataError, LabError
 from lab.paper import broker, cli, etf, report, runner, shadow
 from lab.research import classical, portfolio
 
@@ -95,7 +95,7 @@ def test_broker_skips_dust_and_rejects_bad_targets():
     account = broker.Account(5_000.0, 50.0)
     assert broker.rebalance(account, 0.5, 100.0, 5.0, 5.0) is None  # already at the target
     for bad in (-0.1, 1.1):
-        with pytest.raises(ValueError, match="between 0 and 1"):
+        with pytest.raises(LabError, match="between 0 and 1"):
             broker.rebalance(account, bad, 100.0, 5.0, 5.0)
 
 
@@ -211,7 +211,7 @@ def test_command_line_waits_without_data_and_reports_errors(world, monkeypatch, 
     root, _, frame = world
     monkeypatch.setattr(cli, "now", lambda: NOW)
     monkeypatch.setattr(cli, "make_client", lambda: market(frame, 150.0))
-    assert lab(root, "paper", "run") == cli.EXIT_WAITING
+    assert lab(root, "paper", "run") == cli.EXIT_OK  # a benign wait
     assert "not available yet" in capsys.readouterr().out
     full = with_yesterday(frame, frame["close"].iloc[-1])
     monkeypatch.setattr(cli, "make_client", lambda: market(full, 0))  # a ticker that returns junk
@@ -391,7 +391,7 @@ def test_command_line_shadow_waits_without_data_and_reports_errors(shadow_world,
     root, _, btc, eth = shadow_world
     monkeypatch.setattr(cli, "now", lambda: NOW)
     monkeypatch.setattr(cli, "make_client", lambda: two_markets(btc, eth, 150.0, 75.0))
-    assert lab(root, "paper", "run", "--account", "shadow") == cli.EXIT_WAITING
+    assert lab(root, "paper", "run", "--account", "shadow") == cli.EXIT_OK  # a benign wait
     assert "paper shadow: yesterday's BTC-USD candle is not available yet" in capsys.readouterr().out
     btc2, eth2 = with_next_day(btc, "BTC-USD", 1.02), with_next_day(eth, "ETH-USD", 1.02)
 

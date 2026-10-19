@@ -9,6 +9,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import NamedTuple
 
+from lab.errors import LabError
+
 DUST = 0.001  # trades smaller than this share of equity are skipped
 
 
@@ -43,7 +45,7 @@ def rebalance(
 ) -> Fill | None:
     """Trade the account to hold `target` (0 to 1) of its equity in BTC; returns the fill, if any."""
     if not 0.0 <= target <= 1.0:
-        raise ValueError("target exposure must be between 0 and 1")
+        raise LabError("target exposure must be between 0 and 1")
     equity = account.equity(price)
     delta = target * equity - account.btc * price
     if abs(delta) < DUST * equity:

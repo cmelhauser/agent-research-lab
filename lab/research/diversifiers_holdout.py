@@ -18,6 +18,7 @@ from lab.backtest.metrics import annualized_sharpe, max_drawdown
 from lab.data.cli import store_for
 from lab.data.store import EVENT_TIME
 from lab.errors import LabError
+from lab.exit_codes import EXIT_NOT_PASSED, EXIT_OK
 from lab.research.classical import DAILY, PER_YEAR, cagr
 from lab.research.diversifiers import (
     BUCKET,
@@ -176,4 +177,4 @@ def cmd_holdout(root: Path, args: argparse.Namespace) -> int:
         for sleeve in result.sleeves:
             row = {"candidate": sleeve.name, "study": STUDY, "ran_at": stamp, "confirmed": sleeve.confirmed}
             f.write(json.dumps({**row, **sleeve._asdict()}, sort_keys=True) + "\n")
-    return 0 if result.ensemble_passes else 1
+    return EXIT_OK if result.ensemble_passes else EXIT_NOT_PASSED

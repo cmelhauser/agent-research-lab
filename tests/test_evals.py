@@ -79,6 +79,12 @@ def test_worker_in_process(agent_dir, tmp_path, monkeypatch):
     result = json.loads(out.read_text())
     assert not result["ok"]
     assert "KeyError" in result["error"]
+    # A metric that is not JSON (here a set) is reported as a failure, not a dead worker.
+    write_run(agent_dir, "def evaluate(d):\n    return {'x': {1, 2}}\n")
+    _eval_worker.main()
+    result = json.loads(out.read_text())
+    assert not result["ok"]
+    assert "TypeError" in result["error"]
 
 
 def test_git_sha_outside_repo(agent_dir):

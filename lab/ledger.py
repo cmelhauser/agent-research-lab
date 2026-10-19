@@ -21,8 +21,10 @@ from lab.errors import LabError
 LEDGER = "ledger.jsonl"
 STATUSES = ("draft", "training", "candidate", "promoted", "deployed", "retired")
 
-# Allowed status changes. Passing evals makes an agent a candidate; promotion needs
-# a passing eval on committed code plus a reviewer note; anything can be retired.
+# Allowed status changes. Passing evals makes an agent a candidate; promotion (lab/promotion.py) needs
+# the latest eval to have passed on committed code under the current eval lock, a passing red-team
+# review of that trial and a note; `deployed` is reserved for a future `lab deploy` and no command sets
+# it yet; anything can be retired.
 TRANSITIONS = {
     "draft": {"training", "candidate", "retired"},
     "training": {"training", "candidate", "retired"},

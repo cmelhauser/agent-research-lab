@@ -2,15 +2,14 @@ name: CI
 
 # Cost notes: lint is Python-version independent, so it runs once; tests run on the oldest and newest
 # supported Python on Linux (macOS minutes cost 10x) and coverage is measured once. macOS and the middle
-# Python version run weekly and on demand. Newer pushes cancel superseded runs.
+# Python version run on demand only (Actions > CI > Run workflow); there is no schedule, because a weekly
+# run re-ran lint and both test jobs on an unchanged main as well. Newer pushes cancel superseded runs.
 on:
   push:
     branches: [main]
     paths-ignore: ["docs/research/results/**"]
   pull_request:
     paths-ignore: ["docs/research/results/**"]
-  schedule:
-    - cron: "17 5 * * 1"
   workflow_dispatch:
 
 concurrency:
@@ -56,8 +55,8 @@ jobs:
       - run: scripts/check.sh test ${{ matrix.pytest-args }}
 
   portability:
-    # Weekly and on demand: the platforms and Python version the per-change jobs skip.
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    # On demand only: the platforms and Python version the per-change jobs skip.
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:

@@ -11,7 +11,8 @@ implementation and its design decisions here are this project's own.
 Third-party data and software
 
 Market and macro data are fetched from public sources at run time (Coinbase,
-Binance public data archive, DefiLlama, CoinMetrics, CoinGecko, FRED) under
+Binance public data archive, DefiLlama, CoinMetrics, CoinGecko, FRED, and
+Yahoo Finance through its unofficial chart endpoint, lab/data/yahoo.py) under
 each provider's own terms; none of it is redistributed in this repository.
 Python dependencies (pandas, numpy, scipy, statsmodels, arch, pyarrow, PyYAML)
 keep their own licenses.

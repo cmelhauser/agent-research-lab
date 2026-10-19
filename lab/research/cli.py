@@ -11,6 +11,7 @@ import pandas as pd
 
 from lab.data.cli import store_for
 from lab.data.store import Store
+from lab.exit_codes import EXIT_OK
 from lab.research import forecast, leads, regime, timeframe
 from lab.research.banking import banking_report
 from lab.research.basket import basket_report
@@ -29,7 +30,10 @@ from lab.research.moments import moments_report
 from lab.research.onchain_report import onchain_confirm_report, onchain_report
 from lab.research.portfolio import cmd_holdout as cmd_portfolio_holdout
 from lab.research.portfolio import portfolio_report
+from lab.research.prop import prop_layers_report, prop_report
 from lab.research.report import markdown_table, write_report
+from lab.research.short_trend import cmd_holdout as cmd_short_trend_holdout
+from lab.research.short_trend import short_trend_report
 from lab.research.split import HOLDOUT_START, training
 from lab.research.stats import ALPHA, stationarity
 from lab.research.strc import strc_report
@@ -37,7 +41,6 @@ from lab.research.stress import stress_report
 from lab.research.threshold_report import thresholds_report
 from lab.research.timeseries import timeseries_report
 
-EXIT_OK = 0
 RESULTS = Path("docs/research/results")
 RETURNS = "log return of the BTC daily close"
 
@@ -219,6 +222,9 @@ REPORTS: dict[str, Callable[[Store, argparse.Namespace], str]] = {
     "ensemble-two": ensemble_two_report,
     "ensemble-three": ensemble_three_report,
     "hypothetical": hypothetical_report,
+    "prop": prop_report,
+    "prop-layers": prop_layers_report,
+    "short-trend": short_trend_report,
     "moments": moments_report,
     "timeseries": timeseries_report,
     "banking": banking_report,
@@ -244,6 +250,9 @@ NAMES = {
     "ensemble-two": "ensemble-two-study",
     "ensemble-three": "ensemble-three-study",
     "hypothetical": "hypothetical-ensemble",
+    "prop": "prop-simulator",
+    "prop-layers": "prop-layers-study",
+    "short-trend": "short-trend-study",
     "moments": "moments-study",
     "timeseries": "timeseries-study",
     "banking": "banking-simulation",
@@ -265,7 +274,10 @@ def cmd_report(root: Path, args: argparse.Namespace) -> int:
 
 def register(sub: argparse._SubParsersAction) -> None:
     """Add `lab research ...` to the main parser."""
-    research = sub.add_parser("research", help="training-data analyses (never reads the holdout)")
+    research = sub.add_parser(
+        "research",
+        help="research reports on pre-2025 data; *-holdout commands read the holdout once",
+    )
     research.add_argument("--data-dir", help="store location (default: $LAB_DATA_DIR or <root>/data)")
     cmds = research.add_subparsers(dest="report", required=True)
     for name, help_text in (
@@ -303,6 +315,9 @@ def register(sub: argparse._SubParsersAction) -> None:
             "pre-registered: a third batch (macro filters, USDC liquidity, GBTC premium, XRP)",
         ),
         ("hypothetical", "descriptive: the four paper accounts held together, 25%% each"),
+        ("prop", "pre-registered harness: every strategy through the prop-firm rule family"),
+        ("prop-layers", "pre-registered: the floor-sizer and daily-guard layers through the family"),
+        ("short-trend", "pre-registered: the trend signal allowed to go short on perpetuals, with funding"),
         ("strc", "pre-registered simulation: banking into STRC instead of cash"),
         ("derivs-confirm", "confirm the pre-registered perpetual leads on validation data"),
         ("onchain", "do on-chain metrics predict BTC (development data)"),
@@ -361,5 +376,12 @@ def register(sub: argparse._SubParsersAction) -> None:
     )
     ensemble_three_holdout.set_defaults(func=cmd_ensemble_three_holdout)
     ensemble_three_holdout.add_argument(
+        "--confirm-one-shot", action="store_true", help="acknowledge it can be run only once"
+    )
+    short_trend_holdout = cmds.add_parser(
+        "short-trend-holdout", help="run the short-side trend rule once on the 2025+ holdout"
+    )
+    short_trend_holdout.set_defaults(func=cmd_short_trend_holdout)
+    short_trend_holdout.add_argument(
         "--confirm-one-shot", action="store_true", help="acknowledge it can be run only once"
     )

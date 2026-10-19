@@ -5,6 +5,7 @@ from urllib.error import HTTPError, URLError
 import pytest
 from fakes import Body, FakeOpener
 
+from lab.data import http
 from lab.data.http import HttpClient
 from lab.errors import DataError
 
@@ -94,3 +95,14 @@ def test_get_json():
     assert c.get_json("https://x.test/p") == {"a": 1}
     with pytest.raises(DataError, match="not JSON"):
         c.get_json("https://x.test/p")
+
+
+def test_user_agent_carries_the_installed_version_or_zero(monkeypatch):
+    assert http.HttpClient().user_agent.startswith("agent-research-lab/")
+    assert http.package_version() != "0"
+
+    def missing(_name):
+        raise http.PackageNotFoundError
+
+    monkeypatch.setattr(http, "version", missing)
+    assert http.package_version() == "0"

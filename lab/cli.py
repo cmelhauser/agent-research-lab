@@ -21,6 +21,7 @@ from lab.budget import Budget
 from lab.data.cli import register as register_data
 from lab.errors import LabError
 from lab.evals import git_sha, run_eval, write_scorecard
+from lab.exit_codes import EXIT_ERROR, EXIT_NOT_PASSED, EXIT_OK  # re-exported for callers
 from lab.integrity import hash_evals
 from lab.ledger import LEDGER, Ledger
 from lab.paper.cli import register as register_paper
@@ -28,8 +29,6 @@ from lab.promotion import reviewed_candidate
 from lab.research.cli import register as register_research
 from lab.spec import load_spec
 from lab.training import diff_violations, train_status
-
-EXIT_OK, EXIT_NOT_PASSED, EXIT_ERROR = 0, 1, 2
 
 
 def _agent_dir(root: Path, name: str) -> Path:

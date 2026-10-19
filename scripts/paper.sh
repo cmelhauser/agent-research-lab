@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
-# Hourly paper-trading runner: makes the day's decision once, after the previous UTC day's candle has
-# closed, and does nothing otherwise. Scheduled by launchd (scripts/install-paper.sh). No orders are sent;
-# the account is simulated. Appends to data/logs/paper.log; the account itself lives in paper/.
+# Hourly paper-trading runner for the four simulated accounts (incumbent sma100+voltarget, shadow
+# btc+eth-ensemble, dollar-weak, diversifier-etf). The three crypto accounts make the day's decision once,
+# after the previous UTC day's Coinbase candle has closed; the ETF account acts when a new trading day's
+# Yahoo bars are available; otherwise nothing happens. Scheduled by launchd (scripts/install-paper.sh).
+# No orders are sent; every account is simulated. Appends to data/logs/paper.log; the accounts themselves
+# live in paper/.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p data/logs

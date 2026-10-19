@@ -69,8 +69,7 @@ def deflated_sharpe(returns: pd.Series, n_trials: int, trial_variance: float) ->
 
 def min_track_record(returns: pd.Series, benchmark: float = 0.0, confidence: float = 0.95) -> float:
     """Observations needed to be `confidence` sure the Sharpe beats `benchmark`; inf if it doesn't."""
-    n, sr, skew, kurt = moments(returns)
-    del n
+    _, sr, skew, kurt = moments(returns)
     if sr <= benchmark:
         return math.inf
     z = float(sps.norm.ppf(confidence))

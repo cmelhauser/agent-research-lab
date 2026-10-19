@@ -43,26 +43,25 @@ Pro has the smallest usage allowance, so `lab/budget.py` defaults to:
 ```
 agent-research-lab/
 ├── lab/                      # Core harness (Python package)
-│   ├── registry.py           # Agent versions, scores, lineage (SQLite)
+│   ├── ledger.py             # Append-only JSONL ledger per agent (status, parent, eval lock, trials), committed to git; lineage is rebuilt from it by backtest/lineage.py
 │   ├── evals.py              # Run an agent's eval suite → scorecard JSON
 │   ├── budget.py             # Iteration, parallelism, plateau limits
-│   └── cli.py                # `lab train|eval|clone|promote|deploy <agent>`
+│   └── cli.py                # `lab list|lock-evals|eval|clone|promote|status|review|check-diff`, `lab train start|status|stop`, `lab data|research|backtest|paper ...`
 ├── agents/
 │   └── <agent-name>/
-│       ├── spec.yaml         # Goal, acceptance criteria, budget, deploy target
+│       ├── spec.yaml         # name, goal, primary_metric, acceptance, budget, eval_timeout_s
 │       ├── skills/           # SKILL.md files the agent uses
 │       ├── tools/            # Python tools specific to this agent
 │       ├── evals/            # Test cases + scorers (evaluator-owned, see §4)
 │       └── runs/             # Per-iteration scorecards + critique notes
 ├── .claude/
 │   ├── skills/train-agent/   # The training loop as a Claude Code skill
-│   └── agents/               # Subagent roles: researcher, builder, evaluator, red-team
+│   └── agents/               # Subagent roles: builder, evaluator, red-team
 └── data/                     # Parquet cache (gitignored)
 ```
 
 ### Roles (Claude Code subagents)
 
-- **Researcher:** gathers and condenses domain knowledge into precise, testable specs.
 - **Builder:** edits skills, tools, and configs to improve the scorecard.
 - **Evaluator:** runs the eval suite and reports scores. It can't edit the agent.
 - **Red-team:** looks for leakage, overfitting, look-ahead bias, and reward hacking. It can veto promotion.
@@ -73,7 +72,7 @@ agent-research-lab/
 
 ### Clone, swarm, recurse
 
-- **Clone:** copy an agent package with a new `spec.yaml`, for example the same bot pointed at ETH or a different timeframe. The registry records lineage.
+- **Clone:** copy an agent package with a new `spec.yaml`, for example the same bot pointed at ETH or a different timeframe. The clone's ledger records its `parent`, and `lab/backtest/lineage.py` walks those links to find the whole family.
 - **Swarm:** a workflow trains N variants in parallel, each with a different hypothesis. It keeps the top-k by score, mutates them, and repeats (population-based search). The swarm size comes from the budget.
 - **Recursion:** the `train-agent` loop is itself an agent package with its own evals ("how many iterations and how much usage did it take to get agent X to its criteria?"). The lab can improve its own trainer. Depth is capped at 1 meta-level until the base loop is proven.
 
@@ -81,8 +80,8 @@ agent-research-lab/
 
 These matter more than anything else. An agent iterating against a backtest will overfit it.
 
-1. **Locked holdout:** the last segment of data (for example, the most recent 12 months) is unreadable to the builder. Only the evaluator touches it, and only at promotion time.
-2. **Evaluator-owned evals:** builders can't edit `evals/` or scorers. This is enforced with Claude Code permission rules and a pre-commit check.
+1. **Locked holdout:** the last segment of data (for example, the most recent 12 months) is unreadable to the builder. Only the main session reads it, once, through `lab backtest holdout` or a `lab research *-holdout` command, and each run is recorded in `docs/research/holdout-records.jsonl`.
+2. **Evaluator-owned evals:** builders can't edit `evals/` or scorers. This is enforced by the `PreToolUse` hook `lab/guard.py`, with `lab check-diff` after each builder round and the eval hash lock (`lab/integrity.py`) as the backstops.
 3. **Trial counting:** every backtest variant gets logged. Promotion uses the **Deflated Sharpe Ratio** and **Probability of Backtest Overfitting** (CSCV), which penalize the number of things tried.
 4. **Walk-forward validation:** criteria must hold on most folds, not just on average.
 5. **"No edge" is a valid result.** The loop can end with "this hypothesis doesn't work", and that gets recorded as a finding.
@@ -104,12 +103,12 @@ ICT concepts are usually applied by eye. Every concept needs a deterministic, pa
 | Premium/discount | Price relative to the 50% level of the dealing range |
 | Killzones | London/NY session windows. Crypto trades 24/7, so test whether they matter at all |
 
-Deliverable: `tools/ict/` detectors with unit tests on hand-labeled chart examples.
+Deliverable: detectors in the protected harness (`lab/features/ict.py`, rules in `docs/research/ict-definitions.md`) with unit tests on hand-labeled chart examples. They live outside the agent packages so builders can tune parameters but not redefine a concept.
 
 ### Scope
 
 - **Traded asset:** Bitcoin only. Both spot (BTC-USD on Coinbase) and BTC perpetual futures (Coinbase for trading; Binance BTCUSDT perpetual history as a signal source).
-- **Indicator-only assets:** ETH, SOL, and other majors, plus total market cap, BTC dominance, and stablecoin supply. They are inputs to the model, never traded.
+- **Indicator-only assets:** SOL and other majors, plus total market cap, BTC dominance, and stablecoin supply. They are inputs to the model, not traded. ETH was indicator-only at first; since the portfolio study the shadow and dollar-weak paper accounts trade it, and the ETF account trades the three diversifier sleeves (all simulated).
 - **Perpetual-only signals:**
   - Funding rate
   - Open interest
@@ -176,14 +175,14 @@ Draft acceptance criteria, recorded in `agents/ict-crypto-bot/spec.yaml` (you se
 
 ### Phase 5: Deployment
 
-1. **Paper trading** with the lab's simulated broker on live US-venue prices for ≥ 4–8 weeks. A scheduled routine logs live vs. backtest drift.
+1. **Paper trading** with the lab's simulated broker on live US-venue prices for ≥ 4–8 weeks. The hourly launchd job only runs `lab paper run --account all`; live vs. backtest drift is checked by running `lab paper report` (and by the weekly snapshot task), not by a scheduled drift logger.
 2. **Live trading only after your explicit approval.** API keys are kept in your secret store, never in the repo. Hard position and notional limits, plus a kill switch.
 
 This plan builds software. It isn't investment advice. Whether to trade real money is your decision.
 
-## 5b. Trading research: where it stands (parked 2026-10-14)
+## 5b. Trading research: where it stands
 
-The trading line is parked, not abandoned. The code, reports and ledgers stay; no more training budget goes to it until something below changes.
+The ICT training line was parked on 2026-10-14 and the research line was unparked the same day (see the update below). The ICT code, reports and ledgers stay; no more training budget goes to that line until something below changes.
 
 **What was tried, all on development and validation data (the 2025 holdout was never read):**
 
@@ -192,7 +191,7 @@ The trading line is parked, not abandoned. The code, reports and ledgers stay; n
 | ICT detectors on five timeframes | Detectable on 5m to 1h bars but under 3 bps gross against about 20 bps of costs; 4h displacement and fair value gaps cleared costs on paper only. |
 | Macro leads (dollar, Nasdaq, VIX, yields, stablecoins) | No series leads BTC daily returns after correction. |
 | Volatility regime (GARCH) and ARIMA | Volatility is forecastable and usable as a risk gate; direction is not (ARIMA has no skill). |
-| Five trained trading agents (trend, regime, liquidity sequence, tuned, v2, ensemble) | Best Deflated Sharpe 0.44 against a 0.95 bar, then 0.43 against the relaxed 0.5 screen. Low-exposure, low-drawdown strategies with a real alpha t-stat near 2, but not separable from the luck of a 180-trial search. |
+| Six trained trading agents (`ict-crypto-bot`, `ict-bot-liquidity`, `ict-bot-regime`, `ict-bot-tuned`, `ict-bot-v2`, `ict-bot-v3`) | Best Deflated Sharpe 0.44 against a 0.95 bar, then 0.43 against the relaxed 0.5 screen. Low-exposure, low-drawdown strategies with a real alpha t-stat near 2, but not separable from the luck of a 180-trial search. |
 | Perpetual-market signals (funding, open interest, positioning, basis) | None survived correction; the two best leads failed on validation. |
 | On-chain signals (MVRV, exchange flows, activity, hash rate, fees) | One development survivor with the wrong sign (momentum); both leads failed on validation. |
 
@@ -227,9 +226,12 @@ The trading line is parked, not abandoned. The code, reports and ledgers stay; n
 - **Third batch of signal agents** (`lab research ensemble-three`, pre-registered in `docs/research/preregistration-ensemble-three.md` before any agent ran; `docs/research/results/ensemble-three-study.md`): the owner asked for more macro filters, USDC and stablecoin liquidity, the Bitcoin and Ether ETFs and XRP. Ten agents, 51 trials counted: `real-yield-falling`, `fed-liquidity`, `m2-accelerating`, `curve-steepening`, `nasdaq-trend`, `usdc-growing`, `usdc-share`, `gbtc-premium`, `xrp-trend` and `three-coin`. Four joined on pre-2025 data (`m2-accelerating`, `curve-steepening`, `nasdaq-trend`, `usdc-share`), and their ensemble with the candidate met the replacement rule there (Sharpe 1.70 against 1.32, drawdown 23% against 32%, probability of beating 0.99). Not tested, by design: the spot ETFs (`IBIT`, `ETHA`) have under a year of pre-2025 history. A fetcher for USDC supply was added (`lab data defillama-usdc`).
 - **Third batch holdout** (`lab research ensemble-three-holdout`, spent; pre-registered in `docs/research/preregistration-ensemble-three-holdout.md` before its code; `docs/research/results/ensemble-three-holdout.md`): on 2025-01-01 to 2026-10-16 the pre-2025 result did **not** hold. Holdout Sharpe: `m2-accelerating` 0.68, `curve-steepening` 0.06, `usdc-share` -0.01, `nasdaq-trend` -0.62 (drawdown 60%). Two agents met the pre-registered conditions (`m2-accelerating`, `curve-steepening`, the second only barely), but the ensemble of the candidate and those two had Sharpe 0.45 against the candidate's 0.55 and a larger drawdown (29% against 21%), so the ensemble check fails and nothing is recommended. The candidate and `dollar-weak` (holdout Sharpe 0.92) stay as they are. Lesson recorded: agents picked on pre-2025 data, even after counting 51 trials, mostly did not survive out of sample; the earlier decision to require a one-shot holdout before any paper account was right.
 - **Diversifier ETF paper account** (`lab/paper/etf.py`, `lab paper run --account etf`): at the owner's go-ahead after the sleeves holdout, the three confirmed sleeves run as one simulated account (equal thirds, total-return bars, turnover costs of 10 bps per side, started 2026-10-18 with 10,000 USD). It is a fourth account next to the crypto three, not part of the crypto ensemble; evidence needs four to eight weeks like the others.
-- **Next:** paper trading (M8) for four to eight weeks before any real money.
+- **Hypothetical four-account report** (2026-10-18, `lab research hypothetical`, `lab/research/hypothetical.py`, `docs/research/results/hypothetical-ensemble.md`): the four paper accounts at 25% each, built from their backtests and shown next to buy and hold, with a fee-sensitivity table. Descriptive, not a forecast: it reads 2025+ data, which is spent for the crypto strategies, and the ETF sleeves were chosen after a look at 2025-26 prices.
+- **ETF forward test pre-registered** (2026-10-18, `docs/research/preregistration-etf-forward.md`): an `etf-activity` agent (long BTC and ETH while the combined IBIT and ETHA dollar volume is rising) fixed in advance from the literature, because the spot ETFs have too little pre-2025 history to develop on. It is evaluated only on 2026-10-19 to 2027-04-18, one trial, with the evaluation scheduled for 2027-04-19. Neither outcome adds a paper account by itself.
+- **Prop-firm track** (from 2026-10-18): the end goal is now funded prop-firm accounts. That track lives in `docs/PLAN-prop.md`: the challenge simulator (`lab research prop`), the floor-sizer and daily-guard layers (`lab research prop-layers`), and its own milestones.
+- **Next:** the prop-firm track (`docs/PLAN-prop.md`: P3 short side, mock evaluations on the paper accounts, the pilot plan), while the four paper accounts accumulate four to eight weeks of evidence.
 
-The 2025 holdout was spent once, on the pre-selected classical rule (above). It cannot be used again for this rule or for any rule tuned after seeing it.
+The 2025 holdout has been spent five times, each one-shot and pre-registered: the classical rule `sma100+voltarget`, `btc+eth-ensemble`, `dollar-weak` and `nfci-easing` together, the three diversifier sleeves, and the four ensemble-three joiners. Every run is recorded in `docs/research/holdout-records.jsonl`. It cannot be used again for those rules or for any rule tuned after seeing it.
 
 ## 6. Milestones
 
@@ -242,7 +244,7 @@ The 2025 holdout was spent once, on the pre-selected classical rule (above). It 
 | M5 ✅ | Time-series layer | Training-data reports in `docs/research/results/`: timeframe scan, macro leads (F-tests), causal GARCH regime filter, walk-forward ARIMA. Findings below. |
 | M6 ✅ | Backtest + criteria | Bar engine with costs and a causality check, PSR/DSR/MinTRL, CSCV PBO, purged CV/CPCV, development/validation/holdout split. Baseline in `docs/research/results/baseline-backtest.md`. |
 | M7 ◐ | Train the bot | Training loop against the criteria; findings report. First run done (8 trials, DSR 0.44 vs 0.95 required, not promoted): `docs/research/results/ict-bot-training.md`. Final acceptance is built (family-wide Deflated Sharpe, PBO, ablations, one-shot holdout); a swarm of three clones (liquidity, regime, tuned) a fifth agent under the two-stage bar (`ict-bot-v2`) and an ensemble of the lineage's strategies (`ict-bot-v3`) also ran; nothing passed, so the holdout was not run (`docs/research/results/swarm-findings.md`). |
-| M8 ✅ | Paper deploy | Simulated-broker account following `sma100+voltarget` on Coinbase's public prices, run hourly by launchd (`lab paper run`), with a drift report against the backtest. Started 2026-10-15; four to eight weeks of evidence before real money is discussed. |
+| M8 ✅ | Paper deploy | Four simulated-broker accounts, run hourly by launchd (`lab paper run --account all`), each with a drift report against its backtest: the incumbent `sma100+voltarget` on BTC (from 2026-10-15), the shadow `btc+eth-ensemble` (from 2026-10-16), `dollar-weak` (from 2026-10-16), and `diversifier-etf` (three ETF sleeves on Yahoo end-of-day bars, from 2026-10-18). Four to eight weeks of evidence before real money is discussed. |
 | M9 ✅ | Clone/swarm generalization | `report-reader`, a research-companion agent unrelated to trading, trained with the same lab: 0.108 to 0.973 exact match, then 1.0 in the `report-reader-v2` clone; both red-team passed and promoted. A third, `data-checker`, went 0.326 to 1.0 in one round: `docs/research/results/data-checker-training.md`. A fourth, `test-writer`, went 0.386 to 0.971: `docs/research/results/test-writer-training.md`. A fifth, `ledger-auditor`, went 0.409 to 1.0: `docs/research/results/ledger-auditor-training.md`. A sixth, `program-repair`, went 0.333 to 0.978: `docs/research/results/program-repair-training.md`. A seventh, `regex-synth`, went 0.0 to 1.0 solve rate: `docs/research/results/regex-synth-training.md`. An eighth, `datetime-extractor`, went 0.17 to 0.95 F1: `docs/research/results/datetime-extractor-training.md`. See `docs/research/results/report-reader-training.md`. |
 
 ## 7. Decisions
@@ -250,11 +252,11 @@ The 2025 holdout was spent once, on the pre-selected classical rule (above). It 
 | Decision | Choice |
 |---|---|
 | Claude plan | Pro: at most 5 agents at once, conservative training budgets (§2) |
-| Traded instruments | BTC only, spot and perpetual futures; other coins used only as model inputs |
+| Traded instruments | BTC, ETH and the three diversifier ETF sleeves, all simulated in the paper accounts (BTC only at first); other coins used only as model inputs |
 | Timeframe | Chosen by the timeframe scan in Phase 2, using training data only |
-| Data | Free sources only (Binance public archive, exchange APIs via `ccxt`, CoinGecko, FRED/ALFRED, yfinance) |
+| Data | Free sources only (Binance public archive, Coinbase and Yahoo Finance through direct REST calls in `lab/data/coinbase.py` and `lab/data/yahoo.py`, DefiLlama, CoinMetrics, CoinGecko, FRED/ALFRED); no `ccxt`, no `yfinance` |
 | Compute | Mac for interactive work and heavy backtests; cloud sessions for scheduled training and paper-trading monitoring |
 | Location | US. Binance/Bybit/OKX can't be used for trading or live APIs. Binance's archive is used for history only. |
-| Paper trading | The lab's own simulated broker on live Coinbase prices. Doesn't depend on any exchange test account. |
+| Paper trading | The lab's own simulated broker: the crypto accounts on live Coinbase prices, the ETF account on Yahoo end-of-day total-return bars. Doesn't depend on any exchange test account. |
 | Acceptance bar | Two-stage (docs/research/acceptance-bar.md): in-loop screen on validation, then certification on pooled validation plus holdout evidence. |
 | Exchanges | **#1 Coinbase**: live data, paper trading, live trading (spot + CFTC-regulated perpetual-style futures; verify products and funding rules at M8). **#2 Binance**: historical archive + Binance.US spot data. |

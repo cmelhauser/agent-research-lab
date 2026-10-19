@@ -8,6 +8,7 @@ Thanks for helping. This is a research lab: agents are improved by iterating on 
 python3 -m venv .venv && .venv/bin/pip install -e '.[dev]'
 git config core.hooksPath .githooks      # runs every quality gate before each commit
 scripts/check.sh                         # ruff, ruff format, pylint 10/10, pytest at 100% line+branch coverage
+.venv/bin/pytest --no-cov tests/test_x.py  # one file: pass --no-cov, or the 100% coverage gate fails on a partial run
 ```
 
 Python 3.12 or newer. `scripts/check.sh lint` and `scripts/check.sh test` run the halves. The gate is the same one CI runs, so a green local gate means a green pull request.

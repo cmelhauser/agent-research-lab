@@ -6,7 +6,7 @@ Research notes (2026-10-11) for milestone 2, the training loop. Sources are at t
 
 - **Subagent frontmatter can't scope paths.** `.claude/agents/*.md` supports `tools` and `disallowedTools` per tool only. Subagents inherit the parent's permission rules.
 - **Deny rules don't work for this.** They're global, and an allow rule can't carve out an exception. A deny on `evals/**` would block the evaluator too.
-- **Use a `PreToolUse` hook** in `.claude/settings.json` on `Edit`, `Write` and `Bash`. Hook input JSON includes `tool_name`, `tool_input` and `cwd`, plus `agent_type` and `agent_id` when the call comes from a subagent.
+- **Use a `PreToolUse` hook** in `.claude/settings.json` on `Edit`, `Write` and `Bash`. Hook input JSON includes `tool_name`, `tool_input` and `cwd`, plus `agent_type` and `agent_id` when the call comes from a subagent. (Updated 2026-10-18: the matcher as built is `Edit|Write|MultiEdit|NotebookEdit|Read|Grep|Glob|Bash`, so reads are guarded too, and the hook is `lab/guard.py`.)
   - Exit `2` blocks the call, and stderr is shown to Claude.
   - Any exit code other than 0 or 2 lets the call through, so the guard must exit 2 on its own internal errors.
   - Project-settings hooks fire inside subagents and in `claude -p`.
@@ -32,7 +32,7 @@ Research notes (2026-10-11) for milestone 2, the training loop. Sources are at t
 - **Pro includes both.** Both count against plan usage.
   - Routines are a research preview: at least 1 hour between scheduled runs, and they run unattended with no permission prompts.
 - **Setup script:** runs at session start and is cached if it finishes in about 5 minutes. Put `pip install -e '.[dev]'` there.
-  - Commit `.claude/settings.json` and `.claude/hooks/` so the guard loads in the cloud.
+  - Commit `.claude/settings.json` and the hook script so the guard loads in the cloud. (Updated 2026-10-18: there is no `.claude/hooks/`; the hook is `lab/guard.py`, which `settings.json` runs with the system `python3`.)
 - **Network:** the default "Trusted" allowlist does **not** include `api.coinbase.com`, `api.exchange.coinbase.com`, `api.binance.us`, `data.binance.vision`, `api.stlouisfed.org` or `api.llama.fi`. Use the **Custom** level with those hosts plus the default package registries.
   - **Unverified:** whether these APIs accept traffic from Anthropic's cloud IP addresses. Test with `curl` in a session.
 - **Secrets:** store API keys as network secrets, not environment variables. Environment variables are visible to anyone who uses the environment.

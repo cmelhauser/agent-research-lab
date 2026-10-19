@@ -74,7 +74,10 @@ def test_the_suite_is_deterministic_and_covers_every_family_and_distractor(run):
 def test_every_gold_value_is_a_valid_normalised_value(run):
     for case in run.cases():
         for gold in case["gold"]:
-            datetime.fromisoformat(gold)  # raises on anything that is not a real date or time
+            try:
+                datetime.fromisoformat(gold)
+            except ValueError:
+                pytest.fail(f"gold value {gold!r} in case {case['id']!r} is not a real date or time")
 
 
 def test_the_public_examples_are_solved_by_the_reference_and_do_not_overlap_the_hidden_texts(run, reference):

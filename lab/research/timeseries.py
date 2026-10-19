@@ -22,6 +22,7 @@ from statsmodels.tsa.stattools import grangercausalitytests
 
 from lab.backtest.metrics import annualized_sharpe, max_drawdown
 from lab.data.store import EVENT_TIME, Store
+from lab.errors import LabError
 from lab.research.classical import PER_YEAR, cagr
 from lab.research.moments import (
     ASSETS,
@@ -92,7 +93,9 @@ def markov_high_probability(close: pd.Series) -> pd.Series:
             names = list(model.param_names)
             high = int(np.argmax([fit.params[names.index(f"sigma2[{k}]")] for k in range(2)]))
         except (ValueError, np.linalg.LinAlgError):
-            pass
+            warnings.warn(
+                "Markov refit failed; keeping the previous parameters", RuntimeWarning, stacklevel=2
+            )
         if params is None:
             continue
         filtered = MarkovRegression(r, k_regimes=2, trend="c", switching_variance=True).filter(params)
@@ -194,11 +197,15 @@ def rules_for(asset: str) -> dict:
 
 def dispatch(bars: pd.DataFrame, inputs: TsInputs, variant: str) -> pd.Series:
     """Positions of one variant on the asset whose bars are given."""
-    asset = next(a for a in ASSETS if inputs.bars[a] is bars)  # `variant_leg` passes the stored frame itself
+    asset = next((a for a in ASSETS if inputs.bars[a] is bars), None)  # `variant_leg` passes the stored frame
+    if asset is None:
+        raise LabError("dispatch needs one of the prepared frames, not a copy")
     return rules_for(asset)[variant](bars, inputs)
 
 
-RULES: dict = {name: (lambda b, i, n=name: dispatch(b, i, n)) for name in (CANDIDATE, *VARIANTS)}
+RULES: dict[str, Callable[[pd.DataFrame, TsInputs], pd.Series]] = {
+    name: (lambda b, i, n=name: dispatch(b, i, n)) for name in (CANDIDATE, *VARIANTS)
+}
 
 
 def dependence_rows(closes: pd.DataFrame) -> list[list[object]]:
@@ -243,7 +250,7 @@ def timeseries_report(store: Store, _args: argparse.Namespace) -> str:
         frames[product][EVENT_TIME] = pd.to_datetime(frames[product][EVENT_TIME])
     inputs = prepare(frames)
     start = max(f[EVENT_TIME].min() for f in frames.values())
-    returns = variant_returns(inputs, start, rules=RULES, names=VARIANTS)  # type: ignore[arg-type]
+    returns = variant_returns(inputs, start, rules=RULES, names=VARIANTS)
     judged = judge_all(returns, VARIANTS, N_TRIALS)
     rows = [
         [
@@ -295,7 +302,7 @@ def timeseries_report(store: Store, _args: argparse.Namespace) -> str:
             "Risk reducer: volatility at most 0.9 of the candidate's, drawdown no larger, probability at "
             "least 0.4, Deflated Sharpe at least 0.75.",
             "## Diagnostic: is a risk reducer more than simply holding less?",
-            diagnostic_text(inputs, judged, returns, RULES),  # type: ignore[arg-type]
+            diagnostic_text(inputs, judged, returns, RULES),
             "## Context: serial dependence, long memory and lead-lag",
             markdown_table(["series", "test", "value"], context_rows(closes)),
             "## Sharpe by calendar year",

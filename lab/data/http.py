@@ -6,6 +6,7 @@ import json
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from importlib.metadata import PackageNotFoundError, version
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
@@ -34,6 +35,14 @@ def _describe(error: Exception, params: dict | None) -> str:
     return f"HTTP {error.code}" + (f": {body.strip()}" if body.strip() else "")
 
 
+def package_version() -> str:
+    """The installed package's version for the User-Agent, or "0" when it is not installed."""
+    try:
+        return version("agent-research-lab")
+    except PackageNotFoundError:
+        return "0"
+
+
 @dataclass
 class HttpClient:
     """GET with retries on 429/5xx and network errors.
@@ -49,7 +58,7 @@ class HttpClient:
     backoff_s: float = 1.0
     timeout_s: float = 30.0
     min_interval_s: float = 0.0
-    user_agent: str = "agent-research-lab/0.1"
+    user_agent: str = field(default_factory=lambda: f"agent-research-lab/{package_version()}")
     _last_request: float | None = field(default=None, init=False, repr=False)
 
     def _throttle(self) -> None:

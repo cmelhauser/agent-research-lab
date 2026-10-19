@@ -98,13 +98,13 @@ class Store:
         return len(merged) - len(existing)
 
     def read(self, dataset: str, as_of: datetime | None = None) -> pd.DataFrame:
-        """Load a dataset, optionally only rows available at or before `as_of`."""
+        """Load a dataset, optionally only rows available strictly before `as_of` (the point-in-time rule)."""
         path = self.path(dataset)
         if not path.exists():
             raise DataError(f"dataset {dataset!r} has not been fetched")
         frame = pd.read_parquet(path)
         if as_of is not None:
-            frame = frame[frame[AVAILABLE_AT] <= pd.Timestamp(as_of)].reset_index(drop=True)
+            frame = frame[frame[AVAILABLE_AT] < pd.Timestamp(as_of)].reset_index(drop=True)
         return frame
 
     def manifest(self) -> dict:

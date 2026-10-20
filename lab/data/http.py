@@ -6,6 +6,7 @@ import json
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from http.client import IncompleteRead
 from importlib.metadata import PackageNotFoundError, version
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
@@ -45,7 +46,7 @@ def package_version() -> str:
 
 @dataclass
 class HttpClient:
-    """GET with retries on 429/5xx and network errors.
+    """GET with retries on 429/5xx, network errors and truncated bodies.
 
     Error messages name the URL without its query string, so API keys passed
     as parameters never end up in logs.
@@ -78,7 +79,7 @@ class HttpClient:
             try:
                 with self.opener(request, timeout=self.timeout_s) as response:
                     return response.read()
-            except (URLError, TimeoutError) as e:  # HTTPError is a URLError
+            except (URLError, TimeoutError, IncompleteRead, ConnectionError) as e:  # HTTPError is a URLError
                 delay = self._retry_delay(e, attempt)
                 if delay is None:
                     raise DataError(f"GET {url}: {_describe(e, params)}") from e

@@ -13,6 +13,7 @@ import math
 from pathlib import Path
 from typing import NamedTuple
 
+import numpy as np
 import yaml
 
 from lab.backtest.engine import Costs
@@ -138,11 +139,19 @@ def value_of(size: int, fee: float | None, outcome: tuple[float, float, float], 
     return p_pass * (0.0 if math.isnan(p_survive) else p_survive) * income * size * split - fee
 
 
-def yearly_drag(firm: Firm) -> float:
-    """What holding the long side costs at the firm, per year, as a fraction of capital held."""
+def funding_adjustment(firm: Firm, paths: Paths) -> float:
+    """What to add to the simulated yearly income, as a fraction of the balance, to price funding at the firm.
+
+    The paths already charge Binance funding on the held exposure (`paths.funding`), so only the difference
+    to the firm's own terms is applied: nothing where the firm charges exchange funding, the whole charge
+    back where it charges none, and the swap above or below Binance's where it names one. The held exposure
+    is implied from the charge itself at the long-run Binance rate.
+    """
+    charged = float(np.nansum(paths.funding)) / len(paths.funding) * 365
     if firm.funding_charged is False:
-        return 0.0
-    return SWAP_YEARLY.get(firm.name, FUNDING_DRAG_YEARLY)
+        return charged
+    rate = SWAP_YEARLY.get(firm.name, FUNDING_DRAG_YEARLY)
+    return charged * (1.0 - rate / FUNDING_DRAG_YEARLY)
 
 
 def attempts(firm: Firm, paths: Paths) -> list[Attempt]:
@@ -161,7 +170,7 @@ def attempts(firm: Firm, paths: Paths) -> list[Attempt]:
                 Attempt(firm.name, size, fits(firm), firm.verified, firm.bots, fee, *blanks, None, math.nan)
             )
             continue
-        income = score.income - yearly_drag(firm)
+        income = score.income + funding_adjustment(firm, paths)
         value = value_of(size, fee, (score.p_pass, score.p_survive, income), firm.split)
         out.append(
             Attempt(
@@ -241,9 +250,10 @@ def allocator_text(rows: list[Attempt], firms: list[Firm]) -> str:
             "is mapped to "
             "the nearest family cell and the crypto trio at its picked size with both P2 layers is "
             "scored there "
-            f"at 30 bps per side; perpetual funding is priced in at {FUNDING_DRAG_YEARLY:.1%} a year "
-            "where a firm "
-            f"charges it. Owner's limits: never above {MAX_PER_FIRM:,} USD at one firm, pilot sizes "
+            "at 30 bps per side; Binance perpetual funding is charged inside the simulated paths, and a "
+            "firm's own swap or lack of funding is applied as the difference to the Binance rate "
+            f"({FUNDING_DRAG_YEARLY:.1%} a year on the long side). Owner's limits: never above "
+            f"{MAX_PER_FIRM:,} USD at one firm, pilot sizes "
             f"{' and '.join(f'{s:,}' for s in PILOT_SIZES)}, one paid attempt at a time. Firm facts "
             "come from "
             "`docs/research/prop-firms.md` and must be verified in writing before any fee is paid.",

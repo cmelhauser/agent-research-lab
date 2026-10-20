@@ -89,9 +89,17 @@ def test_firms_map_to_the_nearest_family_cell_and_fit_is_strict(tmp_path):
     assert cell.time_limit == 30
     assert cell.consistency == 0.40
     assert allocator.to_cell(gamma).cap == 0.05  # the family default where the matrix has no number
-    assert allocator.yearly_drag(alpha) == allocator.FUNDING_DRAG_YEARLY
-    assert allocator.yearly_drag(alpha._replace(name="Velotrade")) == allocator.SWAP_YEARLY["Velotrade"]
-    assert allocator.yearly_drag(alpha._replace(funding_charged=False)) == 0.0
+    charged = prop.Paths(np.zeros(730), np.zeros((730, 24)), np.zeros((730, 24)), np.full(730, 0.0002))
+    yearly = 0.0002 * 365
+    assert allocator.funding_adjustment(alpha, charged) == pytest.approx(0.0)  # Binance funding, already in
+    assert allocator.funding_adjustment(alpha._replace(funding_charged=False), charged) == pytest.approx(
+        yearly
+    )
+    swap = allocator.funding_adjustment(alpha._replace(name="Velotrade"), charged)
+    assert swap == pytest.approx(
+        yearly * (1 - allocator.SWAP_YEARLY["Velotrade"] / allocator.FUNDING_DRAG_YEARLY)
+    )
+    assert swap < 0
     assert not allocator.fits(beta)
     assert not allocator.fits(gamma)  # an unknown floor model never fits
 

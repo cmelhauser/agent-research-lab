@@ -40,6 +40,7 @@ from lab.research.report import markdown_table, write_report
 from lab.research.short_trend import cmd_holdout as cmd_short_trend_holdout
 from lab.research.short_trend import short_trend_report
 from lab.research.split import HOLDOUT_START, training
+from lab.research.split_account import split_account_report
 from lab.research.stats import ALPHA, stationarity
 from lab.research.strc import strc_report
 from lab.research.stress import stress_report
@@ -227,6 +228,7 @@ REPORTS: dict[str, Callable[[Store, argparse.Namespace], str]] = {
     "ensemble-two": ensemble_two_report,
     "ensemble-three": ensemble_three_report,
     "altcoins": altcoins_report,
+    "split-account": split_account_report,
     "hypothetical": hypothetical_report,
     "prop": prop_report,
     "prop-layers": prop_layers_report,
@@ -259,6 +261,7 @@ NAMES = {
     "ensemble-two": "ensemble-two-study",
     "ensemble-three": "ensemble-three-study",
     "altcoins": "altcoins-study",
+    "split-account": "split-account",
     "hypothetical": "hypothetical-ensemble",
     "prop": "prop-simulator",
     "prop-layers": "prop-layers-study",
@@ -331,6 +334,7 @@ def register(sub: argparse._SubParsersAction) -> None:
             "altcoins",
             "pre-registered: XRP and SOL trend agents, a four-coin basket and a breadth filter",
         ),
+        ("split-account", "descriptive: a 60/20/10/10 BTC/ETH/XRP/SOL split through the prop simulator"),
         ("hypothetical", "descriptive: the four paper accounts held together, 25%% each"),
         ("prop", "pre-registered harness: every strategy through the prop-firm rule family"),
         ("prop-layers", "pre-registered: the floor-sizer and daily-guard layers through the family"),

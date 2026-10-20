@@ -138,9 +138,11 @@ class Walk(NamedTuple):
     labels: np.ndarray
 
 
-def walk_forward(variant: str, returns: pd.DataFrame, x: pd.DataFrame) -> Walk:
+def walk_forward(
+    variant: str, returns: pd.DataFrame, x: pd.DataFrame, begin: pd.Timestamp | None = None
+) -> Walk:
     """Refit every REFIT days on data before the block and weight each day of the block."""
-    days = np.flatnonzero(returns.index >= EVAL_START)
+    days = np.flatnonzero(returns.index >= (EVAL_START if begin is None else begin))
     frames, labels = [], np.zeros(returns.shape[1], dtype=int)
     for start in days[::REFIT]:
         block = returns.index[start : start + REFIT]
@@ -182,7 +184,7 @@ def placebo_p(
     return float((hits + 1) / (draws + 1))
 
 
-def baselines(returns: pd.DataFrame) -> pd.DataFrame:
+def baselines(returns: pd.DataFrame, begin: pd.Timestamp = EVAL_START) -> pd.DataFrame:
     """The current swarm, every agent equal, and the candidate on the evaluation days."""
     swarm = pd.concat(
         [returns[list(MEMBERS)], returns[list(SLEEVES)].mean(axis=1).rename("etf")], axis=1
@@ -190,7 +192,7 @@ def baselines(returns: pd.DataFrame) -> pd.DataFrame:
     frame = pd.DataFrame(
         {SWARM: swarm, ALL: returns.mean(axis=1), "btc+eth-ensemble": returns["btc+eth-ensemble"]}
     )
-    return frame[frame.index >= EVAL_START]
+    return frame[frame.index >= begin]
 
 
 def stats_row(name: str, returns: pd.Series) -> list[object]:
@@ -210,10 +212,14 @@ def earns_trust(judged, sharpe: float, sharpe_all: float, p: float) -> bool:
     return bool((judged.verdict.qualifies or judged.risk_reducer) and sharpe > sharpe_all and p <= MAX_P)
 
 
-def load(store: Store) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """The agent pool's returns and the state features (BTC daily bars, pre-2025)."""
-    returns = agent_returns(store)
-    bars = training(store.read(DAILY)).sort_values(EVENT_TIME)
+def load(store: Store, holdout: bool = False) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """The agent pool's returns and the state features (BTC daily bars); pre-2025 unless `holdout`."""
+    if holdout:
+        returns = agent_returns(store, cut=lambda frame: frame, end=None)
+        bars = store.read(DAILY).sort_values(EVENT_TIME)
+    else:
+        returns = agent_returns(store)
+        bars = training(store.read(DAILY)).sort_values(EVENT_TIME)
     close = pd.Series(
         bars["close"].astype(float).to_numpy(),
         index=pd.DatetimeIndex(pd.to_datetime(bars[EVENT_TIME], utc=True)),

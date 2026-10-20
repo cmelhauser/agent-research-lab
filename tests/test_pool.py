@@ -34,18 +34,25 @@ def test_agent_returns_gathers_every_builder(monkeypatch):
         }
 
     store = SimpleNamespace(read=lambda dataset: pd.DataFrame({"available_at": []}))
-    monkeypatch.setattr(ensemble_three, "load", lambda _s: (btc, eth, xrp, {}))
+    monkeypatch.setattr(ensemble_three, "load", lambda *_a: (btc, eth, xrp, {}))
     monkeypatch.setattr(pool, "training", lambda frame: frame)
-    monkeypatch.setattr(pool, "etf_prices", lambda _s: {})
+    monkeypatch.setattr(pool, "etf_prices", lambda *_a: {})
     monkeypatch.setattr(
         pool, "build_returns", lambda *a: pd.DataFrame({name: series(0.003) for name in pool.SLEEVES})
     )
-    monkeypatch.setattr(analog, "load", lambda _s: ({}, {}))
+    monkeypatch.setattr(analog, "load", lambda *_a: ({}, {}))
     for module in (ensemble_two, ensemble, ensemble_three, analog):
         monkeypatch.setattr(module, "build_legs", legs)
     frame = pool.agent_returns(store)
     assert {"incumbent", "candidate", "new", *pool.SLEEVES} == set(frame.columns)
     assert frame.notna().all().all()
+    assert frame.index.max() < pool.HOLDOUT_START
+    everything = pool.agent_returns(store, cut=lambda f: f, end=None)
+    assert len(everything) >= len(frame)
+
+
+def test_collect_without_an_end_keeps_the_later_days():
+    assert pool.collect([{"x": series(0.01, days=2500)}], end=None).index.max() > pool.HOLDOUT_START
 
 
 def test_etf_prices_stop_before_the_holdout(monkeypatch):
@@ -54,3 +61,4 @@ def test_etf_prices_stop_before_the_holdout(monkeypatch):
     out = pool.etf_prices(Store("unused"))
     assert out
     assert all(p.index.max() < pool.HOLDOUT_START for p in out.values())
+    assert all(p.index.max() > pool.HOLDOUT_START for p in pool.etf_prices(Store("unused"), None).values())

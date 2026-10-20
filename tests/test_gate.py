@@ -12,6 +12,7 @@ from test_classical import prices
 from lab.cli import EXIT_OK
 from lab.data.store import EVENT_TIME, Store
 from lab.research import classical, gate
+from lab.research.split import HOLDOUT_START
 
 NAMES = ("incumbent", "btc+eth-ensemble", "dollar-weak", *gate.SLEEVES, "alpha", "beta")
 
@@ -144,3 +145,24 @@ def test_the_report_runs_end_to_end(tmp_path, capsys, monkeypatch):
         assert heading in text
     assert "Earns the swarm's trust" in text or "No variant earns" in text
     assert gate.gate_report(store, argparse.Namespace()).startswith("# The gate")
+
+
+def test_load_cuts_the_state_features_at_the_holdout_unless_asked(tmp_path, monkeypatch):
+    store = Store(tmp_path / "data")
+    store.write(classical.DAILY, prices(2900, seed=3), [EVENT_TIME])  # 2018-01 to 2025-12
+    seen = {}
+    wide = agents(2600)  # 2019-06 to 2026-07
+
+    def fake(_store, cut=None, end=HOLDOUT_START):
+        seen["cut"], seen["end"] = cut, end
+        return wide
+
+    monkeypatch.setattr(gate, "agent_returns", fake)
+    returns, state = gate.load(store, holdout=True)
+    assert seen["end"] is None
+    assert seen["cut"]("frame") == "frame"  # the identity: nothing is cut
+    assert state.index.equals(returns.index)
+    assert state["ret20"].dropna().index.max() > pd.Timestamp("2025-01-01", tz="UTC")
+    gate.load(store)
+    assert seen["end"] == HOLDOUT_START
+    assert seen["cut"] is None

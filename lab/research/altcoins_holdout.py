@@ -123,7 +123,12 @@ def cmd_holdout(root: Path, args: argparse.Namespace) -> int:
     result = holdout_test(frames)
     write_report(root / RESULTS, holdout_text(result) + "\n")
     records.parent.mkdir(parents=True, exist_ok=True)
-    row = {"candidate": AGENT, "study": STUDY, "ran_at": datetime.now(UTC).isoformat()}
+    row = {
+        "candidate": AGENT,
+        "study": STUDY,
+        "ran_at": datetime.now(UTC).isoformat(),
+        "ensemble_passes": result.ensemble_passes,
+    }
     with records.open("a", encoding="utf-8") as f:
         f.write(json.dumps({**row, **result.agent._asdict()}, sort_keys=True) + "\n")
     return EXIT_OK if result.ensemble_passes else EXIT_NOT_PASSED

@@ -167,3 +167,25 @@ def test_strategy_paths_for_uses_the_real_data_path(tmp_path):
     paths = allocator.strategy_paths_for(store)
     assert paths.daily.shape[0] == paths.lows.shape[0]
     assert paths.per_side == pytest.approx(0.003)
+
+
+def test_lever_values_change_one_assumption_at_a_time():
+    base = allocator.Attempt("x", 50_000, True, True, "allowed", 400.0, 0.2, 0.4, 90.0, 0.8, 0.05, 0.0, 0.2)
+    unknown = allocator.lever_values(base._replace(fee=None))
+    assert unknown == [None, None, None]
+    no_refund = allocator.lever_values(base._replace(p_pass_decided=0.5))
+    assert no_refund[0] == pytest.approx(0.5 * 0.8 * 0.05 * 50_000 * 0.8 - 400)
+    assert no_refund[1] is None  # the refund lever needs the firm to say so
+    refunded = allocator.lever_values(base._replace(value=-100.0, refund=True, p_pass_decided=0.5))
+    assert refunded[1] == pytest.approx(-100.0 + 400 * 0.2 * 0.8)
+    assert refunded[2] == pytest.approx(
+        0.2 * 0.05 * 50_000 * 0.8 * 4 - 400
+    )  # five expected years, capped at 4
+    sure = allocator.lever_values(base._replace(p_survive=1.0))
+    assert sure[2] == pytest.approx(0.2 * 0.05 * 50_000 * 0.8 * allocator.LIFE_YEARS - 400)
+
+
+def test_the_firm_table_carries_the_refund_flag():
+    firms = {f.name: f for f in allocator.load_firms(allocator.FIRMS_FILE)}
+    assert firms["HyroTrader"].fee_refund is True
+    assert firms["Velotrade"].fee_refund is None

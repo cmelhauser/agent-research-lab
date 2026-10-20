@@ -74,7 +74,7 @@ FRED needs a free API key. Keep it in the macOS Keychain and export it as `FRED_
 .venv/bin/lab train start|status|stop <agent>  |  check-diff <agent>  |  review <agent> ...
 .venv/bin/lab promote <agent> --note "..."
 .venv/bin/lab data <source> --help
-.venv/bin/lab research scan|leads|regime|forecast|thresholds|derivs|derivs-confirm|onchain|onchain-confirm|classical|classical-stress|portfolio|improvements|basket|moments|timeseries|ensemble|ensemble-two|ensemble-three|altcoins|analog|swarm-long|split-account|gate|diversifiers|banking|strc|hypothetical|prop|prop-layers   # reports
+.venv/bin/lab research scan|leads|regime|forecast|thresholds|derivs|derivs-confirm|onchain|onchain-confirm|classical|classical-stress|portfolio|improvements|basket|moments|timeseries|ensemble|ensemble-two|ensemble-three|altcoins|analog|swarm-long|split-account|gate|threads|memory|diversifiers|banking|strc|hypothetical|prop|prop-layers   # reports
 .venv/bin/lab research classical-holdout|portfolio-holdout|ensemble-holdout|diversifiers-holdout|ensemble-three-holdout|altcoins-holdout --confirm-one-shot   # one-shot, refuses a second run
 .venv/bin/lab backtest baseline                      # baseline ICT strategies, deflated by the search
 .venv/bin/lab paper run|report|watch [--account incumbent|shadow|dollar|etf|sol|swarm|all]   # paper trading: four simulated accounts and their swarm, no orders

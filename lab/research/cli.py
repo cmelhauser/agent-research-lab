@@ -34,6 +34,7 @@ from lab.research.gate import gate_report
 from lab.research.gate_holdout import cmd_holdout as cmd_gate_holdout
 from lab.research.hypothetical import hypothetical_report
 from lab.research.improve import improvements_report
+from lab.research.memory import memory_report
 from lab.research.moments import moments_report
 from lab.research.onchain_report import onchain_confirm_report, onchain_report
 from lab.research.p6 import p6_report
@@ -50,6 +51,7 @@ from lab.research.stats import ALPHA, stationarity
 from lab.research.strc import strc_report
 from lab.research.stress import stress_report
 from lab.research.swarm_long import swarm_long_report
+from lab.research.threads import threads_report
 from lab.research.threshold_report import thresholds_report
 from lab.research.timeseries import timeseries_report
 
@@ -245,6 +247,8 @@ REPORTS: dict[str, Callable[[Store, argparse.Namespace], str]] = {
     "band": band_report,
     "p6": p6_report,
     "p8": p8_report,
+    "memory": memory_report,
+    "threads": threads_report,
     "gate": gate_report,
     "moments": moments_report,
     "timeseries": timeseries_report,
@@ -282,6 +286,8 @@ NAMES = {
     "band": "no-trade-band-study",
     "p6": "p6-sizing",
     "p8": "p8-press",
+    "memory": "memory-swarm",
+    "threads": "swarm-threads",
     "gate": "gate-study",
     "moments": "moments-study",
     "timeseries": "timeseries-study",
@@ -359,6 +365,8 @@ def register(sub: argparse._SubParsersAction) -> None:
         ("band", "pre-registered: a 10%% no-trade band on the shadow candidate at 10 and 60 bps"),
         ("p6", "pre-registered: cap-aware sizing, per-coin caps, shadow alone, weekly decisions"),
         ("gate", "pre-registered: cluster the agents and learn when to trust each cluster"),
+        ("threads", "descriptive: common threads and differences among the agents"),
+        ("memory", "pre-registered: agents weighted by what the swarm remembers about their contribution"),
         ("p8", "pre-registered: pressing the size back to 1.0 while the account is ahead"),
         ("strc", "pre-registered simulation: banking into STRC instead of cash"),
         ("derivs-confirm", "confirm the pre-registered perpetual leads on validation data"),

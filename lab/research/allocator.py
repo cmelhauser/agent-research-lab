@@ -56,6 +56,7 @@ class Firm(NamedTuple):
     funding_charged: bool | str
     split: float
     verified: bool
+    fee_refund: bool | None = None  # True when the fee is refunded with the first payout
 
 
 def load_firms(path: Path) -> list[Firm]:
@@ -82,6 +83,7 @@ def load_firms(path: Path) -> list[Firm]:
                 row.get("funding_charged", "unknown"),
                 float(row.get("split") or SPLIT_DEFAULT),
                 bool(row.get("verified", False)),
+                row.get("fee_refund"),
             )
         )
     return firms
@@ -128,6 +130,9 @@ class Attempt(NamedTuple):
     income_net: float  # funded income per year as a fraction of the balance, funding priced in
     value: float | None
     p_pass_stop: float  # the optimistic bound (an ideal resting stop), informational
+    p_pass_decided: float = math.nan  # passes among attempts that were decided (the no-clock outcome)
+    refund: bool | None = None
+    split: float = SPLIT_DEFAULT
 
 
 def value_of(size: int, fee: float | None, outcome: tuple[float, float, float], split: float) -> float | None:
@@ -187,9 +192,29 @@ def attempts(firm: Firm, paths: Paths) -> list[Attempt]:
                 income,
                 value,
                 optimistic.p_pass if optimistic else math.nan,
+                score.p_pass_decided,
+                firm.fee_refund,
+                firm.split,
             )
         )
     return out
+
+
+LIFE_YEARS = 4  # an optimistic cap on how many years a funded account keeps paying
+
+
+def lever_values(r: Attempt) -> list[float | None]:
+    """Value per attempt under each lever, one at a time (sensitivities, not decision rows): the pass chance
+    among decided attempts (what a firm without a clock converges to), the fee refunded with the first
+    payout, and up to LIFE_YEARS funded years at the survival rate."""
+    if r.fee is None or math.isnan(r.p_pass) or math.isnan(r.income_net):
+        return [None, None, None]
+    survive = 0.0 if math.isnan(r.p_survive) else r.p_survive
+    paid = r.income_net * r.size * r.split
+    decided = r.p_pass_decided * survive * paid - r.fee
+    refund = r.value + r.fee * r.p_pass * survive if r.refund else None
+    years = min(1.0 / (1.0 - survive), LIFE_YEARS) if survive < 1.0 else LIFE_YEARS
+    return [decided, refund, r.p_pass * paid * years - r.fee]
 
 
 def ranked(rows: list[Attempt]) -> list[Attempt]:
@@ -264,6 +289,22 @@ def allocator_text(rows: list[Attempt], firms: list[Firm]) -> str:
             markdown_table(columns, [list(r) for r in rows]),
             "## Eligible firms, best value first (fits, verified, automation allowed)",
             markdown_table(columns, [list(r) for r in best]) if best else "none",
+            "## Sensitivities for the eligible firms (one lever at a time; optimistic, not decision rows)",
+            markdown_table(
+                [
+                    "firm",
+                    "size",
+                    "value per attempt",
+                    "if it ends like the decided attempts (no clock)",
+                    "if the fee is refunded with the first payout",
+                    f"if the account pays for up to {LIFE_YEARS} years",
+                ],
+                [[r.firm, r.size, r.value, *lever_values(r)] for r in best],
+            ),
+            "A firm that charges no funding or swap would add the whole funding charge back to the income; "
+            "no surveyed firm states that in writing (FundedNext sells a swap-free add-on on a platform that "
+            "forbids bots for US clients; HyroTrader does not state its funding terms), so that lever needs "
+            "a written answer from the firm before it can be counted.",
             "Value per attempt ignores firm execution and firm risk (payout denial, shutdown); it "
             "ranks firms, "
             "it does not forecast income. A second firm is considered only after the first attempt "

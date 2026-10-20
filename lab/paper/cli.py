@@ -12,7 +12,7 @@ from lab.backtest.engine import Costs
 from lab.data.cli import make_client, now, store_for
 from lab.errors import DataError
 from lab.exit_codes import EXIT_NOT_PASSED, EXIT_OK
-from lab.paper import challenge, dollar, etf, report, runner, shadow
+from lab.paper import challenge, dollar, etf, report, runner, shadow, swarm
 from lab.research.strc import STRC_DATASET, watch_text
 
 EXIT_WAITING = EXIT_NOT_PASSED  # the run could not decide (a data error); benign waits exit 0
@@ -94,6 +94,17 @@ def run_etf(root: Path, args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def run_swarm(root: Path, _args: argparse.Namespace) -> int:
+    """Combine the members' latest decisions into the swarm's target book."""
+    status, row = swarm.run_swarm(root)
+    if row is None:
+        print(f"paper swarm: {status}")
+        return EXIT_OK  # a benign wait: members not ready, or nothing new
+    book = ", ".join(f"{k} {v:.3f}" for k, v in sorted(row["book"].items()))
+    print(f"paper swarm: scale {row['scale']:.2f}, book {book}; equity {row['equity']:,.2f}")
+    return EXIT_OK
+
+
 def cmd_run(root: Path, args: argparse.Namespace) -> int:
     """Make today's decision if it hasn't been made yet (safe to run every hour)."""
     codes = []
@@ -105,6 +116,8 @@ def cmd_run(root: Path, args: argparse.Namespace) -> int:
         codes.append(run_dollar(root, args))
     if args.account in {"etf", "all"}:
         codes.append(run_etf(root, args))
+    if args.account in {"swarm", "all"}:
+        codes.append(run_swarm(root, args))  # last, so it sees the members' newest rows
     return max(codes)
 
 
@@ -119,6 +132,8 @@ def cmd_report(root: Path, args: argparse.Namespace) -> int:
         print(dollar.dollar_report(root, store, costs))
     if args.account in {"etf", "all"}:
         print(etf.etf_report(root, store, costs))
+    if args.account in {"swarm", "all"}:
+        print(swarm.swarm_report(root))
     return EXIT_OK
 
 
@@ -144,7 +159,7 @@ def register(sub: argparse._SubParsersAction) -> None:
     """Add `lab paper ...` to the main parser."""
     paper = sub.add_parser(
         "paper",
-        help="paper trading: four simulated accounts (incumbent, shadow, dollar-weak, ETFs)",
+        help="paper trading: four simulated accounts (incumbent, shadow, dollar-weak, ETFs) and their swarm",
     )
     paper.add_argument("--data-dir", help="store location (default: $LAB_DATA_DIR or <root>/data)")
     cmds = paper.add_subparsers(dest="action", required=True)
@@ -162,7 +177,7 @@ def register(sub: argparse._SubParsersAction) -> None:
         p.set_defaults(func=func)
         p.add_argument(
             "--account",
-            choices=("incumbent", "shadow", "dollar", "etf", "all"),
+            choices=("incumbent", "shadow", "dollar", "etf", "swarm", "all"),
             default="incumbent",
             help="which account(s)",
         )

@@ -33,3 +33,21 @@ out 6-40: the region in 120-240 / out 12-20 is a plateau: max corr 0.54-0.61, de
 Sharpe 1.05-1.13, down-trend Sharpe 0.2-0.6. Chose in 150 / out 15 (corr 0.57, delta Sharpe 0.065, Sharpe 1.13,
 down 0.59, 176 dev trades). Rejected: gating breakouts to below an SMA (kills the return), lower bounce
 thresholds (negative Sharpe). Only BREAKOUT_IN and BREAKOUT_OUT changed.
+
+## Round 3
+
+Scorecard (round 2): complement_score 0.029 = delta_sharpe 0.034 + 0.5 * 0.002 - 0.5 * 0.012. Round 1 -> 2 traded
+0.023 of delta Sharpe for 0.07 of correlation; below 0.6 the correlation buys nothing, so the gain must come from
+a source that is both lower in correlation and not lower in delta Sharpe.
+
+Hypothesis: the most correlated swarm agents are the breakout ones (squeeze-breakout, which fires out of quiet
+markets). A breakout that only enters when 60-bar volatility is above its 120-day median is a different event
+(a move that starts in a loud market), so its correlation falls without losing the fast-entry edge.
+
+Dev proxy (daily proxy swarm + a 20-day breakout agent, trailing-Sharpe gate; absolute delta Sharpe is far
+larger than the real 25-agent gate, only the ordering and the correlation are informative): the volatile-regime
+filter cut proxy max corr 0.65 -> 0.54 at 60/20 and 0.57 -> 0.49 at 150/15, own Sharpe unchanged (0.93 vs
+0.95), delta Sharpe unchanged or higher (esp. 2020+). Went back to 60/20 (the round-1 windows, which had the
+higher real delta Sharpe) with the filter; the bounce is unchanged. Rejected: volume-confirmed breakouts
+(tiny, noisy gain), shock-bar drift rules (down shocks hurt, up shocks add correlation), day/hour effects.
+Dev: Sharpe 0.99, 122 trades, causal. Risk: down-trend Sharpe on dev falls to 0.26 (was 0.5); fewer trades.

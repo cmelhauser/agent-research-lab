@@ -2,9 +2,11 @@
 
 Two sources of return that differ from the swarm's slow price-trend votes:
 
-* Breakout: long after a close above the previous 150-bar high (25 days), flat after a close below the
-  previous 15-bar low (2.5 days). It enters only on a real new high but leaves within days, so it overlaps
-  the slow trend agents (which hold for months) much less than a rule waiting for a slow average to turn.
+* Breakout: long after a close above the previous 60-bar high (10 days), flat after a close below the
+  previous 20-bar low (3 days). It leaves within days, so it overlaps the slow trend agents (which hold for
+  months) much less than a rule waiting for a slow average to turn. It enters only when recent volatility
+  is above its own 120-day median: that keeps it apart from the volatility-compression ("squeeze")
+  breakouts that sit in the swarm, which fire out of quiet markets.
 * Capitulation bounce: long after a close deeper below the 30-day high than 2 normal-volatility 30-day moves
   (a washout in vol units, so it fires in quiet and loud markets alike), until the drop has healed to half
   that depth or 36 bars (6 days) have passed. This is the one place a long-only rule can earn while the
@@ -16,8 +18,10 @@ The size is fixed when a position opens: target volatility divided by the volati
 import numpy as np
 import pandas as pd
 
-BREAKOUT_IN = 150
-BREAKOUT_OUT = 15
+BREAKOUT_IN = 60
+BREAKOUT_OUT = 20
+REGIME_VOL_WINDOW = 60
+REGIME_WINDOW = 720
 DROP_WINDOW = 180
 DROP_ENTRY = 2.0
 DROP_EXIT = 0.5
@@ -29,7 +33,9 @@ BARS_PER_YEAR = 6 * 365
 
 
 def _breakout(close: pd.Series) -> np.ndarray:
-    """1.0 while in a breakout position: enter above the prior high, leave below the prior low."""
+    """1.0 while in a breakout: enter above the prior high in a volatile market, leave below the low."""
+    returns_vol = close.pct_change().rolling(REGIME_VOL_WINDOW).std()
+    active = (returns_vol > returns_vol.rolling(REGIME_WINDOW).median()).to_numpy()
     high = close.rolling(BREAKOUT_IN).max().shift(1).to_numpy()
     low = close.rolling(BREAKOUT_OUT).min().shift(1).to_numpy()
     prices = close.to_numpy()
@@ -40,7 +46,7 @@ def _breakout(close: pd.Series) -> np.ndarray:
             continue
         if on and price < low[i]:
             on = False
-        elif not on and price > high[i]:
+        elif not on and active[i] and price > high[i]:
             on = True
         out[i] = float(on)
     return out

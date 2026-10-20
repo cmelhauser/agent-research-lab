@@ -31,7 +31,9 @@ from lab.research.ensemble_three import ensemble_three_report
 from lab.research.ensemble_three_holdout import cmd_holdout as cmd_ensemble_three_holdout
 from lab.research.ensemble_two import ensemble_two_report
 from lab.research.gate import gate_report
+from lab.research.gate_forward import gate_forward_report
 from lab.research.gate_holdout import cmd_holdout as cmd_gate_holdout
+from lab.research.gate_prop import gate_prop_report
 from lab.research.hypothetical import hypothetical_report
 from lab.research.improve import improvements_report
 from lab.research.memory import memory_report
@@ -54,6 +56,7 @@ from lab.research.swarm_long import swarm_long_report
 from lab.research.threads import threads_report
 from lab.research.threshold_report import thresholds_report
 from lab.research.timeseries import timeseries_report
+from lab.research.variants import variants_report
 
 RESULTS = Path("docs/research/results")
 RETURNS = "log return of the BTC daily close"
@@ -247,6 +250,9 @@ REPORTS: dict[str, Callable[[Store, argparse.Namespace], str]] = {
     "band": band_report,
     "p6": p6_report,
     "p8": p8_report,
+    "gate-forward": gate_forward_report,
+    "gate-prop": gate_prop_report,
+    "variants": variants_report,
     "memory": memory_report,
     "threads": threads_report,
     "gate": gate_report,
@@ -286,6 +292,9 @@ NAMES = {
     "band": "no-trade-band-study",
     "p6": "p6-sizing",
     "p8": "p8-press",
+    "gate-forward": "gate-forward",
+    "gate-prop": "gate-prop",
+    "variants": "swarm-variants",
     "memory": "memory-swarm",
     "threads": "swarm-threads",
     "gate": "gate-study",
@@ -367,6 +376,9 @@ def register(sub: argparse._SubParsersAction) -> None:
         ("gate", "pre-registered: cluster the agents and learn when to trust each cluster"),
         ("threads", "descriptive: common threads and differences among the agents"),
         ("memory", "pre-registered: agents weighted by what the swarm remembers about their contribution"),
+        ("variants", "pre-registered: dedup, vol-target, thread parity, consensus scaling, bagged shadow"),
+        ("gate-prop", "descriptive: the gate and the swarm through the prop-firm challenge simulator"),
+        ("gate-forward", "descriptive: the gate and its candidates on the days after the holdout"),
         ("p8", "pre-registered: pressing the size back to 1.0 while the account is ahead"),
         ("strc", "pre-registered simulation: banking into STRC instead of cash"),
         ("derivs-confirm", "confirm the pre-registered perpetual leads on validation data"),

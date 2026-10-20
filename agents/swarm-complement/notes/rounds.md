@@ -51,3 +51,25 @@ filter cut proxy max corr 0.65 -> 0.54 at 60/20 and 0.57 -> 0.49 at 150/15, own 
 higher real delta Sharpe) with the filter; the bounce is unchanged. Rejected: volume-confirmed breakouts
 (tiny, noisy gain), shock-bar drift rules (down shocks hurt, up shocks add correlation), day/hour effects.
 Dev: Sharpe 0.99, 122 trades, causal. Risk: down-trend Sharpe on dev falls to 0.26 (was 0.5); fewer trades.
+
+## Round 4
+
+Scorecards so far (round: exposure, delta Sharpe, max corr): 1: 0.40, 0.057, 0.683; 2: 0.27, 0.034, 0.612;
+3: 0.31, 0.032, 0.572. Delta Sharpe tracked exposure, not the correlation filter: every step that cut
+correlation by removing breakouts also removed delta Sharpe, because removed trades were also gate-useful.
+
+Hypothesis: instead of deleting quiet-market breakouts (round 3), keep them at a reduced weight. Correlation
+with the (long-biased) swarm falls because the returns are dominated by the full-weight volatile-regime and
+bounce trades, while the exposure and return of the fast breakout stay. Also add a chandelier exit
+(close 3 vol-units below the highest close since entry), a different kind of exit from the 20-bar low.
+
+Change: breakout now returns a weight (1.0 if entered in a volatile regime, CALM_WEIGHT = 0.25 otherwise);
+position = entry size x weight. Chandelier exit added. Windows unchanged (60/20).
+
+Dev proxy (daily proxy swarm, as in round 3; real max corr ran about 0.04 above the proxy in rounds 1 and 3, so
+the proxy needs to read <= 0.56): calm weight 0 / 0.2 / 0.3 / 0.5 / 1 gave proxy corr 0.50 / 0.55 / 0.57 /
+0.61 / 0.65, proxy exposure 0.19 vs 0.37 (weight > 0), dev Sharpe 1.06-1.16; chandelier raised dev Sharpe
+by about 0.05 at every weight. Proxy delta Sharpe is noisy (0.04-0.13) and was not used to choose; the weight
+0.25 was set from the correlation target. Rejected on dev: 6-30 bar drop-bounces, pullbacks in uptrend,
+up-thrust holds (all noise-level). dev/check_strategy.py: causal, in [0, 1], 233 trades, Sharpe 1.26.
+Risk: real max corr may land just above 0.6 (small penalty); delta Sharpe is still unverified.

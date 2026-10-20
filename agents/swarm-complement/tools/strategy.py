@@ -2,8 +2,9 @@
 
 Two sources of return that differ from the swarm's slow price-trend votes:
 
-* Breakout: long after a close above the previous 60-bar high (10 days), flat after a close below the previous
-  20-bar low. It reacts in days, not weeks, so it is only partly correlated with the slow trend agents.
+* Breakout: long after a close above the previous 150-bar high (25 days), flat after a close below the
+  previous 15-bar low (2.5 days). It enters only on a real new high but leaves within days, so it overlaps
+  the slow trend agents (which hold for months) much less than a rule waiting for a slow average to turn.
 * Capitulation bounce: long after a close deeper below the 30-day high than 2 normal-volatility 30-day moves
   (a washout in vol units, so it fires in quiet and loud markets alike), until the drop has healed to half
   that depth or 36 bars (6 days) have passed. This is the one place a long-only rule can earn while the
@@ -15,8 +16,8 @@ The size is fixed when a position opens: target volatility divided by the volati
 import numpy as np
 import pandas as pd
 
-BREAKOUT_IN = 60
-BREAKOUT_OUT = 20
+BREAKOUT_IN = 150
+BREAKOUT_OUT = 15
 DROP_WINDOW = 180
 DROP_ENTRY = 2.0
 DROP_EXIT = 0.5

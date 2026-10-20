@@ -17,3 +17,19 @@ max corr 0.53, 232 trades, positive in every year including 2022 (+0.1; baseline
 pure mean reversion (z-score, Sharpe < 0.2), pullback-in-uptrend (negative), bounce alone (too few trades,
 <30 on validation likely), hour-of-day effects (weak, unstable). dev/check_strategy.py passes (causal, range).
 Risk: bounce part has few events; down-trend Sharpe on validation is unknown.
+
+## Round 2
+
+Scorecard (round 1): complement_score 0.016 = delta_sharpe 0.057 + 0.5 * delta_dd 0.001 - 0.5 * (max_corr 0.683 - 0.6).
+The correlation penalty (-0.041) is what separates it from 0.05; the other criteria pass.
+
+Hypothesis: the 60/20 breakout is the correlated part (the bounce alone is nearly uncorrelated but adds ~0).
+A longer entry window (a more significant new high) with a quicker exit shortens holding periods relative to
+the slow trend votes, so the daily returns overlap less.
+
+Dev proxy (daily proxy swarm of sma50/100/200, mom30/90/180, sma100+voltarget, 20/10 breakout; it reproduced
+round 1's real numbers closely: proxy max corr 0.66 vs 0.68, delta Sharpe 0.067 vs 0.057). Grid of in 30-240 x
+out 6-40: the region in 120-240 / out 12-20 is a plateau: max corr 0.54-0.61, delta Sharpe 0.056-0.066, own
+Sharpe 1.05-1.13, down-trend Sharpe 0.2-0.6. Chose in 150 / out 15 (corr 0.57, delta Sharpe 0.065, Sharpe 1.13,
+down 0.59, 176 dev trades). Rejected: gating breakouts to below an SMA (kills the return), lower bounce
+thresholds (negative Sharpe). Only BREAKOUT_IN and BREAKOUT_OUT changed.

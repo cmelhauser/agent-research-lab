@@ -1,5 +1,6 @@
 """HTTP client: retries, backoff, throttling, and secret-safe errors."""
 
+from http.client import IncompleteRead
 from urllib.error import HTTPError, URLError
 
 import pytest
@@ -78,6 +79,13 @@ def test_network_errors_retry_then_fail():
     c, _ = client(FakeOpener(URLError("down")), retries=0)
     with pytest.raises(DataError, match="down"):
         c.get("https://x.test/p")
+
+
+def test_truncated_bodies_and_resets_are_retried():
+    cut = IncompleteRead(b"abc", 100)
+    c, sleeps = client(FakeOpener(cut, ConnectionResetError("reset"), b"ok"), backoff_s=0.5)
+    assert c.get("https://x.test/p") == b"ok"
+    assert sleeps == [0.5, 1.0]
 
 
 def test_throttle():

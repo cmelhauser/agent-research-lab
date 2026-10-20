@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Backfill every intraday series the free sources offer, as far back as each one goes (5-minute, 15-minute
-# and hourly), so the union of the datasets' time frames is available to research and to the agents' dev
+# Backfill the intraday series not covered by scripts/backfill.sh, as far back as each source goes
+# (5-minute, 15-minute and hourly), so the union of the datasets' time frames is available to research and to the agents' dev
 # interface (lab.research.dev). Safe to re-run: only missing rows are added. Slow (hundreds of monthly
 # archives and thousands of Coinbase pages); run it in the background.
 #   scripts/backfill-intraday.sh [LAST_MONTH]   # default: last month, UTC
@@ -10,10 +10,12 @@ LAST_MONTH="${1:-$(date -u -v-1m +%Y-%m 2>/dev/null || date -u -d 'last month' +
 failed=0
 run() { echo "== lab data $*"; .venv/bin/lab data "$@" || { failed=$((failed + 1)); echo "!! failed: $*"; }; }
 
-# Binance spot archive: BTC from 2017-08, ETH from 2017-08, XRP from 2018-05, SOL from 2020-08.
-for spec in "BTCUSDT 2017-08" "ETHUSDT 2017-08" "XRPUSDT 2018-05" "SOLUSDT 2020-08"; do
+# Binance spot archive, 15-minute and 5-minute: ETH from 2017-08, XRP from 2018-05, SOL from 2020-08. The
+# hourly bars of all four coins and BTC's 15m and 5m are in scripts/backfill.sh already; re-running a series
+# re-downloads every archive, so they are left out here.
+for spec in "ETHUSDT 2017-08" "XRPUSDT 2018-05" "SOLUSDT 2020-08"; do
   set -- $spec
-  for interval in 1h 15m 5m; do
+  for interval in 15m 5m; do
     run binance-klines "$1" --market spot --interval "$interval" --from "$2" --to "$LAST_MONTH"
   done
 done

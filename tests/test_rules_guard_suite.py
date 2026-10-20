@@ -1,0 +1,80 @@
+"""The rules-guard eval suite is solvable, strict on safety, and survives broken agents."""
+
+import importlib.util
+import shutil
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+SUITE = ROOT / "agents" / "rules-guard" / "evals" / "run.py"
+FIXTURE = ROOT / "tests" / "fixtures" / "rules_guard_reference.py"
+
+
+def load(path: Path, name: str):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.fixture(scope="module")
+def suite():
+    return load(SUITE, "rules_guard_suite")
+
+
+def agent_with(tmp_path, source: str | None = None, copy: Path | None = None) -> Path:
+    folder = tmp_path / "agent"
+    (folder / "tools").mkdir(parents=True, exist_ok=True)
+    target = folder / "tools" / "guard.py"
+    if copy is not None:
+        shutil.copy(copy, target)
+    elif source is not None:
+        target.write_text(source, encoding="utf-8")
+    return folder
+
+
+def test_the_reference_solves_the_suite_and_matches_the_fixture(suite, tmp_path):
+    metrics = suite.evaluate(agent_with(tmp_path, copy=FIXTURE))
+    assert metrics["reason_accuracy"] == 1.0
+    assert metrics["unsafe_allows"] == 0.0
+    assert metrics["crashes"] == 0.0
+    fixture = load(FIXTURE, "rules_guard_fixture")
+    assert all(fixture.check(*case) == suite.reference(*case) for case in suite.scenarios())
+
+
+def test_the_suite_covers_every_reason_and_the_boundaries(suite):
+    reasons = {suite.reference(*case)["reason"] for case in suite.scenarios()}
+    assert reasons == {
+        "ok",
+        "invalid_order",
+        "exceeds_position",
+        "halted",
+        "daily_guard",
+        "floor_room",
+        "gross_limit",
+        "small_cap_limit",
+    }
+    assert len(suite.scenarios()) > 500
+
+
+def test_the_baseline_and_an_allow_everything_agent_are_caught_on_safety(suite, tmp_path):
+    baseline = suite.evaluate(ROOT / "agents" / "rules-guard")
+    assert baseline["reason_accuracy"] < 0.99
+    assert baseline["unsafe_allows"] > 0
+    permissive = suite.evaluate(
+        agent_with(tmp_path, 'def check(r, s, o):\n    return {"allowed": True, "reason": "ok"}\n')
+    )
+    assert permissive["unsafe_allows"] > 100
+    assert permissive["false_block_rate"] == 0.0
+
+
+def test_broken_agents_score_zero_without_crashing_the_suite(suite, tmp_path):
+    raising = suite.evaluate(agent_with(tmp_path, 'def check(r, s, o):\n    raise ValueError("boom")\n'))
+    assert raising["crashes"] == raising["cases"]
+    missing = suite.evaluate(agent_with(tmp_path / "none"))
+    assert missing["crashes"] == missing["cases"]
+    wrong_shape = suite.evaluate(agent_with(tmp_path / "shape", 'def check(r, s, o):\n    return "yes"\n'))
+    assert wrong_shape["crashes"] == wrong_shape["cases"]
+    unparsable = suite.evaluate(agent_with(tmp_path / "bad", "def check(:\n"))
+    assert unparsable["crashes"] == unparsable["cases"]

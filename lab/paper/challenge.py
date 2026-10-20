@@ -23,6 +23,7 @@ ACCOUNTS = {
     "shadow": "btc+eth-ensemble",
     "dollar": "dollar-weak",
     "etf": "diversifier-etf",
+    "swarm": "swarm",
 }
 MIN_DAYS = 2
 

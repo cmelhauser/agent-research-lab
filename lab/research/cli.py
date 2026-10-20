@@ -30,6 +30,7 @@ from lab.research.ensemble_holdout import cmd_holdout as cmd_ensemble_holdout
 from lab.research.ensemble_three import ensemble_three_report
 from lab.research.ensemble_three_holdout import cmd_holdout as cmd_ensemble_three_holdout
 from lab.research.ensemble_two import ensemble_two_report
+from lab.research.gate import gate_report
 from lab.research.hypothetical import hypothetical_report
 from lab.research.improve import improvements_report
 from lab.research.moments import moments_report
@@ -243,6 +244,7 @@ REPORTS: dict[str, Callable[[Store, argparse.Namespace], str]] = {
     "band": band_report,
     "p6": p6_report,
     "p8": p8_report,
+    "gate": gate_report,
     "moments": moments_report,
     "timeseries": timeseries_report,
     "banking": banking_report,
@@ -279,6 +281,7 @@ NAMES = {
     "band": "no-trade-band-study",
     "p6": "p6-sizing",
     "p8": "p8-press",
+    "gate": "gate-study",
     "moments": "moments-study",
     "timeseries": "timeseries-study",
     "banking": "banking-simulation",
@@ -354,6 +357,7 @@ def register(sub: argparse._SubParsersAction) -> None:
         ("allocator", "descriptive: the surveyed prop firms through the family at the pilot sizes"),
         ("band", "pre-registered: a 10%% no-trade band on the shadow candidate at 10 and 60 bps"),
         ("p6", "pre-registered: cap-aware sizing, per-coin caps, shadow alone, weekly decisions"),
+        ("gate", "pre-registered: cluster the agents and learn when to trust each cluster"),
         ("p8", "pre-registered: pressing the size back to 1.0 while the account is ahead"),
         ("strc", "pre-registered simulation: banking into STRC instead of cash"),
         ("derivs-confirm", "confirm the pre-registered perpetual leads on validation data"),

@@ -55,13 +55,17 @@ class Layers(NamedTuple):
     sizer: bool = False
     guard: bool = False
     stop: bool = False  # True: an ideal resting stop fills at the trigger (optimistic); False: hourly check
+    press: float = 0.0  # extra size while ahead: the position is multiplied by 1 + press (P8; 0 = off)
+    press_after: float = 0.02  # ... on days when equity is at least this far above the phase's start
 
     @property
     def label(self) -> str:
         """A short name for tables."""
-        if not self.sizer and not self.guard:
+        if not self.sizer and not self.guard and not self.press:
             return "baseline"
         parts = [p for p, on in (("floor-sizer", self.sizer), ("daily-guard", self.guard)) if on]
+        if self.press:
+            parts.append(f"press +{self.press:.0%} after {self.press_after:.0%}")
         fill = "" if not self.guard else " (stop fill)" if self.stop else " (hourly fill)"
         return " + ".join(parts) + fill
 
@@ -254,6 +258,8 @@ def step(state: State, columns: list, ctx: Context, h: int, pay: bool) -> State:
     spec, equity = ctx.spec, state.equity
     floor = (state.peak - spec.floor) if spec.trailing else np.full(len(equity), 1.0 - spec.floor)
     scale = sizer_scale(equity, floor, columns[4], spec) if ctx.layers.sizer else np.ones(len(equity))
+    if ctx.layers.press:
+        scale = scale * np.where(equity >= 1.0 + ctx.layers.press_after, 1.0 + ctx.layers.press, 1.0)
     day = day_result(tuple(columns[:4]), scale, spec.cap / equity, ctx.layers, ctx.per_side)
     loss = equity * np.nan_to_num(day.worst)
     ctx.out.breach[:, h] = (loss <= -spec.cap) | (equity + loss < floor)

@@ -12,7 +12,7 @@ from lab.backtest.engine import Costs
 from lab.data.cli import make_client, now, store_for
 from lab.errors import DataError
 from lab.exit_codes import EXIT_NOT_PASSED, EXIT_OK
-from lab.paper import challenge, dollar, etf, report, runner, shadow, swarm
+from lab.paper import challenge, dollar, etf, report, runner, shadow, sol, swarm
 from lab.research.strc import STRC_DATASET, watch_text
 
 EXIT_WAITING = EXIT_NOT_PASSED  # the run could not decide (a data error); benign waits exit 0
@@ -94,14 +94,35 @@ def run_etf(root: Path, args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
-def run_swarm(root: Path, _args: argparse.Namespace) -> int:
-    """Combine the members' latest decisions into the swarm's target book."""
+def run_sol(root: Path, args: argparse.Namespace) -> int:
+    """Make the SOL observation account's decision if it hasn't been made yet."""
+    store = store_for(root, args)
+    try:
+        result = sol.run_sol(root, store, make_client(), now(), (args.fee_bps, args.slippage_bps))
+    except DataError as e:
+        print(f"paper sol: {e}")
+        return EXIT_WAITING
+    if result.status != "decided":
+        print(f"paper sol: {result.status}")
+        return EXIT_OK  # a benign wait: already decided, or the day's bar is not closed yet
+    exposure, price = f"{result.target:.3f}", f"{result.price:,.2f}"
+    print(f"paper sol: decided target exposure {exposure} at {price}; equity {result.equity:,.2f}")
+    return EXIT_OK
+
+
+def run_swarm(root: Path, args: argparse.Namespace) -> int:
+    """Combine the members' latest decisions into the swarm's book, then run the intraday guard."""
     status, row = swarm.run_swarm(root)
     if row is None:
         print(f"paper swarm: {status}")
-        return EXIT_OK  # a benign wait: members not ready, or nothing new
-    book = ", ".join(f"{k} {v:.3f}" for k, v in sorted(row["book"].items()))
-    print(f"paper swarm: scale {row['scale']:.2f}, book {book}; equity {row['equity']:,.2f}")
+    else:
+        book = ", ".join(f"{k} {v:.3f}" for k, v in sorted(row["book"].items()))
+        print(f"paper swarm: scale {row['scale']:.2f}, book {book}; equity {row['equity']:,.2f}")
+    try:
+        print(f"paper swarm: {swarm.guard_check(root, store_for(root, args), make_client(), now())}")
+    except DataError as e:
+        print(f"paper swarm guard: {e}")
+        return EXIT_WAITING
     return EXIT_OK
 
 
@@ -116,6 +137,8 @@ def cmd_run(root: Path, args: argparse.Namespace) -> int:
         codes.append(run_dollar(root, args))
     if args.account in {"etf", "all"}:
         codes.append(run_etf(root, args))
+    if args.account in {"sol", "all"}:
+        codes.append(run_sol(root, args))
     if args.account in {"swarm", "all"}:
         codes.append(run_swarm(root, args))  # last, so it sees the members' newest rows
     return max(codes)
@@ -132,6 +155,8 @@ def cmd_report(root: Path, args: argparse.Namespace) -> int:
         print(dollar.dollar_report(root, store, costs))
     if args.account in {"etf", "all"}:
         print(etf.etf_report(root, store, costs))
+    if args.account in {"sol", "all"}:
+        print(sol.sol_report(root, store, costs))
     if args.account in {"swarm", "all"}:
         print(swarm.swarm_report(root))
     return EXIT_OK
@@ -177,7 +202,7 @@ def register(sub: argparse._SubParsersAction) -> None:
         p.set_defaults(func=func)
         p.add_argument(
             "--account",
-            choices=("incumbent", "shadow", "dollar", "etf", "swarm", "all"),
+            choices=("incumbent", "shadow", "dollar", "etf", "sol", "swarm", "all"),
             default="incumbent",
             help="which account(s)",
         )

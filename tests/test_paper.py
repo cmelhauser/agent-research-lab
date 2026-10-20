@@ -383,7 +383,7 @@ def test_command_line_runs_and_reports_both_accounts(shadow_world, monkeypatch, 
     assert "paper dollar: already decided today" in again
     assert "paper etf: already decided today" in again
     assert lab(root, "paper", "report", "--account", "all") == EXIT_OK
-    assert capsys.readouterr().out.count("Not enough days") == 5
+    assert capsys.readouterr().out.count("Not enough days") == 6
     assert lab(root, "paper", "run", "--account", "shadow") == EXIT_OK  # only the shadow account
 
 

@@ -8,26 +8,44 @@ equity nears a 10% static floor and when recent volatility is high against a 5% 
 function as the challenge simulator. The daily guard needs intraday data, so it is only evaluated at the day's
 close here (a cap breach is flagged, not prevented); intraday protection stays in the simulator until an
 execution layer exists. Members that are not ready are listed with the reason and carry no vote: `sol-trend`
-waits for its one-shot holdout and a paper account of its own, and the XRP agents never earned a place.
-Logs append under `paper/swarm/`; running every hour is safe because only new days are processed.
+was confirmed alone by its holdout but failed the ensemble check (it runs as its own observation account),
+and the XRP agents never earned a place.
+
+The intraday guard runs with every hourly call: it values the day's book at the live tickers against the
+previous close and, when the estimated loss reaches 60% of the 5% daily cap, flattens the book for the rest
+of the UTC day (logged in `guard.jsonl`). The flatten and the re-entry are charged at 10 bps per side on the
+crypto legs; ETF legs are assumed not to move intraday. Logs append under `paper/swarm/`; running every hour
+is safe because only new days are processed. If the member list ever changes, archive `paper/swarm/` first.
 """
 
 from __future__ import annotations
 
 import json
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
-from lab.paper.challenge import ACCOUNTS
-from lab.paper.runner import START_EQUITY, append, folder, read_log, save_state
+from lab.data.http import HttpClient
+from lab.data.store import EVENT_TIME, Store
+from lab.paper import sol
+from lab.paper.runner import START_EQUITY, append, folder, live_price, read_log, refresh_daily, save_state
+from lab.research.classical import DAILY
+from lab.research.portfolio import ETH_DAILY
 from lab.research.prop import RuleSet, realised_sigma, sizer_scale
 from lab.research.report import markdown_table
 
 RULE = "swarm"
-MEMBERS = {account: rule for account, rule in ACCOUNTS.items() if account != "swarm"}
+MEMBERS = {
+    "incumbent": "sma100-voltarget",
+    "shadow": "btc-eth-ensemble",
+    "dollar": "dollar-weak",
+    "etf": "diversifier-etf",
+}
+GUARD_FRACTION, GUARD_COST = 0.6, 0.001  # of the daily cap; 10 bps per side
+PRODUCTS = {"BTC-USD": DAILY, "ETH-USD": ETH_DAILY, "SOL-USD": sol.DATASET}
 SPEC = RuleSet((0.10,), 0.05, 0.10, False, (0, 0.0), None, None)  # one phase, 5% daily cap, 10% static floor
 HOLDOUT_RECORDS = Path("docs/research/holdout-records.jsonl")
 NOT_READY = {
@@ -54,8 +72,10 @@ def sol_status(root: Path) -> str:
     mine = [r for r in rows if r.get("candidate") == "sol-trend"]
     if not mine:
         return "waiting for its one-shot holdout (not yet spent)"
+    if mine[-1].get("confirmed") and mine[-1].get("ensemble_passes"):
+        return "holdout and ensemble check passed; a vote needs a pre-registered change"
     if mine[-1].get("confirmed"):
-        return "holdout confirmed, but it has no paper account of its own yet"
+        return "confirmed alone, but the ensemble check failed: observed in its own paper account, no vote"
     return "failed its holdout"
 
 
@@ -80,11 +100,16 @@ def member_equity(root: Path) -> pd.DataFrame:
     return pd.DataFrame(series).sort_index().ffill()
 
 
-def replay(returns: pd.DataFrame, start_equity: float = START_EQUITY) -> list[dict]:
+def replay(
+    returns: pd.DataFrame, start_equity: float = START_EQUITY, guards: dict[str, dict] | None = None
+) -> list[dict]:
     """The swarm's daily rows from the members' daily returns: equal votes, then the floor-aware scale.
 
-    The scale for each day is decided from equity and volatility known before that day.
+    The scale for each day is decided from equity and volatility known before that day. A row's return
+    is the previous day's performance, so a guard that fired on day D replaces the row dated D + 1 with
+    its realised loss less the re-entry cost.
     """
+    guards = guards or {}
     votes = returns.mean(axis=1).to_numpy()
     sigma = realised_sigma(votes)
     equity, rows = start_equity, []
@@ -93,6 +118,9 @@ def replay(returns: pd.DataFrame, start_equity: float = START_EQUITY) -> list[di
             sizer_scale(np.array([equity / start_equity]), np.array([0.9]), np.array([sigma[i]]), SPEC)[0]
         )
         gain = scale * float(blended)
+        fired = guards.get(f"{day - timedelta(days=1):%Y-%m-%d}")
+        if fired:
+            gain = fired["realised"] - fired["cost"]
         equity *= 1.0 + gain
         rows.append(
             {
@@ -102,6 +130,7 @@ def replay(returns: pd.DataFrame, start_equity: float = START_EQUITY) -> list[di
                 "scale": scale,
                 "return": gain,
                 "cap_breach": gain <= -SPEC.cap,
+                "guard": bool(fired),
                 "floor_distance": equity / start_equity - 0.9,
             }
         )
@@ -130,7 +159,8 @@ def run_swarm(root: Path) -> tuple[str, dict | None]:
     done = {r["date"] for r in read_log(path, "equity.jsonl")}
     returns = equity.pct_change().dropna()
     first = f"{returns.index[0]:%Y-%m-%d}"
-    rows = replay(returns)
+    guards = {r["date"]: r for r in read_log(path, "guard.jsonl")}
+    rows = replay(returns, guards=guards)
     new = [r for r in rows if r["date"] not in done]
     if not new:
         return "already decided", None
@@ -149,6 +179,31 @@ def run_swarm(root: Path) -> tuple[str, dict | None]:
     return "decided", {**new[-1], **decision}
 
 
+def guard_check(root: Path, store: Store, client: HttpClient, now: datetime) -> str:
+    """Value today's book at live prices; flatten it for the rest of the UTC day on a 3% estimated loss."""
+    path, today = folder(root, RULE), f"{pd.Timestamp(now).tz_convert('UTC'):%Y-%m-%d}"
+    decisions = read_log(path, "decisions.jsonl")
+    if not decisions or decisions[-1]["date"] != today:
+        return "no decision for today to guard"
+    if any(r["date"] == today for r in read_log(path, "guard.jsonl")):
+        return "guard already fired today: the book stays flat until tomorrow"
+    book = decisions[-1]["book"]
+    loss, crypto = 0.0, 0.0
+    for product, dataset in PRODUCTS.items():
+        if product not in book:
+            continue
+        frame = refresh_daily(store, client, now, product, dataset)
+        closed = frame[frame[EVENT_TIME] < pd.Timestamp(today, tz="UTC")].sort_values(EVENT_TIME)
+        loss += book[product] * (live_price(client, product) / float(closed["close"].iloc[-1]) - 1.0)
+        crypto += abs(book[product])
+    if loss > -GUARD_FRACTION * SPEC.cap:
+        return f"guard ok: estimated move {loss:+.2%} of equity"
+    cost = crypto * GUARD_COST
+    append(path, "guard.jsonl", {"date": today, "estimated": loss, "realised": loss - cost, "cost": cost})
+    append(path, "decisions.jsonl", {**decisions[-1], "book": {}, "scale": 0.0, "guard": "fired"})
+    return f"GUARD FIRED: estimated move {loss:+.2%} of equity; book flat until tomorrow"
+
+
 def swarm_report(root: Path) -> str:
     """Equity, the latest book and the members that do not vote."""
     path = folder(root, RULE)
@@ -165,6 +220,7 @@ def swarm_report(root: Path) -> str:
             ["latest scale", decision["scale"]],
             ["distance to the 10% floor (fraction of start)", last["floor_distance"]],
             ["days over the 5% daily cap", sum(1 for r in rows if r["cap_breach"])],
+            ["days the intraday guard fired", sum(1 for r in rows if r.get("guard"))],
         ],
     )
     book = markdown_table(

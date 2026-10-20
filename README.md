@@ -28,7 +28,7 @@ The idea for this lab, an agent testbed that trains agents by iterating on their
   - Coinbase is the primary venue, the Binance public archive is secondary, plus DefiLlama, CoinMetrics, CoinGecko, FRED and Yahoo Finance (daily ETF and stock bars).
   - An hourly recorder captures the series that have no free history.
 - **Research** (`lab/research/`) runs pre-registered studies on pre-2025 data (timeframe scan, macro leads, volatility and forecast models, classical trend rules, portfolio and ensemble batches, diversifier sleeves, the prop-firm challenge simulator) and writes each report to `docs/research/results/`. Every search is counted for the Deflated Sharpe penalty. Data from 2025-01-01 on is the holdout: a study reads it only through a one-shot `*-holdout` command that refuses a second run, and the descriptive prop-firm and hypothetical reports say when they read it.
-- **Paper trading** (`lab/paper/`) runs four simulated accounts hourly (the incumbent `sma100+voltarget` on BTC, the shadow `btc+eth-ensemble`, `dollar-weak`, and the three diversifier ETF sleeves) against public prices with fees and slippage, plus a fifth `swarm` account that votes them into one target book under a prop-style sizer, and `lab paper report` flags any drift from the backtests. No orders are sent and no keys are held.
+- **Paper trading** (`lab/paper/`) runs four simulated accounts hourly (the incumbent `sma100+voltarget` on BTC, the shadow `btc+eth-ensemble`, `dollar-weak`, and the three diversifier ETF sleeves) against public prices with fees and slippage, plus a `sol-trend` observation account and a `swarm` account that votes the four into one target book under a prop-style sizer and an hourly intraday guard, and `lab paper report` flags any drift from the backtests. No orders are sent and no keys are held.
 - **Backtests** (`lab/backtest/`) run strategies bar by bar with fees, slippage and funding, and score them with the Deflated Sharpe Ratio, the probability of backtest overfitting and purged cross-validation. Trading agents are scored on a validation period; the final holdout is run once.
 - **Features** (`lab/features/`) are causal ICT detectors: swings, market structure, liquidity sweeps, fair value gaps, order blocks, optimal trade entry, premium/discount, killzones and prior-day levels. Each is proven by truncation-invariance tests to never look ahead.
 
@@ -77,7 +77,7 @@ FRED needs a free API key. Keep it in the macOS Keychain and export it as `FRED_
 .venv/bin/lab research scan|leads|regime|forecast|thresholds|derivs|derivs-confirm|onchain|onchain-confirm|classical|classical-stress|portfolio|improvements|basket|moments|timeseries|ensemble|ensemble-two|ensemble-three|altcoins|diversifiers|banking|strc|hypothetical|prop|prop-layers   # reports
 .venv/bin/lab research classical-holdout|portfolio-holdout|ensemble-holdout|diversifiers-holdout|ensemble-three-holdout|altcoins-holdout --confirm-one-shot   # one-shot, refuses a second run
 .venv/bin/lab backtest baseline                      # baseline ICT strategies, deflated by the search
-.venv/bin/lab paper run|report|watch [--account incumbent|shadow|dollar|etf|swarm|all]   # paper trading: four simulated accounts and their swarm, no orders
+.venv/bin/lab paper run|report|watch [--account incumbent|shadow|dollar|etf|sol|swarm|all]   # paper trading: four simulated accounts and their swarm, no orders
 .venv/bin/lab backtest accept <agent>                # every gate before the one-shot holdout
 .venv/bin/lab backtest holdout <agent> --confirm-one-shot
 ```

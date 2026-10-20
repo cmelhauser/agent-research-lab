@@ -6,12 +6,14 @@ import argparse
 import json
 import os
 import sys
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import NamedTuple
 
 import pandas as pd
 
-from lab.data import binance, coinbase, macro, market, yahoo
+from lab.data import binance, coinbase, macro, market, microstructure, yahoo
 from lab.data.http import HttpClient
 from lab.data.store import Store
 from lab.errors import DataError
@@ -166,7 +168,69 @@ def cmd_fred(root: Path, args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
-RECORDERS = (cmd_coinbase_perp, cmd_coingecko_global)
+class Recording(NamedTuple):
+    """A snapshot source: what it is recorded for, how it is fetched and where it is stored."""
+
+    items: tuple[str, ...]
+    fetch: Callable
+    dataset: str
+    key: list[str]
+
+
+BOOKS = Recording(
+    microstructure.BOOK_PRODUCTS, microstructure.book_snapshot, "coinbase/book/{}", microstructure.BOOK_KEY
+)
+OPTIONS = Recording(
+    microstructure.DERIBIT_CURRENCIES,
+    microstructure.option_snapshot,
+    "deribit/options/{}",
+    microstructure.OPTIONS_KEY,
+)
+LIQUIDATIONS = Recording(
+    microstructure.OKX_UNDERLYINGS,
+    microstructure.liquidations,
+    "okx/liquidations/{}",
+    microstructure.LIQUIDATION_KEY,
+)
+
+
+def _record_each(root: Path, args: argparse.Namespace, source: Recording) -> int:
+    """Record one snapshot per item (a product, currency or underlying); every item is tried, then any
+    failure is raised together so one bad endpoint does not hide the others."""
+    store, client, stamp = store_for(root, args), make_client(), now()
+    errors = []
+    for item in source.items:
+        try:
+            _save(store, source.dataset.format(item), source.fetch(client, stamp, item), source.key)
+        except DataError as e:
+            errors.append(f"{item}: {e}")
+    if errors:
+        raise DataError("; ".join(errors))
+    return EXIT_OK
+
+
+def cmd_coinbase_book(root: Path, args: argparse.Namespace) -> int:
+    """Record order-book depth snapshots for BTC-USD and ETH-USD (run hourly)."""
+    return _record_each(root, args, BOOKS)
+
+
+def cmd_deribit_options(root: Path, args: argparse.Namespace) -> int:
+    """Record option-market summaries for BTC and ETH (run hourly)."""
+    return _record_each(root, args, OPTIONS)
+
+
+def cmd_okx_liquidations(root: Path, args: argparse.Namespace) -> int:
+    """Record the recent filled liquidation orders of BTC and ETH swaps (run hourly)."""
+    return _record_each(root, args, LIQUIDATIONS)
+
+
+RECORDERS = (
+    cmd_coinbase_perp,
+    cmd_coingecko_global,
+    cmd_coinbase_book,
+    cmd_deribit_options,
+    cmd_okx_liquidations,
+)
 
 
 def cmd_record(root: Path, args: argparse.Namespace) -> int:
@@ -194,7 +258,15 @@ def register(sub: argparse._SubParsersAction) -> None:
     cmds = data.add_subparsers(dest="action", required=True)
 
     _add(cmds, "status", cmd_status, "datasets, row counts, and hashes")
-    p = _add(cmds, "record", cmd_record, "record hourly snapshots (Coinbase perp, CoinGecko global)")
+    _add(cmds, "coinbase-book", cmd_coinbase_book, "Coinbase order-book depth snapshot (no history)")
+    _add(cmds, "deribit-options", cmd_deribit_options, "Deribit option open interest, volume and IV snapshot")
+    _add(cmds, "okx-liquidations", cmd_okx_liquidations, "OKX recent filled liquidation orders")
+    p = _add(
+        cmds,
+        "record",
+        cmd_record,
+        "record hourly snapshots (Coinbase perp, CoinGecko global, order books, options, liquidations)",
+    )
     p.set_defaults(product=coinbase.BTC_PERP)
 
     p = _add(cmds, "coinbase-candles", cmd_coinbase_candles, "Coinbase spot candles")

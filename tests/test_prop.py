@@ -111,6 +111,17 @@ def test_a_funded_year_pays_out_monthly_and_survives_only_without_a_breach():
     assert prop.funded_year(paths(*([0.001] * 100)), ONE, np.array([0]))[0].size == 0
 
 
+def test_the_press_enlarges_the_position_only_after_the_cushion_is_reached():
+    pressed = prop.Layers(press=0.5, press_after=0.02)
+    out = prop.simulate(paths(0.03, 0.01, 0.01), ONE, np.array([0]), pressed)[0]
+    assert out.returns[0, 0] == pytest.approx(0.03)  # equity starts at 1.0: not yet ahead by 2%
+    assert out.returns[0, 1] == pytest.approx(0.015)  # equity 1.03 is past the cushion: 1.5x
+    assert prop.Layers(press=0.5).label == "press +50% after 2%"
+    assert "press" in prop.Layers(True, True, press=0.5).label
+    plain = prop.simulate(paths(0.03, 0.01, 0.01), ONE, np.array([0]), prop.NONE)[0]
+    assert plain.returns[0, 1] == pytest.approx(0.01)
+
+
 def test_the_guard_fills_at_the_hourly_close_or_at_the_trigger():
     p = P([0.01, -0.01, 0.02], worst=[0.01, -0.04, 0.02], per_side=0.001)
     hourly = prop.simulate(p, ONE, np.array([0]), prop.Layers(guard=True))[0]

@@ -92,3 +92,27 @@ Sharpe, higher values lose the de-risking), 180-bar vol window (worse than 60), 
 10/30/40 (noisy, no consistent gain), calm weight 0.4-0.5 (proxy corr 0.61-0.62, at the penalty line).
 dev/check_strategy.py: causal, in [0, 1]; ruff and pylint clean. Risk: the trade count (position changes) rises
 to about 1500 and each resize pays 10 bps; backtest includes it. Real corr may rise by about 0.02 (to about 0.55).
+
+## Round 6
+
+Scorecard (round 5): 0.0368, unchanged from round 4 (0.037): continuous sizing added turnover and no score. Across
+rounds 1-5 the real delta Sharpe tracked exposure: unit-weight quiet-market breakouts (round 1, exposure 0.40) gave
+0.057; removing them (round 3) 0.032; re-adding at 0.25 (round 4) 0.036. That is a slope of about 0.025 per unit of
+calm weight. Real max corr (0.534-0.537) runs about 0.03 above the dev proxy, and the proxy puts calm weight 0.75-1.0
+at 0.53-0.54 once the bounce is unsized, so the real value should stay near 0.57-0.58, under the 0.6 penalty line.
+
+Hypothesis: the gain left is in the corr headroom (0.54 -> 0.6), and the bounce, the one source uncorrelated with
+the swarm, is being shrunk by the volatility scale exactly when it fires (volatility is highest right after a
+washout), while its depth is already measured in volatility units.
+
+Change: (1) CALM_WEIGHT 0.25 -> 0.8; (2) the bounce is no longer multiplied by the volatility scale (only the
+breakout is). Position = max(breakout x scale, bounce).
+
+Dev checks (daily proxy swarm, blend metric: Sharpe of 0.7 x swarm + 0.3 x agent minus swarm's, which is far less
+noisy than the proxy gate; the gate itself swung by +-0.6 between years and was not used to choose):
+0.15/0.3 blend gain +0.146/+0.278 (before: +0.146/+0.292), proxy corr 0.53 (0.51), trades 1051 (was 1568), dev
+Sharpe 1.32 after costs. Tried and rejected on dev: bar-pattern reversals (wide-range 4h bar closing in the bottom
+15%: positive 6-bar drift in 4 of 5 years, but adds nothing once the bounce is present), fast EMA/momentum rules
+(corr 0.6-0.9, no gain), early-trend breakouts (below the 100/200-day mean: worse), longer or shorter bounce holds
+(flat). Risk: proxy says higher calm weight is neutral to slightly negative; the bet rests on the real round 1-4
+pattern. If real max corr lands above 0.6, each 0.01 costs 0.005.

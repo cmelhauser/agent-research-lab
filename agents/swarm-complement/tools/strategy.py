@@ -15,8 +15,11 @@ Two sources of return that differ from the swarm's slow price-trend votes:
   that depth or 36 bars (6 days) have passed. This is the one place a long-only rule can earn while the
   60-day trend is down, which is where the trend agents lose.
 
-The size follows the market's volatility while a position is open: target volatility divided by the trailing
-60-bar volatility, capped at 1 (a volatility-managed position keeps its risk steady instead of drifting).
+A breakout position follows the market's volatility while it is open: target volatility divided by the
+trailing 60-bar volatility, capped at 1 (a volatility-managed position keeps its risk steady instead of
+drifting). The bounce is not scaled this way: its entry is already measured in volatility units, and
+volatility is highest right after a washout, so a volatility scale would shrink it exactly where its edge is
+largest.
 """
 
 import numpy as np
@@ -35,7 +38,7 @@ SIZE_VOL_WINDOW = 60
 TARGET_VOL = 0.8
 BARS_PER_DAY = 6
 BARS_PER_YEAR = BARS_PER_DAY * 365
-CALM_WEIGHT = 0.25
+CALM_WEIGHT = 0.8
 CHANDELIER = 3.0
 
 
@@ -96,8 +99,9 @@ def _bounce(close: pd.Series) -> np.ndarray:
 def positions(bars: pd.DataFrame) -> pd.Series:
     """Target position in [0, 1] per bar, decided at that bar's close."""
     close = bars["close"].astype(float)
-    signal = np.maximum(_breakout(close), _bounce(close))
+    breakout = _breakout(close)
     vol = (close.pct_change().rolling(SIZE_VOL_WINDOW).std() * np.sqrt(BARS_PER_YEAR)).to_numpy()
     with np.errstate(divide="ignore", invalid="ignore"):
         size = np.where(vol > 0, np.minimum(1.0, TARGET_VOL / vol), 0.0)
-    return pd.Series(np.nan_to_num(signal * size), index=bars.index).clip(0.0, 1.0)
+    held = np.maximum(breakout * size, _bounce(close))
+    return pd.Series(np.nan_to_num(held), index=bars.index).clip(0.0, 1.0)

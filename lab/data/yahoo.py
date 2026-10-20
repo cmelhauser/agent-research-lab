@@ -20,7 +20,7 @@ CHART_API = "https://query1.finance.yahoo.com/v8/finance/chart"
 DAILY_LAG = pd.Timedelta(days=1)
 DAY_SECONDS = 86_400
 KEY = ["symbol", EVENT_TIME]
-FIRST_DAY = int(pd.Timestamp("2010-01-01", tz="UTC").timestamp())
+FIRST_DAY = int(pd.Timestamp("2003-01-01", tz="UTC").timestamp())
 
 
 def dividends_on(day: pd.Series, result: dict) -> list[float]:
@@ -33,7 +33,7 @@ def dividends_on(day: pd.Series, result: dict) -> list[float]:
 
 
 def yahoo_daily(client: HttpClient, symbol: str, now: datetime | None = None) -> pd.DataFrame:
-    """Daily bars, adjusted close and cash dividends for `symbol` from 2010 to `now`.
+    """Daily bars, adjusted close and cash dividends for `symbol` from 2003 to `now`.
 
     An explicit period is used because `range=max` quietly returns monthly bars for long histories.
     """

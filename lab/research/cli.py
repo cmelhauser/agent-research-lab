@@ -15,6 +15,7 @@ from lab.exit_codes import EXIT_OK
 from lab.research import forecast, leads, regime, timeframe
 from lab.research.allocator import allocator_report
 from lab.research.altcoins import altcoins_report
+from lab.research.altcoins_holdout import cmd_holdout as cmd_altcoins_holdout
 from lab.research.band import band_report
 from lab.research.band import cmd_holdout as cmd_band_holdout
 from lab.research.banking import banking_report
@@ -400,6 +401,13 @@ def register(sub: argparse._SubParsersAction) -> None:
     )
     ensemble_three_holdout.set_defaults(func=cmd_ensemble_three_holdout)
     ensemble_three_holdout.add_argument(
+        "--confirm-one-shot", action="store_true", help="acknowledge it can be run only once"
+    )
+    altcoins_holdout = cmds.add_parser(
+        "altcoins-holdout", help="run sol-trend and its ensemble once on the 2025+ holdout"
+    )
+    altcoins_holdout.set_defaults(func=cmd_altcoins_holdout)
+    altcoins_holdout.add_argument(
         "--confirm-one-shot", action="store_true", help="acknowledge it can be run only once"
     )
     short_trend_holdout = cmds.add_parser(

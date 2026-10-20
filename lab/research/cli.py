@@ -16,6 +16,7 @@ from lab.research import forecast, leads, regime, timeframe
 from lab.research.allocator import allocator_report
 from lab.research.altcoins import altcoins_report
 from lab.research.altcoins_holdout import cmd_holdout as cmd_altcoins_holdout
+from lab.research.analog import analog_report
 from lab.research.band import band_report
 from lab.research.band import cmd_holdout as cmd_band_holdout
 from lab.research.banking import banking_report
@@ -46,6 +47,7 @@ from lab.research.split_account import split_account_report
 from lab.research.stats import ALPHA, stationarity
 from lab.research.strc import strc_report
 from lab.research.stress import stress_report
+from lab.research.swarm_long import swarm_long_report
 from lab.research.threshold_report import thresholds_report
 from lab.research.timeseries import timeseries_report
 
@@ -230,7 +232,9 @@ REPORTS: dict[str, Callable[[Store, argparse.Namespace], str]] = {
     "ensemble-two": ensemble_two_report,
     "ensemble-three": ensemble_three_report,
     "altcoins": altcoins_report,
+    "analog": analog_report,
     "split-account": split_account_report,
+    "swarm-long": swarm_long_report,
     "hypothetical": hypothetical_report,
     "prop": prop_report,
     "prop-layers": prop_layers_report,
@@ -264,7 +268,9 @@ NAMES = {
     "ensemble-two": "ensemble-two-study",
     "ensemble-three": "ensemble-three-study",
     "altcoins": "altcoins-study",
+    "analog": "analog-study",
     "split-account": "split-account",
+    "swarm-long": "swarm-long",
     "hypothetical": "hypothetical-ensemble",
     "prop": "prop-simulator",
     "prop-layers": "prop-layers-study",
@@ -334,10 +340,12 @@ def register(sub: argparse._SubParsersAction) -> None:
             "ensemble-three",
             "pre-registered: a third batch (macro filters, USDC liquidity, GBTC premium, XRP)",
         ),
+        ("analog", "pre-registered: agents that predict from the most similar past windows"),
         (
             "altcoins",
             "pre-registered: XRP and SOL trend agents, a four-coin basket and a breadth filter",
         ),
+        ("swarm-long", "pre-registered check: the swarm through the simulator on a longer history"),
         ("split-account", "descriptive: a 60/20/10/10 BTC/ETH/XRP/SOL split through the prop simulator"),
         ("hypothetical", "descriptive: the four paper accounts held together, 25%% each"),
         ("prop", "pre-registered harness: every strategy through the prop-firm rule family"),

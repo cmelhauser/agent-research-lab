@@ -15,11 +15,14 @@ import pandas as pd
 from lab.backtest.engine import Costs, Strategy, backtest, fold_win_share
 from lab.backtest.metrics import annualized_sharpe, max_drawdown
 from lab.data.store import Store
+from lab.errors import LabError
 from lab.research import timeframe
 from lab.research.split import development, training
 
 ROOT = Path(__file__).resolve().parents[2]
 FOLDS = 4
+INTRADAY_INTERVALS = ("5m", "15m", "1h")
+INTRADAY_SYMBOLS = ("BTCUSDT", "ETHUSDT", "XRPUSDT", "SOLUSDT")
 
 
 def data_dir() -> Path:
@@ -30,6 +33,15 @@ def data_dir() -> Path:
 def dev_bars(tf: str = "4h", store: Store | None = None) -> pd.DataFrame:
     """Bars fully known before the validation period starts."""
     return development(timeframe.load_bars(store or Store(data_dir()), tf))
+
+
+def dev_intraday(symbol: str = "BTCUSDT", interval: str = "1h", store: Store | None = None) -> pd.DataFrame:
+    """Binance spot bars of one coin at 5-minute, 15-minute or hourly resolution, as far back as the archive
+    goes (BTC and ETH from 2017-08, XRP from 2018-05, SOL from 2020-08), cut at the validation start like
+    `dev_bars`. Run `scripts/backfill.sh` and `scripts/backfill-intraday.sh` to fill the store."""
+    if symbol not in INTRADAY_SYMBOLS or interval not in INTRADAY_INTERVALS:
+        raise LabError(f"choose a symbol from {INTRADAY_SYMBOLS} and an interval from {INTRADAY_INTERVALS}")
+    return development((store or Store(data_dir())).read(f"binance/spot/klines/{symbol}/{interval}"))
 
 
 def training_bars(tf: str = "4h", store: Store | None = None) -> pd.DataFrame:

@@ -13,7 +13,7 @@ from fakes import random_bars
 
 from lab.backtest import acceptance
 from lab.data.store import EVENT_TIME, Store
-from lab.errors import DataError, LookAheadError
+from lab.errors import DataError, LabError, LookAheadError
 from lab.ledger import Ledger
 from lab.research import dev
 from lab.research.split import VALIDATION_START
@@ -196,6 +196,16 @@ def test_dev_data_stops_before_validation(bridge_store):
     assert bars["available_at"].max() <= VALIDATION_START
     assert len(dev.training_bars("4h", bridge_store)) > len(bars)
     assert dev.data_dir() == bridge_store.root
+
+
+def test_dev_intraday_serves_development_bars_for_known_coins_only(bridge_store):
+    bars = dev.dev_intraday("BTCUSDT", "1h", bridge_store)
+    assert 0 < len(bars) < len(bridge_store.read("binance/spot/klines/BTCUSDT/1h"))
+    assert bars["available_at"].max() <= VALIDATION_START
+    assert len(dev.dev_intraday(store=bridge_store)) == len(bars)
+    for symbol, interval in (("DOGEUSDT", "1h"), ("BTCUSDT", "4h")):
+        with pytest.raises(LabError, match="choose a symbol"):
+            dev.dev_intraday(symbol, interval, bridge_store)
 
 
 @pytest.mark.usefixtures("bridge_store")

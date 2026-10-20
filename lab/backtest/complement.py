@@ -2,13 +2,20 @@
 
 `agents/<name>/evals/run.py` is a thin, hash-locked wrapper around `evaluate`. The strategy is
 `agents/<name>/tools/strategy.py::positions(bars)` on BTC 4-hour bars, long or flat (negative targets are
-clipped to zero), decided at each bar's close. The agent's daily returns are added to the swarm's agent pool,
-the walk-forward trailing-performance gate (`lab.research.gate`) is run with and without it, and the
-validation days (2023-2024) are compared. Development bars are everything before 2023; the pool's own
-holdout (2025+) is never read.
+clipped to zero), decided at each bar's close. The agent's daily returns, scaled to the reference's
+volatility, are mixed at a fixed 10% weight into two reference portfolios on the validation days
+(2023-2024): the swarm's trailing-performance gate (computed on the existing pool, so adding the agent
+cannot reshuffle its clusters) and the equal mix of every agent.
+Development bars are everything before 2023; the pool's own holdout (2025+) is never read.
 
-complement_score = change in the gate's Sharpe + 0.5 x change in its maximum drawdown (positive: smaller)
+Why a fixed-weight mix: an earlier version re-ran the gate with the agent added to the pool. Adding any
+column, even a zero-return one, changed the gate's clusters and moved its validation Sharpe by -0.10 to
++0.42, which is ten times larger than any score the agent could earn, so that score measured the gate's
+sensitivity, not the agent. The fixed-weight mix is deterministic, and a placebo floor guards the rest:
+
+complement_score = mean change in Sharpe + 0.5 x mean change in maximum drawdown (positive: smaller)
                    - 0.5 x (largest correlation with an existing agent - 0.6, if positive)
+                   - the 95th percentile of the same change for 20 zero-mean noise agents of equal volatility
 """
 
 from __future__ import annotations
@@ -16,6 +23,7 @@ from __future__ import annotations
 import math
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 from lab.backtest.acceptance import audit_source, load_strategy
@@ -33,6 +41,7 @@ COSTS = Costs(5.0, 5.0)  # 10 bps per side, as every research agent
 CORR_FREE, CORR_WEIGHT, DRAWDOWN_WEIGHT = 0.6, 0.5, 0.5
 DOWNTREND = (CONTEXTS[2], CONTEXTS[3])  # the 60-day trend is down, calm or volatile
 MIN_DAYS = 30
+MIX, PLACEBOS, PLACEBO_QUANTILE, SEED = 0.10, 20, 0.95, 0
 NAME = "candidate"
 
 
@@ -78,18 +87,51 @@ def run_candidate(agent_dir: Path, store: Store) -> tuple[pd.Series, int, float]
     return mine, trades, float(position[bars[EVENT_TIME] >= VALIDATION_START].mean())
 
 
+def mixed_change(base: pd.Series, extra: pd.Series) -> tuple[float, float]:
+    """The change in Sharpe and in maximum drawdown (positive: smaller) from mixing `extra` into `base`.
+
+    `extra` is first scaled to the volatility of `base`, so the score does not depend on how much leverage the
+    strategy happens to use (an agent can always be sized down or up).
+    """
+    spread = float(extra.std())
+    scaled = extra * (float(base.std()) / spread) if spread > 0 else extra
+    mixed = (1.0 - MIX) * base + MIX * scaled
+    return (
+        annualized_sharpe(mixed, PER_YEAR) - annualized_sharpe(base, PER_YEAR),
+        max_drawdown(base) - max_drawdown(mixed),
+    )
+
+
+def mean_change(bases: list[pd.Series], extra: pd.Series) -> tuple[float, float]:
+    """The change averaged over the reference portfolios."""
+    changes = [mixed_change(base, extra) for base in bases]
+    return float(np.mean([c[0] for c in changes])), float(np.mean([c[1] for c in changes]))
+
+
+def placebo_floor(bases: list[pd.Series], volatility: float) -> float:
+    """The 95th percentile of the Sharpe change from mixing in zero-mean noise of the same volatility."""
+    rng = np.random.default_rng(SEED)
+    index = bases[0].index
+    draws = [
+        mean_change(bases, pd.Series(rng.normal(0.0, volatility, len(index)), index=index))[0]
+        for _ in range(PLACEBOS)
+    ]
+    return float(np.quantile(draws, PLACEBO_QUANTILE))
+
+
 def gate_effect(store: Store, mine: pd.Series) -> dict[str, float]:
-    """How the gate's validation-day Sharpe and drawdown change when the agent joins the pool."""
+    """What mixing the agent into the gate and into the equal mix of the pool does on the validation days."""
     pool = agent_returns(store)
-    withheld = pool.assign(**{NAME: mine.reindex(pool.index).fillna(0.0)})
-    without, with_it = gate_net(store, pool), gate_net(store, withheld)
-    inside = with_it.index >= VALIDATION_START
-    correlation, down_sharpe = standing(store, withheld)
-    own = withheld.loc[withheld.index >= VALIDATION_START, NAME]
+    net = gate_net(store, pool)
+    days = net.index[net.index >= VALIDATION_START]
+    bases = [net[days], pool.mean(axis=1).reindex(days)]
+    own = mine.reindex(days).fillna(0.0)
+    delta_sharpe, delta_drawdown = mean_change(bases, own)
+    correlation, down_sharpe = standing(store, pool.assign(**{NAME: mine.reindex(pool.index).fillna(0.0)}))
     return {
-        "delta_sharpe": annualized_sharpe(with_it[inside], PER_YEAR)
-        - annualized_sharpe(without[inside], PER_YEAR),
-        "delta_drawdown": max_drawdown(without[inside]) - max_drawdown(with_it[inside]),
+        "delta_sharpe": delta_sharpe,
+        "delta_drawdown": delta_drawdown,
+        "placebo_floor": placebo_floor(bases, float(own.std())),
         "max_corr": correlation,
         "own_sharpe": annualized_sharpe(own, PER_YEAR),
         "down_trend_sharpe": down_sharpe,
@@ -102,6 +144,11 @@ def evaluate(agent_dir: Path, store: Store | None = None) -> dict[str, float]:
     mine, trades, exposure = run_candidate(agent_dir, store)
     effect = gate_effect(store, mine)
     penalty = CORR_WEIGHT * max(0.0, effect["max_corr"] - CORR_FREE)
-    score = effect["delta_sharpe"] + DRAWDOWN_WEIGHT * effect["delta_drawdown"] - penalty
+    score = (
+        effect["delta_sharpe"]
+        + DRAWDOWN_WEIGHT * effect["delta_drawdown"]
+        - penalty
+        - effect["placebo_floor"]
+    )
     metrics = {"complement_score": score, **effect, "exposure": exposure}
     return {name: finite(value) for name, value in metrics.items()} | {"trades": float(trades)}

@@ -73,3 +73,22 @@ by about 0.05 at every weight. Proxy delta Sharpe is noisy (0.04-0.13) and was n
 0.25 was set from the correlation target. Rejected on dev: 6-30 bar drop-bounces, pullbacks in uptrend,
 up-thrust holds (all noise-level). dev/check_strategy.py: causal, in [0, 1], 233 trades, Sharpe 1.26.
 Risk: real max corr may land just above 0.6 (small penalty); delta Sharpe is still unverified.
+
+## Round 5
+
+Scorecard (round 4): 0.037 = delta_sharpe 0.036 + 0.5 * 0.002; max_corr 0.534 is under 0.6, so the penalty is zero and
+only delta Sharpe is short (needs about +0.014). Delta Sharpe has followed the agent's own Sharpe and exposure.
+
+Hypothesis: the size was fixed at entry, so risk drifts as volatility changes during a hold. A volatility-managed
+position (size = min(1, 0.8 / trailing 60-bar vol) every bar) is a standard, principled way to raise Sharpe without
+adding exposure or changing which days the agent is long, so correlation should barely move.
+
+Change: positions() sizes every bar from current volatility instead of the entry volatility. Signals untouched.
+
+Dev proxy (daily proxy swarm + trailing-Sharpe gate, as before; noisy, read the ordering): own Sharpe 1.13 -> 1.21,
+proxy delta Sharpe 0.094 -> 0.108, proxy corr 0.56 -> 0.58, down-trend Sharpe about unchanged (0.24 / 0.23).
+Dev backtest Sharpe 1.26 -> 1.31 after costs. Tried and not adopted: target vol 0.4-5 (0.8 was best on delta
+Sharpe, higher values lose the de-risking), 180-bar vol window (worse than 60), chandelier 2 or 4, exit window
+10/30/40 (noisy, no consistent gain), calm weight 0.4-0.5 (proxy corr 0.61-0.62, at the penalty line).
+dev/check_strategy.py: causal, in [0, 1]; ruff and pylint clean. Risk: the trade count (position changes) rises
+to about 1500 and each resize pays 10 bps; backtest includes it. Real corr may rise by about 0.02 (to about 0.55).

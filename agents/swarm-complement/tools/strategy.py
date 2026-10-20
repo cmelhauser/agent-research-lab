@@ -15,7 +15,8 @@ Two sources of return that differ from the swarm's slow price-trend votes:
   that depth or 36 bars (6 days) have passed. This is the one place a long-only rule can earn while the
   60-day trend is down, which is where the trend agents lose.
 
-The size is fixed when a position opens: target volatility divided by the volatility then, capped at 1.
+The size follows the market's volatility while a position is open: target volatility divided by the trailing
+60-bar volatility, capped at 1 (a volatility-managed position keeps its risk steady instead of drifting).
 """
 
 import numpy as np
@@ -97,12 +98,6 @@ def positions(bars: pd.DataFrame) -> pd.Series:
     close = bars["close"].astype(float)
     signal = np.maximum(_breakout(close), _bounce(close))
     vol = (close.pct_change().rolling(SIZE_VOL_WINDOW).std() * np.sqrt(BARS_PER_YEAR)).to_numpy()
-    out = np.zeros(len(close))
-    size = 0.0
-    for i, flag in enumerate(signal):
-        if flag == 0.0:
-            size = 0.0
-        elif i == 0 or signal[i - 1] == 0.0:
-            size = min(1.0, TARGET_VOL / vol[i]) if vol[i] > 0 else 0.0
-        out[i] = size * flag
-    return pd.Series(out, index=bars.index).clip(0.0, 1.0)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        size = np.where(vol > 0, np.minimum(1.0, TARGET_VOL / vol), 0.0)
+    return pd.Series(np.nan_to_num(signal * size), index=bars.index).clip(0.0, 1.0)

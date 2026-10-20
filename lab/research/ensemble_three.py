@@ -163,12 +163,15 @@ def build_legs(
     return {name: Leg(leg.returns.reindex(common), leg.held.reindex(common)) for name, leg in legs.items()}
 
 
-def load(store: Store) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, dict[str, pd.DataFrame]]:
-    """Pre-2025 BTC, ETH and XRP bars and the filter inputs."""
-    btc, eth, xrp = (training(store.read(dataset)) for dataset in (DAILY, ETH_DAILY, XRP_DAILY))
+def load(
+    store: Store, cut: Callable | None = None
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, dict[str, pd.DataFrame]]:
+    """BTC, ETH and XRP bars and the filter inputs, cut with `cut` (pre-2025 by default)."""
+    cut = cut or training
+    btc, eth, xrp = (cut(store.read(dataset)) for dataset in (DAILY, ETH_DAILY, XRP_DAILY))
     for frame in (btc, eth, xrp):
         frame[EVENT_TIME] = pd.to_datetime(frame[EVENT_TIME])
-    return btc, eth, xrp, {dataset: training(store.read(dataset)) for dataset in DATASETS}
+    return btc, eth, xrp, {dataset: cut(store.read(dataset)) for dataset in DATASETS}
 
 
 def ensemble_three_report(store: Store, _args: argparse.Namespace) -> str:

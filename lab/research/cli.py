@@ -31,6 +31,7 @@ from lab.research.ensemble_three import ensemble_three_report
 from lab.research.ensemble_three_holdout import cmd_holdout as cmd_ensemble_three_holdout
 from lab.research.ensemble_two import ensemble_two_report
 from lab.research.gate import gate_report
+from lab.research.gate_holdout import cmd_holdout as cmd_gate_holdout
 from lab.research.hypothetical import hypothetical_report
 from lab.research.improve import improvements_report
 from lab.research.moments import moments_report
@@ -398,43 +399,42 @@ def register(sub: argparse._SubParsersAction) -> None:
     )
     portfolio_holdout.add_argument("--fee-bps", type=float, default=5.0)
     portfolio_holdout.add_argument("--slippage-bps", type=float, default=5.0)
-    ensemble_holdout = cmds.add_parser(
-        "ensemble-holdout", help="run dollar-weak and nfci-easing once on the 2025+ holdout"
+    one_shots = (
+        (
+            "ensemble-holdout",
+            cmd_ensemble_holdout,
+            "run dollar-weak and nfci-easing once on the 2025+ holdout",
+        ),
+        (
+            "diversifiers-holdout",
+            cmd_diversifiers_holdout,
+            "run the three diversifier sleeves once on the 2025+ holdout",
+        ),
+        (
+            "ensemble-three-holdout",
+            cmd_ensemble_three_holdout,
+            "run the four third-batch joiners once on the 2025+ holdout",
+        ),
+        (
+            "altcoins-holdout",
+            cmd_altcoins_holdout,
+            "run sol-trend and its ensemble once on the 2025+ holdout",
+        ),
+        (
+            "gate-holdout",
+            cmd_gate_holdout,
+            "run gate-trailing once on the 2025+ holdout as a risk reducer",
+        ),
+        (
+            "short-trend-holdout",
+            cmd_short_trend_holdout,
+            "run the short-side trend rule once on the 2025+ holdout",
+        ),
+        ("band-holdout", cmd_band_holdout, "run the no-trade band once on the 2025+ holdout"),
     )
-    ensemble_holdout.set_defaults(func=cmd_ensemble_holdout)
-    ensemble_holdout.add_argument(
-        "--confirm-one-shot", action="store_true", help="acknowledge it can be run only once"
-    )
-    diversifiers_holdout = cmds.add_parser(
-        "diversifiers-holdout", help="run the three diversifier sleeves once on the 2025+ holdout"
-    )
-    diversifiers_holdout.set_defaults(func=cmd_diversifiers_holdout)
-    diversifiers_holdout.add_argument(
-        "--confirm-one-shot", action="store_true", help="acknowledge it can be run only once"
-    )
-    ensemble_three_holdout = cmds.add_parser(
-        "ensemble-three-holdout", help="run the four third-batch joiners once on the 2025+ holdout"
-    )
-    ensemble_three_holdout.set_defaults(func=cmd_ensemble_three_holdout)
-    ensemble_three_holdout.add_argument(
-        "--confirm-one-shot", action="store_true", help="acknowledge it can be run only once"
-    )
-    altcoins_holdout = cmds.add_parser(
-        "altcoins-holdout", help="run sol-trend and its ensemble once on the 2025+ holdout"
-    )
-    altcoins_holdout.set_defaults(func=cmd_altcoins_holdout)
-    altcoins_holdout.add_argument(
-        "--confirm-one-shot", action="store_true", help="acknowledge it can be run only once"
-    )
-    short_trend_holdout = cmds.add_parser(
-        "short-trend-holdout", help="run the short-side trend rule once on the 2025+ holdout"
-    )
-    short_trend_holdout.set_defaults(func=cmd_short_trend_holdout)
-    short_trend_holdout.add_argument(
-        "--confirm-one-shot", action="store_true", help="acknowledge it can be run only once"
-    )
-    band_holdout = cmds.add_parser("band-holdout", help="run the no-trade band once on the 2025+ holdout")
-    band_holdout.set_defaults(func=cmd_band_holdout)
-    band_holdout.add_argument(
-        "--confirm-one-shot", action="store_true", help="acknowledge it can be run only once"
-    )
+    for name, func, help_text in one_shots:
+        one_shot = cmds.add_parser(name, help=help_text)
+        one_shot.set_defaults(func=func)
+        one_shot.add_argument(
+            "--confirm-one-shot", action="store_true", help="acknowledge it can be run only once"
+        )

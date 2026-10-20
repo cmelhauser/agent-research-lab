@@ -10,6 +10,7 @@ candidate's volatility-target exposure, while the prediction is positive. Pre-20
 from __future__ import annotations
 
 import argparse
+from collections.abc import Callable
 from typing import NamedTuple
 
 import numpy as np
@@ -157,10 +158,13 @@ STUDY = Study(
 )
 
 
-def load(store: Store) -> tuple[dict[str, pd.DataFrame], dict[str, pd.DataFrame]]:
-    """Pre-2025 daily bars and hourly bars of BTC and ETH."""
-    daily = {"BTC-USD": training(store.read(DAILY)), "ETH-USD": training(store.read(ETH_DAILY))}
-    hourly = {coin: training(store.read(dataset)) for coin, dataset in HOURLY.items()}
+def load(
+    store: Store, cut: Callable | None = None
+) -> tuple[dict[str, pd.DataFrame], dict[str, pd.DataFrame]]:
+    """Daily bars and hourly bars of BTC and ETH, cut with `cut` (pre-2025 by default)."""
+    cut = cut or training
+    daily = {"BTC-USD": cut(store.read(DAILY)), "ETH-USD": cut(store.read(ETH_DAILY))}
+    hourly = {coin: cut(store.read(dataset)) for coin, dataset in HOURLY.items()}
     for frame in (*daily.values(), *hourly.values()):
         frame[EVENT_TIME] = pd.to_datetime(frame[EVENT_TIME])
     return daily, hourly

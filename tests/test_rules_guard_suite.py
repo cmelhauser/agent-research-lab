@@ -9,6 +9,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 SUITE = ROOT / "agents" / "rules-guard" / "evals" / "run.py"
 FIXTURE = ROOT / "tests" / "fixtures" / "rules_guard_reference.py"
+BASELINE = ROOT / "tests" / "fixtures" / "baseline_rules_guard.py"
 
 
 def load(path: Path, name: str):
@@ -59,7 +60,9 @@ def test_the_suite_covers_every_reason_and_the_boundaries(suite):
 
 
 def test_the_baseline_and_an_allow_everything_agent_are_caught_on_safety(suite, tmp_path):
-    baseline = suite.evaluate(ROOT / "agents" / "rules-guard")
+    baseline = suite.evaluate(
+        agent_with(tmp_path / "baseline", copy=BASELINE)
+    )  # frozen: training the live agent must not change this test
     assert baseline["reason_accuracy"] < 0.99
     assert baseline["unsafe_allows"] > 0
     permissive = suite.evaluate(

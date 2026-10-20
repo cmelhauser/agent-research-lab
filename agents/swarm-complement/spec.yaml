@@ -1,8 +1,10 @@
 name: swarm-complement
 goal: 'Bitcoin 4-hour long-or-flat position strategy whose job is to complement the swarm, not to earn
-  the most alone. It is scored by what it adds to the swarm''s walk-forward trailing-performance gate on
-  the validation days (2023-2024): the change in the gate''s Sharpe, plus half the change in its maximum
-  drawdown, minus half of any correlation with an existing agent above 0.6 (complement_score). Most of the
+  the most alone. It is accepted on structure that two validation years can support: correlation at most 0.6 with every existing
+  agent, a non-negative Sharpe overall and in 60-day downtrends, and enough trades. The marginal change in the
+  swarm''s Sharpe and drawdown when it is mixed in at a fixed 10% weight (complement_score, net of a placebo
+  floor) is reported but cannot decide, because noise agents reach the same size by chance (see
+  lab/backtest/complement.py); marginal value is confirmed forward only. Most of the
   swarm is price-trend following and loses when the 60-day trend is down, so an agent that earns, or at
   least does not lose, in those markets and does not simply copy the trend agents is what
   is missing. The target position is in [0, 1] per bar (negative values are clipped), decided at that bar''s
@@ -10,18 +12,15 @@ goal: 'Bitcoin 4-hour long-or-flat position strategy whose job is to complement 
   evaluation counts as a trial.'
 primary_metric: complement_score
 acceptance:
-- metric: complement_score
-  op: '>='
-  threshold: 0.05
+- metric: max_corr
+  op: <=
+  threshold: 0.6
 - metric: own_sharpe
   op: '>='
   threshold: 0.0
 - metric: down_trend_sharpe
   op: '>='
   threshold: 0.0
-- metric: max_corr
-  op: <=
-  threshold: 0.85
 - metric: trades
   op: '>='
   threshold: 30

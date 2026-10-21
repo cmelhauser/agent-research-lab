@@ -13,6 +13,7 @@ from decimal import Decimal
 TOL = 1e-6
 LOW_CAP = frozenset({"DOGE", "SHIB"})
 QUOTES = ("USDT", "USDC", "USD")
+_SYMBOL = re.compile(r"[A-Za-z0-9]+(?:[-/_][A-Za-z0-9]+)*", re.ASCII)
 _SPLIT = re.compile(r"[-/_]")
 
 
@@ -44,20 +45,18 @@ def _finite(value: object) -> float:
     return result
 
 
-def _asset(symbol: str) -> str:
-    """Base asset of a symbol spelling: 'doge/usd', 'Doge_USDC', 'DOGEUSDT' -> 'DOGE'."""
-    text = symbol.strip().upper()
-    parts = _SPLIT.split(text)
-    if len(parts) > 1 and parts[0]:
-        return parts[0].strip()
+def _asset(symbol: object) -> str | None:
+    """Base asset of a well-formed symbol ('doge/usd', 'DOGEUSDT-PERP' -> 'DOGE'); None if malformed."""
+    if not isinstance(symbol, str):
+        return None
+    text = symbol.strip(" ")
+    if _SYMBOL.fullmatch(text) is None:
+        return None
+    base = _SPLIT.split(text.upper())[0]
     for quote in QUOTES:
-        if text.endswith(quote) and len(text) > len(quote):
-            return text[: -len(quote)]
-    return text
-
-
-def _valid_symbol(symbol: object) -> bool:
-    return isinstance(symbol, str) and bool(_asset(symbol))
+        if base.endswith(quote) and len(base) > len(quote):
+            return base[: -len(quote)]
+    return base
 
 
 def _holdings(positions: object) -> dict:
@@ -66,12 +65,12 @@ def _holdings(positions: object) -> dict:
         raise UnreadableError("positions")
     held: dict = {}
     for key, value in positions.items():
-        if not isinstance(key, str):
+        asset = _asset(key)
+        if asset is None:
             raise UnreadableError("position symbol")
         amount = _finite(value)
         if amount < 0:
             raise UnreadableError("negative position")
-        asset = _asset(key)
         held[asset] = held.get(asset, 0.0) + amount
     return held
 
@@ -150,8 +149,8 @@ def _decide(rules: object, state: object, order: object) -> dict:
     if not isinstance(order, dict):
         return _result(False, "invalid_order")
     side = order.get("side")
-    symbol = order.get("symbol")
-    if not isinstance(side, str) or side.strip().lower() not in ("buy", "sell") or not _valid_symbol(symbol):
+    asset = _asset(order.get("symbol"))
+    if not isinstance(side, str) or side.strip().lower() not in ("buy", "sell") or asset is None:
         return _result(False, "invalid_order")
     try:
         notional = _finite(order.get("notional"))
@@ -160,7 +159,6 @@ def _decide(rules: object, state: object, order: object) -> dict:
     if notional <= 0:
         return _result(False, "invalid_order")
 
-    asset = _asset(symbol)  # type: ignore[arg-type]
     if side.strip().lower() == "sell":
         return _check_sell(state, asset, notional)
     return _check_buy(rules, state, asset, notional)

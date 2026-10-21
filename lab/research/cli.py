@@ -17,6 +17,7 @@ from lab.research.allocator import allocator_report
 from lab.research.altcoins import altcoins_report
 from lab.research.altcoins_holdout import cmd_holdout as cmd_altcoins_holdout
 from lab.research.analog import analog_report
+from lab.research.attempt import attempt_report
 from lab.research.band import band_report
 from lab.research.band import cmd_holdout as cmd_band_holdout
 from lab.research.banking import banking_report
@@ -252,6 +253,7 @@ REPORTS: dict[str, Callable[[Store, argparse.Namespace], str]] = {
     "p6": p6_report,
     "p8": p8_report,
     "complement-forward": complement_forward_report,
+    "attempt": attempt_report,
     "gate-forward": gate_forward_report,
     "gate-prop": gate_prop_report,
     "variants": variants_report,
@@ -295,6 +297,7 @@ NAMES = {
     "p6": "p6-sizing",
     "p8": "p8-press",
     "complement-forward": "complement-forward",
+    "attempt": "attempt",
     "gate-forward": "gate-forward",
     "gate-prop": "gate-prop",
     "variants": "swarm-variants",
@@ -385,6 +388,10 @@ def register(sub: argparse._SubParsersAction) -> None:
         (
             "complement-forward",
             "descriptive: the frozen swarm-complement strategy on the days after the holdout",
+        ),
+        (
+            "attempt",
+            "pre-registered: stage policies, regime-timed starts and bootstrap intervals for a prop attempt",
         ),
         ("p8", "pre-registered: pressing the size back to 1.0 while the account is ahead"),
         ("strc", "pre-registered simulation: banking into STRC instead of cash"),

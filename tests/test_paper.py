@@ -430,3 +430,12 @@ def test_the_shadow_report_can_be_printed_on_its_own(shadow_world, capsys):
     root, _, _, _ = shadow_world
     assert lab(root, "paper", "report", "--account", "shadow") == EXIT_OK
     assert capsys.readouterr().out.count("Not enough days") == 1
+
+
+def test_expected_path_books_the_newest_closed_bar_for_the_day_after():
+    days = pd.date_range("2026-10-15", periods=3, freq="D", tz="UTC")
+    path = report.expected_path(pd.Series([0.10, -0.10, 0.05], index=days))
+    assert path.iloc[0] == 1.0
+    assert path.loc[days[2]] == pytest.approx(1.1 * 0.9)
+    assert path.loc[days[2] + pd.Timedelta(days=1)] == pytest.approx(1.1 * 0.9 * 1.05)
+    assert len(report.expected_path(pd.Series([], index=days[:0], dtype=float))) == 0

@@ -68,7 +68,7 @@ fail-under = 10.0
 # Frozen agent baselines and swarm clones intentionally duplicate their originals. Ruff still lints them.
 # The evals/run.py scorers are hash-locked (changing one invalidates its agent's eval lock and must be
 # re-locked with a note), so they are checked by ruff only; the baselines and clones are frozen copies.
-ignore-paths = ["tests/fixtures/hello-agent/.*", "tests/fixtures/baseline_read_report.py", "tests/fixtures/baseline_check_dataset.py", "tests/fixtures/baseline_write_tests.py", "tests/fixtures/baseline_audit_ledger.py", "tests/fixtures/baseline_repair.py", "tests/fixtures/baseline_synth.py", "tests/fixtures/baseline_extract.py", "agents/ict-bot-.*", "agents/[^/]+/evals/run\\.py", "agents/test-writer/dev/check.py", "agents/[^/]+-v[0-9]+/.*"]
+ignore-paths = ["tests/fixtures/hello-agent/.*", "tests/fixtures/baseline_read_report.py", "tests/fixtures/baseline_check_dataset.py", "tests/fixtures/baseline_write_tests.py", "tests/fixtures/baseline_audit_ledger.py", "tests/fixtures/baseline_repair.py", "tests/fixtures/baseline_synth.py", "tests/fixtures/baseline_rules_guard_v2.py", "tests/fixtures/baseline_extract.py", "agents/ict-bot-.*", "agents/[^/]+/evals/run\\.py", "agents/test-writer/dev/check.py", "agents/[^/]+-v[0-9]+/.*"]
 py-version = "3.12"
 
 [tool.pylint.format]

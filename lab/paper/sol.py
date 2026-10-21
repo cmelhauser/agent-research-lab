@@ -20,7 +20,7 @@ from lab.backtest.engine import Costs
 from lab.data.http import HttpClient
 from lab.data.store import EVENT_TIME, Store
 from lab.paper.broker import rebalance
-from lab.paper.report import DRIFT_LIMIT, tracking_gaps
+from lab.paper.report import DRIFT_LIMIT, expected_path, tracking_gaps
 from lab.paper.runner import (
     START_EQUITY,
     Result,
@@ -81,7 +81,7 @@ def gaps_to_backtest(store: Store, costs: Costs, state: State, equity: pd.DataFr
     frame[EVENT_TIME] = pd.to_datetime(frame[EVENT_TIME])
     returns = run_leg(frame, ensemble_rule, costs).returns
     after = returns[returns.index >= equity["day"].iloc[0]]
-    expected = (1.0 + after).cumprod().shift(1, fill_value=1.0) * state.start_equity
+    expected = expected_path(after) * state.start_equity
     expected.index = expected.index.normalize()
     return tracking_gaps(equity, expected)
 

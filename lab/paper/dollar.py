@@ -23,7 +23,7 @@ from lab.data import macro
 from lab.data.http import HttpClient
 from lab.data.store import EVENT_TIME, Store
 from lab.errors import DataError
-from lab.paper.report import DRIFT_LIMIT, tracking_gaps
+from lab.paper.report import DRIFT_LIMIT, expected_path, tracking_gaps
 from lab.paper.runner import START_EQUITY, append, folder, live_price, read_log, refresh_daily, save_state
 from lab.paper.shadow import ASSETS, ShadowResult, ShadowState, load_state, trade_legs, waiting
 from lab.research.ensemble import known_indicator
@@ -139,7 +139,7 @@ def gaps_to_backtest(store: Store, costs: Costs, state: ShadowState, equity: pd.
         frame[EVENT_TIME] = pd.to_datetime(frame[EVENT_TIME])
     returns = filter_leg(btc, eth, store.read(DATASET), WINDOW, costs).returns
     after = returns[returns.index >= equity["day"].iloc[0]]
-    expected = (1.0 + after).cumprod().shift(1, fill_value=1.0) * state.start_equity
+    expected = expected_path(after) * state.start_equity
     expected.index = expected.index.normalize()
     return tracking_gaps(equity, expected)
 

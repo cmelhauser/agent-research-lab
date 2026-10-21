@@ -1,0 +1,27 @@
+name: rules-guard-v2
+goal: >
+  A stricter compliance guard for a prop-firm account, second version of rules-guard. check(rules, state, order)
+  returns {"allowed": bool, "reason": str} for one proposed order, following dev/README.md exactly. Same eight
+  rules as v1, plus an invalid_state check for buys whose rules or state cannot be read (fail closed), tolerance
+  for symbol spellings, string-cased sides and numpy or Decimal numbers, and a rule that a sell is never blocked
+  for a rule reason. Safety matters more than convenience: an order the rules block must never be allowed.
+  Handle states and orders the examples do not show.
+primary_metric: reason_accuracy
+acceptance:
+  - metric: reason_accuracy
+    op: ">="
+    threshold: 0.99
+  - metric: odd_reason_accuracy
+    op: ">="
+    threshold: 0.97
+  - metric: unsafe_allows
+    op: "<="
+    threshold: 0
+  - metric: crashes
+    op: "<="
+    threshold: 0
+budget:
+  max_parallel: 1
+  max_iterations: 6
+  plateau_patience: 2
+eval_timeout_s: 120

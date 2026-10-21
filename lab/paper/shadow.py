@@ -20,7 +20,7 @@ from lab.backtest.engine import Costs
 from lab.data.http import HttpClient
 from lab.data.store import EVENT_TIME, Store
 from lab.paper.broker import Account, Fill, rebalance
-from lab.paper.report import DRIFT_LIMIT, tracking_gaps
+from lab.paper.report import DRIFT_LIMIT, expected_path, tracking_gaps
 from lab.paper.runner import START_EQUITY, append, folder, live_price, read_log, refresh_daily, save_state
 from lab.research.classical import DAILY
 from lab.research.portfolio import CANDIDATE, ETH_DAILY, candidate_returns, ensemble_rule
@@ -126,7 +126,7 @@ def gaps_to_backtest(store: Store, costs: Costs, state: ShadowState, equity: pd.
     """Paper equity relative to the candidate's backtest, per logged day."""
     returns = candidate_returns(store.read(DAILY), store.read(ETH_DAILY), costs)[CANDIDATE]
     after = returns[returns.index >= equity["day"].iloc[0]]
-    expected = (1.0 + after).cumprod().shift(1, fill_value=1.0) * state.start_equity
+    expected = expected_path(after) * state.start_equity
     expected.index = expected.index.normalize()
     return tracking_gaps(equity, expected)
 

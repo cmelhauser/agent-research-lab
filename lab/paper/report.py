@@ -16,12 +16,26 @@ from lab.research.report import markdown_table
 DRIFT_LIMIT = 0.02  # a gap of two percentage points between paper and backtest equity is flagged
 
 
+def expected_path(after: pd.Series) -> pd.Series:
+    """Backtested equity per $1 at the start of each day, plus the start of the day after the last bar.
+
+    A paper row is logged near the start of its day, before that day's own return. The day after the newest
+    closed bar has no bar yet, but the paper account has already earned that bar's return, so the path
+    must include it.
+    """
+    grown = (1.0 + after).cumprod()
+    path = grown.shift(1, fill_value=1.0)
+    if len(grown):
+        path.loc[grown.index[-1] + pd.Timedelta(days=1)] = grown.iloc[-1]
+    return path
+
+
 def backtest_equity(frame: pd.DataFrame, costs: Costs, start: pd.Timestamp, rule: str) -> pd.Series:
     """The rule's backtested equity per $1 on each day from `start`, before that day's own return."""
     bars = frame.sort_values(EVENT_TIME).reset_index(drop=True)
     returns = backtest(bars, rules(bars["close"])[rule], costs).returns
     after = returns[returns.index >= start]
-    return (1.0 + after).cumprod().shift(1, fill_value=1.0)
+    return expected_path(after)
 
 
 def tracking_gaps(equity: pd.DataFrame, expected: pd.Series) -> np.ndarray:

@@ -1,0 +1,2 @@
+{"actor": "user", "env": "local", "parent": "rules-guard", "ts": "2026-10-21T10:04:01.474031+00:00", "type": "registered"}
+{"actor": "user", "env": "local", "note": "inherited from rules-guard", "previous": null, "sha256": "74e00c2e7d797272c3064611a7e31950829a81cb8679d289d6e4f44a67f82636", "ts": "2026-10-21T10:04:01.480223+00:00", "type": "evals_locked"}

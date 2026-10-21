@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Purpose
 
-A testbed for training agents by iteration (the idea and inspiration come primarily from bvanhou; see `NOTICE`; MIT-licensed, see `LICENSE`): improving their prompts, skills, tools and configs against fixed acceptance criteria. No model weights are trained. The trading side began with ICT bots (they failed their bars) and now runs four simulated paper accounts of trend rules; since 2026-10-18 the end goal is funded prop-firm accounts. Design and milestones are in `docs/PLAN.md`; the prop-firm track is in `docs/PLAN-prop.md`. Research notes that later milestones depend on are in `docs/research/`:
+A testbed for training agents by iteration (the idea and inspiration come primarily from bvanhou; see `NOTICE`; MIT-licensed, see `LICENSE`): improving their prompts, skills, tools and configs against fixed acceptance criteria. No model weights are trained. The trading side began with ICT bots (they failed their bars) and now runs four simulated paper accounts of trend rules; since 2026-10-18 the end goal is funded prop-firm accounts. Design and milestones are in `docs/PLAN.md`; the prop-firm track is in `docs/PLAN-prop.md` (paused); the own-capital pilot is in `docs/PLAN-pilot-own-capital.md`. Research notes that later milestones depend on are in `docs/research/`:
 - `claude-code-orchestration.md`
 - `data-sources.md`
 - `quant-validation.md`: overfitting formulas and look-ahead guardrails.

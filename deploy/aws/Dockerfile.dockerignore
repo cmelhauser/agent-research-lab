@@ -1,0 +1,10 @@
+.git
+.venv
+data
+paper
+docs
+tests
+agents/*/runs
+agents/*/evals
+agents/*/ledger.jsonl
+**/__pycache__

@@ -42,17 +42,17 @@ def number(value) -> float | None:
 def asset(symbol) -> str | None:
     """The upper-case base asset of a symbol, or None unless it is well formed.
 
-    Well formed: letters and digits in parts joined by single `-`, `/` or `_` (no spaces, no empty part).
+    Well formed: letters and digits in parts joined by single `-`, `/` or `_` (nothing else, no empty part).
     The base is the first part, minus a trailing USDT, USDC or USD when something is left
     (DOGE-USDT, doge/usd, DOGEUSDT and DOGEUSDT-PERP all give DOGE).
     """
     if not isinstance(symbol, str):
         return None
-    text = symbol.strip().upper()
+    text = symbol.strip(" ")
     parts = re.split(r"[-/_]", text)
     if not all(part.isascii() and part.isalnum() for part in parts):
         return None
-    base = parts[0]
+    base = parts[0].upper()
     for quote in QUOTES:
         if base.endswith(quote) and len(base) > len(quote):
             return base[: -len(quote)]
@@ -285,7 +285,11 @@ STATE_ODDITIES = (
     lambda st, rng: _with(st, initial_balance=str(st["initial_balance"])),
     lambda st, rng: _drop(st, "positions"),
     lambda st, rng: _with(
-        st, positions={**st["positions"], str(rng.choice(["/DOGE", "DOGE USDT", "-SHIB-USDT"])): 4_900.0}
+        st,
+        positions={
+            **st["positions"],
+            str(rng.choice(["/DOGE", "DOGE USDT", "-SHIB-USDT", "DOGE-USDT\n", "dog\u0131-usdt"])): 4_900.0,
+        },
     ),
 )
 ORDER_ODDITIES = (
@@ -304,6 +308,18 @@ ORDER_ODDITIES = (
     },
     lambda od, rng: {**od, "symbol": str(rng.choice(["DOGE USDT", "doge\tusd", "DO GE-USDT", "DOGE-US DT"]))},
     lambda od, rng: {**od, "symbol": str(rng.choice(["DOGEUSDT-PERP", "doge_usd_perp", "SHIB/USDC/X"]))},
+    lambda od, rng: {
+        **od,
+        "symbol": str(rng.choice(["DOGE-USDT\n", "\tdoge-usdt", "DOGE-USDT\xa0", "\r\nSHIB/USD"])),
+    },
+    lambda od, rng: {
+        **od,
+        "symbol": str(
+            rng.choice(
+                ["dog\u0131-usdt", "\u017fhib-usdt", "\uff24\uff2f\uff27\uff25-USDT", "DOGE-USDT\u200b"]
+            )
+        ),
+    },
 )
 
 

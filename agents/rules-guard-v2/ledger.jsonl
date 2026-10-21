@@ -6,3 +6,4 @@
 {"actor": "user", "base_sha": "39eeb27", "budget": {"max_iterations": 6, "max_parallel": 1, "min_delta": 1e-09, "plateau_patience": 2}, "env": "local", "run_id": "7c13e07c", "ts": "2026-10-21T10:16:41.271559+00:00", "type": "train_started"}
 {"actor": "evaluator", "env": "local", "evals_sha256": "7102f8199761d6de7e1d35b9e6af15fccc7315ea0f683431d60785cfa4eae211", "git_sha": "f561e71", "passed": true, "primary": 1.0, "scorecard": "runs/2026-10-21T103412Z-d3b817db-eval.json", "trial": 2, "ts": "2026-10-21T10:34:12.378446+00:00", "type": "eval"}
 {"actor": "evaluator", "detail": "acceptance criteria passed", "env": "local", "status": "candidate", "ts": "2026-10-21T10:34:12.391298+00:00", "type": "status"}
+{"actor": "user", "env": "local", "reason": "passed", "rounds": 1, "run_id": "7c13e07c", "ts": "2026-10-21T14:04:44.201225+00:00", "type": "train_finished"}

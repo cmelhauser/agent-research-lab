@@ -163,13 +163,17 @@ def place_all(
     run: Run, status: pilot.Status, orders: list[pilot.Order], book: dict[str, float], today: str
 ) -> list[dict]:
     """Apply the hard limits to each order and place what is left; every outcome is logged."""
-    past = executions(run.root)
+    past = [
+        r for r in executions(run.root) if not r["dry"]
+    ]  # a dry run never blocks, or counts toward, a live one
     done = {r["client_id"] for r in past}
     spent = sum(r["notional"] for r in past if r["date"] == today and r["status"] == "placed")
     records = []
     for order in orders:
-        client_id = f"{today}-{order.product}-{order.side}"
-        notional, why = allowance(run, status, order, client_id in done, spent)
+        client_id = client_id_for(run, order, book, today)
+        if client_id in done:
+            continue  # already handled: an hourly run must not repeat or log the day's orders
+        notional, why = allowance(run, status, order, spent)
         record = {
             "date": today,
             "time": pd.Timestamp(run.now).isoformat(),
@@ -197,10 +201,15 @@ def place_one(run: Run, order: pilot.Order, record: dict, book: dict[str, float]
     return {"status": "placed" if placed.accepted else "rejected", "message": placed.message, "limit": limit}
 
 
-def allowance(
-    run: Run, status: pilot.Status, order: pilot.Order, repeated: bool, spent: float
-) -> tuple[float, str | None]:
-    """The notional that may be placed, and why not (guard, product list, repeat, no allowance left).
+def client_id_for(run: Run, order: pilot.Order, book: dict[str, float], today: str) -> str:
+    """One id per product and side per day; a flatten gets an hourly id so an earlier sell cannot block it."""
+    if order.side == "sell" and book.get(order.product, 0.0) <= 0.0:
+        return f"{today}-{pd.Timestamp(run.now).hour:02d}-{order.product}-flat"
+    return f"{today}-{order.product}-{order.side}"
+
+
+def allowance(run: Run, status: pilot.Status, order: pilot.Order, spent: float) -> tuple[float, str | None]:
+    """The notional that may be placed, and why not (guard, product list, no allowance left).
 
     Sells are never clamped: the limits cap how fast risk is added and must never slow a flatten. A buy is cut
     to the single-order limit and to what is left of the daily total, so the book builds over a few days.
@@ -209,8 +218,6 @@ def allowance(
         return 0.0, f"the order guard blocked it ({order.reason})"
     if order.product not in run.limits.products:
         return 0.0, f"{order.product} is not on the product list"
-    if repeated:
-        return 0.0, "already handled today (same client order id)"
     if order.side == "sell":
         return order.notional, None
     room = min(run.limits.max_order * status.equity, run.limits.max_daily * status.equity - spent)

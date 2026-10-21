@@ -126,13 +126,27 @@ def test_a_normal_run_builds_the_book_in_clamped_post_only_orders(tmp_path):
     assert len(executor.executions(tmp_path)) == 2
 
 
-def test_a_second_run_the_same_day_places_nothing_twice(tmp_path):
+def test_a_second_run_the_same_day_places_nothing_twice_and_logs_nothing(tmp_path):
     broker = world(tmp_path)
     run(tmp_path, broker)
     again = run(tmp_path, broker)
-    assert {r["status"] for r in again.records} == {"refused"}
-    assert all("already handled" in r["message"] for r in again.records)
+    assert again.records == []
     assert len(broker.requests) == 2
+    assert len(executor.executions(tmp_path)) == 2
+
+
+def test_a_flatten_is_not_blocked_by_an_earlier_sell_the_same_day(tmp_path):
+    broker = holding(tmp_path)
+    first = run(tmp_path, broker, decision=decision(btc=0.0, eth=0.0, scale=1.0))
+    assert first.records[0]["client_id"].endswith("-flat")
+    assert first.records[0]["client_id"].startswith("2026-10-21-10-")
+    trim = holding(tmp_path / "t")
+    smaller = run(tmp_path / "t", trim, decision=decision(btc=0.3, eth=0.0, scale=1.0))
+    assert smaller.records[0]["client_id"] == "2026-10-21-BTC-USD-sell"  # a trim keeps the daily id
+    trim.price["BTC-USD"] = 70.0
+    flat = run(tmp_path / "t", trim)  # later the same day a stop rule trips: the flatten still goes out
+    assert flat.records[0]["client_id"].endswith("-flat")
+    assert len(trim.requests) == 2
 
 
 def test_the_daily_total_leaves_nothing_for_the_second_order(tmp_path):
@@ -220,3 +234,12 @@ def test_a_dry_run_describes_the_orders_without_sending_any(tmp_path):
     assert all(r["dry"] for r in report.records)
     assert not inner.requests
     assert pd.Timestamp(report.records[0]["time"]).tzinfo is not None
+
+
+def test_a_dry_run_never_blocks_or_counts_toward_a_live_run(tmp_path):
+    inner = world(tmp_path)
+    run(tmp_path, DryRunBroker(inner))
+    assert run(tmp_path, DryRunBroker(inner)).records  # repeating a dry run shows the orders again
+    live = run(tmp_path, inner)
+    assert {r["status"] for r in live.records} == {"placed"}
+    assert len(inner.requests) == 2

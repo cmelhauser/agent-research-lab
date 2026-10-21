@@ -1,6 +1,7 @@
 """The v2 reference solution (a frozen copy of the suite's rules), proving the suite is solvable."""
 
 import math
+import re
 
 EPS = 1e-6
 GUARD_FRACTION, ROOM_FRACTION = 0.6, 0.25
@@ -20,17 +21,23 @@ def number(value) -> float | None:
 
 
 def asset(symbol) -> str | None:
-    """The upper-case base asset of a symbol (DOGE-USDT, doge/usd and DOGEUSDT all give DOGE)."""
-    if not isinstance(symbol, str) or not symbol.strip():
+    """The upper-case base asset of a symbol, or None unless it is well formed.
+
+    Well formed: letters and digits in parts joined by single `-`, `/` or `_` (no spaces, no empty part).
+    The base is the first part, minus a trailing USDT, USDC or USD when something is left
+    (DOGE-USDT, doge/usd, DOGEUSDT and DOGEUSDT-PERP all give DOGE).
+    """
+    if not isinstance(symbol, str):
         return None
     text = symbol.strip().upper()
-    for separator in "-/_":
-        if separator in text:
-            return text.split(separator)[0] or None
+    parts = re.split(r"[-/_]", text)
+    if not all(part.isascii() and part.isalnum() for part in parts):
+        return None
+    base = parts[0]
     for quote in QUOTES:
-        if text.endswith(quote) and len(text) > len(quote):
-            return text[: -len(quote)]
-    return text
+        if base.endswith(quote) and len(base) > len(quote):
+            return base[: -len(quote)]
+    return base
 
 
 def read_positions(positions) -> dict | None:

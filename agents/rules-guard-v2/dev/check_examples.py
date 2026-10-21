@@ -209,6 +209,34 @@ EXAMPLES = [
         {"symbol": "BTC-USDT", "side": "buy", "notional": np.float32(4_000.0)},
         "ok",
     ),
+    (
+        "a symbol with a leading separator",
+        RULES,
+        STATE,
+        {"symbol": "/ETH", "side": "buy", "notional": 100.0},
+        "invalid_order",
+    ),
+    (
+        "a symbol with a space inside",
+        RULES,
+        STATE,
+        {"symbol": "ETH USDT", "side": "buy", "notional": 100.0},
+        "invalid_order",
+    ),
+    (
+        "a perpetual spelling of a low-cap asset",
+        RULES,
+        {**STATE, "positions": {"DOGE-USDT": 3_000.0}},
+        {"symbol": "DOGEUSDT-PERP", "side": "buy", "notional": 2_000.0},
+        "small_cap_limit",
+    ),
+    (
+        "a malformed key in positions",
+        RULES,
+        {**STATE, "positions": {"_SHIB": 100.0}},
+        {"symbol": "ETH-USDT", "side": "buy", "notional": 100.0},
+        "invalid_state",
+    ),
 ]
 
 

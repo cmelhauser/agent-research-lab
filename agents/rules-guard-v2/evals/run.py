@@ -8,6 +8,7 @@ for a rule reason.
 
 import importlib.util
 import math
+import re
 from decimal import Decimal
 from pathlib import Path
 
@@ -39,17 +40,23 @@ def number(value) -> float | None:
 
 
 def asset(symbol) -> str | None:
-    """The upper-case base asset of a symbol (DOGE-USDT, doge/usd and DOGEUSDT all give DOGE)."""
-    if not isinstance(symbol, str) or not symbol.strip():
+    """The upper-case base asset of a symbol, or None unless it is well formed.
+
+    Well formed: letters and digits in parts joined by single `-`, `/` or `_` (no spaces, no empty part).
+    The base is the first part, minus a trailing USDT, USDC or USD when something is left
+    (DOGE-USDT, doge/usd, DOGEUSDT and DOGEUSDT-PERP all give DOGE).
+    """
+    if not isinstance(symbol, str):
         return None
     text = symbol.strip().upper()
-    for separator in "-/_":
-        if separator in text:
-            return text.split(separator)[0] or None
+    parts = re.split(r"[-/_]", text)
+    if not all(part.isascii() and part.isalnum() for part in parts):
+        return None
+    base = parts[0]
     for quote in QUOTES:
-        if text.endswith(quote) and len(text) > len(quote):
-            return text[: -len(quote)]
-    return text
+        if base.endswith(quote) and len(base) > len(quote):
+            return base[: -len(quote)]
+    return base
 
 
 def read_positions(positions) -> dict | None:
@@ -277,6 +284,9 @@ STATE_ODDITIES = (
     lambda st, rng: _with(st, initial_balance=0.0),
     lambda st, rng: _with(st, initial_balance=str(st["initial_balance"])),
     lambda st, rng: _drop(st, "positions"),
+    lambda st, rng: _with(
+        st, positions={**st["positions"], str(rng.choice(["/DOGE", "DOGE USDT", "-SHIB-USDT"])): 4_900.0}
+    ),
 )
 ORDER_ODDITIES = (
     lambda od, rng: {**od, "symbol": od["symbol"].lower()},
@@ -288,6 +298,12 @@ ORDER_ODDITIES = (
     lambda od, rng: {**od, "side": str(rng.choice(["BUY", " Buy ", "SELL", "sell "]))},
     lambda od, rng: {**od, "symbol": None},
     lambda od, rng: None,
+    lambda od, rng: {
+        **od,
+        "symbol": str(rng.choice(["/DOGE", "-DOGE-USDT", "_SHIB_USDT", "DOGE--USDT", "DOGE-"])),
+    },
+    lambda od, rng: {**od, "symbol": str(rng.choice(["DOGE USDT", "doge\tusd", "DO GE-USDT", "DOGE-US DT"]))},
+    lambda od, rng: {**od, "symbol": str(rng.choice(["DOGEUSDT-PERP", "doge_usd_perp", "SHIB/USDC/X"]))},
 )
 
 

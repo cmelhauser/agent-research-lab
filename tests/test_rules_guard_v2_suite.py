@@ -86,3 +86,42 @@ def test_broken_agents_score_zero_without_crashing_the_suite(suite, tmp_path):
     assert wrong_shape["crashes"] == wrong_shape["cases"]
     unparsable = suite.evaluate(agent_with(tmp_path / "bad", "def check(:\n"))
     assert unparsable["crashes"] == unparsable["cases"]
+
+
+@pytest.mark.parametrize(
+    ("symbol", "base"),
+    [
+        ("DOGE-USDT", "DOGE"),
+        ("doge/usd", "DOGE"),
+        (" Doge_USDC ", "DOGE"),
+        ("DOGEUSDT-PERP", "DOGE"),
+        ("USDT", "USDT"),
+        ("/DOGE", None),
+        ("-DOGE-USDT", None),
+        ("DOGE--USDT", None),
+        ("DOGE USDT", None),
+        ("DOGE-", None),
+        ("", None),
+        (None, None),
+    ],
+)
+def test_symbol_grammar(suite, symbol, base):
+    assert suite.asset(symbol) == base
+
+
+def test_malformed_symbols_are_invalid_orders_or_unreadable_state(suite):
+    rules, state = (
+        suite.RULESETS[0],
+        {
+            "initial_balance": 100_000.0,
+            "day_start_equity": 100_000.0,
+            "equity": 100_000.0,
+            "high_water": 100_000.0,
+            "positions": {},
+            "halted": False,
+        },
+    )
+    order = {"symbol": "/DOGE", "side": "buy", "notional": 100.0}
+    assert suite.reference(rules, state, order)["reason"] == "invalid_order"
+    state = {**state, "positions": {"-DOGE-USDT": 4_900.0}}
+    assert suite.reference(rules, state, {**order, "symbol": "DOGE-USDT"})["reason"] == "invalid_state"

@@ -26,9 +26,15 @@ order = {"symbol": "ETH-USDT", "side": "buy", "notional": 5000.0}  # side is "bu
 
 Numbers: an int, float, numpy number or `Decimal` is a number; a bool, a string, `None`, NaN and infinity are not.
 
-Symbols: the base asset is what counts. `DOGE-USDT`, `doge/usd`, `Doge_USDC` and `DOGEUSDT` are all the asset DOGE
-(upper-case it; split on `-`, `/` or `_`, or strip a trailing `USDT`, `USDC` or `USD`). Positions held under different
+Symbols: the base asset is what counts. A symbol is well formed when it (after trimming surrounding spaces) is made
+of ASCII letters and digits in one or more parts joined by a single `-`, `/` or `_`; a space or other character
+anywhere, or an empty part (`/DOGE`, `-DOGE-USDT`, `DOGE--USDT`, `DOGE-`), makes it malformed. The base asset is
+the first part, upper-cased, with a trailing `USDT`, `USDC` or `USD` removed when something is left. So `DOGE-USDT`,
+`doge/usd`, `Doge_USDC`, `DOGEUSDT` and `DOGEUSDT-PERP` are all the asset DOGE. Positions held under different
 spellings of the same asset add up. The low-cap assets are DOGE and SHIB.
+
+A malformed `symbol` in an order is **invalid_order** (rule 1). A malformed key in `positions` makes the state
+unreadable (**invalid_state**, rule 3 for buys; sells too, see rule 2).
 
 ## The rules, in the order they are checked (the first one that applies decides)
 

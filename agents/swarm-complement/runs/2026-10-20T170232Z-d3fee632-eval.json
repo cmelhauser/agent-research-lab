@@ -1,0 +1,48 @@
+{
+  "agent": "swarm-complement",
+  "trial": 2,
+  "timestamp": "2026-10-20T17:02:32+00:00",
+  "git_sha": "e915640",
+  "evals_sha256": "26ac9d95590eb7af2b86b6852ee9d7c09c0bdaadd6eea2f6de245468fcb94bf3",
+  "python": "3.14.8",
+  "duration_s": 7.219,
+  "primary_metric": "complement_score",
+  "metrics": {
+    "complement_score": 0.016271748509339157,
+    "delta_sharpe": 0.057110825429580236,
+    "delta_drawdown": 0.001136638004357704,
+    "max_corr": 0.6828147918448398,
+    "own_sharpe": 2.3331391728673285,
+    "down_trend_sharpe": 3.086403711036395,
+    "exposure": 0.40359097895432366,
+    "trades": 312.0
+  },
+  "criteria": [
+    {
+      "criterion": "complement_score >= 0.05",
+      "value": 0.016271748509339157,
+      "passed": false
+    },
+    {
+      "criterion": "own_sharpe >= 0.0",
+      "value": 2.3331391728673285,
+      "passed": true
+    },
+    {
+      "criterion": "down_trend_sharpe >= 0.0",
+      "value": 3.086403711036395,
+      "passed": true
+    },
+    {
+      "criterion": "max_corr <= 0.85",
+      "value": 0.6828147918448398,
+      "passed": true
+    },
+    {
+      "criterion": "trades >= 30.0",
+      "value": 312.0,
+      "passed": true
+    }
+  ],
+  "passed": false
+}

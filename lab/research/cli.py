@@ -23,6 +23,7 @@ from lab.research.band import cmd_holdout as cmd_band_holdout
 from lab.research.banking import banking_report
 from lab.research.basket import basket_report
 from lab.research.classical import classical_report, cmd_holdout
+from lab.research.complement_forward import complement_forward_report
 from lab.research.derivs_report import derivs_confirm_report, derivs_report
 from lab.research.diversifiers import diversifiers_report
 from lab.research.diversifiers_holdout import cmd_holdout as cmd_diversifiers_holdout
@@ -252,6 +253,7 @@ REPORTS: dict[str, Callable[[Store, argparse.Namespace], str]] = {
     "band": band_report,
     "p6": p6_report,
     "p8": p8_report,
+    "complement-forward": complement_forward_report,
     "longhistory": longhistory_report,
     "attempt": attempt_report,
     "gate-forward": gate_forward_report,
@@ -296,6 +298,7 @@ NAMES = {
     "band": "no-trade-band-study",
     "p6": "p6-sizing",
     "p8": "p8-press",
+    "complement-forward": "complement-forward",
     "longhistory": "longhistory",
     "attempt": "attempt",
     "gate-forward": "gate-forward",
@@ -386,6 +389,10 @@ def register(sub: argparse._SubParsersAction) -> None:
         ("gate-prop", "descriptive: the gate and the swarm through the prop-firm challenge simulator"),
         ("gate-forward", "descriptive: the gate and its candidates on the days after the holdout"),
         ("longhistory", "pre-registered: the gate and thread parity on 17 years of multi-asset ETF trend"),
+        (
+            "complement-forward",
+            "descriptive: the frozen swarm-complement strategy on the days after the holdout",
+        ),
         (
             "attempt",
             "pre-registered: stage policies, regime-timed starts and bootstrap intervals for a prop attempt",

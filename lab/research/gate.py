@@ -212,20 +212,21 @@ def earns_trust(judged, sharpe: float, sharpe_all: float, p: float) -> bool:
     return bool((judged.verdict.qualifies or judged.risk_reducer) and sharpe > sharpe_all and p <= MAX_P)
 
 
-def load(store: Store, holdout: bool = False) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """The agent pool's returns and the state features (BTC daily bars); pre-2025 unless `holdout`."""
-    if holdout:
-        returns = agent_returns(store, cut=lambda frame: frame, end=None)
-        bars = store.read(DAILY).sort_values(EVENT_TIME)
-    else:
-        returns = agent_returns(store)
-        bars = training(store.read(DAILY)).sort_values(EVENT_TIME)
+def features_for(store: Store, returns: pd.DataFrame, holdout: bool = False) -> pd.DataFrame:
+    """The state features for a pool's returns: BTC daily bars (pre-2025 unless `holdout`), the pool's mix."""
+    bars = store.read(DAILY)
+    bars = (bars if holdout else training(bars)).sort_values(EVENT_TIME)
     close = pd.Series(
         bars["close"].astype(float).to_numpy(),
         index=pd.DatetimeIndex(pd.to_datetime(bars[EVENT_TIME], utc=True)),
     )
-    features = state_features(close.reindex(returns.index), returns.mean(axis=1))
-    return returns, features
+    return state_features(close.reindex(returns.index), returns.mean(axis=1))
+
+
+def load(store: Store, holdout: bool = False) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """The agent pool's returns and the state features (BTC daily bars); pre-2025 unless `holdout`."""
+    returns = agent_returns(store, cut=lambda frame: frame, end=None) if holdout else agent_returns(store)
+    return returns, features_for(store, returns, holdout)
 
 
 def gate_report(store: Store, _args: argparse.Namespace) -> str:

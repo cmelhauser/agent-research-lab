@@ -48,12 +48,14 @@ def known_indicator(dates: pd.DatetimeIndex, series: pd.DataFrame, flag: pd.Seri
     """`flag` (computed on the observations of `series`) as known at each bar date, using only values whose
     `available_at` is not later than the bar's start."""
     right = pd.DataFrame(
-        {AVAILABLE_AT: series[AVAILABLE_AT].to_numpy(), "flag": flag.astype(float).to_numpy()}
-    )
+        {
+            AVAILABLE_AT: series[AVAILABLE_AT].to_numpy(),
+            "described": series[EVENT_TIME].to_numpy(),
+            "flag": flag.astype(float).to_numpy(),
+        }
+    ).sort_values([AVAILABLE_AT, "described"], kind="stable")  # ties: the newest observation is last
     left = pd.DataFrame({EVENT_TIME: dates}).sort_values(EVENT_TIME)
-    merged = pd.merge_asof(
-        left, right.sort_values(AVAILABLE_AT), left_on=EVENT_TIME, right_on=AVAILABLE_AT, direction="backward"
-    )
+    merged = pd.merge_asof(left, right, left_on=EVENT_TIME, right_on=AVAILABLE_AT, direction="backward")
     return merged["flag"].fillna(0.0)
 
 

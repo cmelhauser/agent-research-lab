@@ -49,7 +49,13 @@ def synthetic_world(n=2400):
 def as_frames(closes):
     return {
         t: pd.DataFrame(
-            {EVENT_TIME: c.index, AVAILABLE_AT: c.index + pd.Timedelta(days=1), "adjclose": c.values}
+            {
+                EVENT_TIME: c.index,
+                AVAILABLE_AT: c.index + pd.Timedelta(days=1),
+                "adjclose": c.values,
+                "close": c.values,
+                "dividend": 0.0,
+            }
         )
         for t, c in closes.items()
     }

@@ -1,6 +1,7 @@
 """HTTP client: retries, backoff, throttling, and secret-safe errors."""
 
-from http.client import IncompleteRead
+import ssl
+from http.client import BadStatusLine, IncompleteRead
 from urllib.error import HTTPError, URLError
 
 import pytest
@@ -114,3 +115,16 @@ def test_user_agent_carries_the_installed_version_or_zero(monkeypatch):
 
     monkeypatch.setattr(http, "version", missing)
     assert http.package_version() == "0"
+
+
+def test_a_long_retry_after_is_capped_and_tls_and_protocol_errors_are_retried():
+    opener = FakeOpener(
+        http_error(429, {"Retry-After": "3600"}), ssl.SSLError("eof"), BadStatusLine("x"), b"ok"
+    )
+    c, sleeps = client(opener, backoff_s=1.0)
+    assert c.get("https://x.test/p") == b"ok"
+    assert sleeps == [
+        http.MAX_RETRY_AFTER_S,
+        2.0,
+        4.0,
+    ]  # the server asked for an hour; we wait a minute at most

@@ -202,8 +202,8 @@ def _record_each(root: Path, args: argparse.Namespace, source: Recording) -> int
     for item in source.items:
         try:
             _save(store, source.dataset.format(item), source.fetch(client, stamp, item), source.key)
-        except DataError as e:
-            errors.append(f"{item}: {e}")
+        except Exception as e:  # pylint: disable=broad-exception-caught
+            errors.append(f"{item}: {e!r}")  # any failure, so one bad endpoint never hides the other items
     if errors:
         raise DataError("; ".join(errors))
     return EXIT_OK
@@ -239,9 +239,9 @@ def cmd_record(root: Path, args: argparse.Namespace) -> int:
     for recorder in RECORDERS:
         try:
             recorder(root, args)
-        except DataError as e:
-            failed += 1
-            print(f"error: {recorder.__name__}: {e}", file=sys.stderr)
+        except Exception as e:  # pylint: disable=broad-exception-caught
+            failed += 1  # any failure: the later recorders still run, the loss-sensitive ones come last
+            print(f"error: {recorder.__name__}: {e!r}", file=sys.stderr)
     return EXIT_ERROR if failed else EXIT_OK
 
 

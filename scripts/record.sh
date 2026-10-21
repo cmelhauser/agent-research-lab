@@ -4,6 +4,7 @@
 # refresh of Coinbase International funding. Scheduled by launchd on the Mac
 # (scripts/install-recorder.sh). Appends to data/logs/record.log.
 set -uo pipefail
+unset LAB_DATA_DIR  # a stray export would send these snapshots to another checkout's data
 cd "$(dirname "$0")/.."
 mkdir -p data/logs
 {

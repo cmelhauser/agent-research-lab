@@ -155,8 +155,8 @@ def run_etf(
     if isinstance(decision, str):
         return waiting(decision)
     if state.last_bar == f"{decision.latest:%Y-%m-%d}":
-        state.last_decision = day
-        save_state(path, state)
+        # A holiday, or Yahoo has not posted the newest bar yet. Do not mark the day as decided: the next
+        # hourly run asks again, so a late bar is picked up on the day it arrives and not a bar later.
         return waiting("no new trading day yet")
     settle(state, decision)
     changes = rebalance_to(state, decision.targets, costs)

@@ -48,3 +48,25 @@ def test_assert_point_in_time():
     leak = ok.assign(**{AVAILABLE_AT: utc(["2026-01-01T02:00Z", "2026-01-01T01:00Z"])})
     with pytest.raises(LookAheadError, match="1 rows use data not yet available"):
         assert_point_in_time(leak, "t")
+
+
+def weekly_batch(n=60):
+    """Daily observations published together (one shared availability time), in shuffled row order."""
+    event = utc(pd.date_range("2026-01-01", periods=n, freq="D", tz="UTC"))
+    frame = pd.DataFrame({EVENT_TIME: event, AVAILABLE_AT: utc(["2026-03-15T00:00Z"] * n), "close": range(n)})
+    return frame.sample(frac=1.0, random_state=3).reset_index(drop=True)
+
+
+def test_rows_published_together_resolve_to_the_newest_observation_whatever_the_row_order():
+    decisions = pd.DataFrame({"t": pd.to_datetime(["2026-03-16T00:00Z"], utc=True)})
+    joined = asof_join(decisions, "t", weekly_batch(), "dxy")
+    assert joined["dxy_close"].iloc[0] == 59  # the newest observation, not an arbitrary one from the batch
+    assert joined["dxy_event_time"].iloc[0] == pd.Timestamp("2026-03-01", tz="UTC")
+
+
+def test_the_joined_rows_keep_the_order_of_the_decisions_that_were_given():
+    stamps = ["2026-01-01T02:30Z", "2026-01-01T00:30Z", "2026-01-01T02:00Z"]  # not in time order
+    decisions = pd.DataFrame({"t": pd.to_datetime(stamps, utc=True), "tag": ["a", "b", "c"]})
+    joined = asof_join(decisions, "t", features(), "spot")
+    assert joined["tag"].tolist() == ["a", "b", "c"]
+    assert joined["spot_close"].isna().tolist() == [False, True, False]

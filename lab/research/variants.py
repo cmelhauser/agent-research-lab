@@ -15,6 +15,7 @@ import numpy as np
 import pandas as pd
 
 from lab.backtest.metrics import annualized_sharpe, max_drawdown
+from lab.data import yahoo
 from lab.data.store import EVENT_TIME, Store
 from lab.research.classical import DAILY, PER_YEAR, cagr, sma_trend, vol_target
 from lab.research.ensemble import COSTS
@@ -170,10 +171,7 @@ def idle_cash_rows(
 ) -> list[list[object]]:
     """The gate's figures with the unused crypto capital earning the T-bill ETF, before and after 2025."""
     prices = store.read(f"yahoo/daily/{CASH}").sort_values(EVENT_TIME)
-    cash = pd.Series(
-        prices["adjclose"].astype(float).to_numpy(),
-        index=pd.DatetimeIndex(pd.to_datetime(prices[EVENT_TIME], utc=True)),
-    )
+    cash = yahoo.total_return(prices)
     daily = cash.pct_change().reindex(net.index).fillna(0.0)
     idle = (1.0 - exposure_of(weights, held)).clip(lower=0.0)
     boosted = net + idle * daily

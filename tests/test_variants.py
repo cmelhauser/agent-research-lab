@@ -117,6 +117,8 @@ def test_idle_cash_adds_the_cash_return_on_unused_capital(tmp_path):
             AVAILABLE_AT: days + pd.Timedelta(days=1),
             "symbol": "BIL",
             "adjclose": 100 * (1.0002 ** np.arange(800)),
+            "close": 100 * (1.0002 ** np.arange(800)),
+            "dividend": 0.0,
         }
     )
     store.write("yahoo/daily/BIL", bil, ["symbol", EVENT_TIME])
@@ -145,6 +147,8 @@ def test_the_report_runs_end_to_end(tmp_path, capsys, monkeypatch):
                 AVAILABLE_AT: days + pd.Timedelta(days=1),
                 "symbol": "BIL",
                 "adjclose": 100.0 + np.arange(1500) * 0.01,
+                "close": 100.0 + np.arange(1500) * 0.01,
+                "dividend": 0.0,
             }
         ),
         ["symbol", EVENT_TIME],

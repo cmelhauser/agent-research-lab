@@ -14,7 +14,7 @@
 #   FRED_API_KEY=... scripts/backfill.sh   # also macro series (the key is never printed)
 set -uo pipefail
 cd "$(dirname "$0")/.."
-LAST_MONTH="$(date -u -v-1m +%Y-%m 2>/dev/null || date -u -d 'last month' +%Y-%m)"
+LAST_MONTH="$(date -u -v-1m +%Y-%m 2>/dev/null || date -u -d "$(date -u +%Y-%m-01) -1 month" +%Y-%m)"
 # Daily archives appear a day or more after the day ends; stop two days back.
 LAST_DAY="$(date -u -v-2d +%Y-%m-%d 2>/dev/null || date -u -d '2 days ago' +%Y-%m-%d)"
 failed=0

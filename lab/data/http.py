@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import json
+import ssl
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from http.client import IncompleteRead
+from http.client import HTTPException, IncompleteRead
 from importlib.metadata import PackageNotFoundError, version
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
@@ -16,6 +17,8 @@ from lab.errors import DataError
 
 RETRY_STATUS = {429, 500, 502, 503, 504}
 ERROR_BODY_CHARS = 300
+MAX_RETRY_AFTER_S = 60.0  # a server asking for longer is not waited for; the next scheduled run tries again
+TRANSIENT = (URLError, TimeoutError, IncompleteRead, ConnectionError, HTTPException, ssl.SSLError)
 
 
 def _describe(error: Exception, params: dict | None) -> str:
@@ -79,7 +82,7 @@ class HttpClient:
             try:
                 with self.opener(request, timeout=self.timeout_s) as response:
                     return response.read()
-            except (URLError, TimeoutError, IncompleteRead, ConnectionError) as e:  # HTTPError is a URLError
+            except TRANSIENT as e:  # HTTPError is a URLError
                 delay = self._retry_delay(e, attempt)
                 if delay is None:
                     raise DataError(f"GET {url}: {_describe(e, params)}") from e
@@ -95,7 +98,7 @@ class HttpClient:
                 return None
             retry_after = error.headers.get("Retry-After", "") if error.headers else ""
             if retry_after.isdigit():
-                return float(retry_after)
+                return min(float(retry_after), MAX_RETRY_AFTER_S)
         return self.backoff_s * 2**attempt
 
     def get_json(self, url: str, params: dict | None = None, headers: dict | None = None):

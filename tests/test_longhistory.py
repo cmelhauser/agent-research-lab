@@ -28,7 +28,14 @@ def write_prices(store, n=5200):
     for i, ticker in enumerate(longhistory.TICKERS):
         close = series(seed=i, n=n).to_numpy()
         frame = pd.DataFrame(
-            {EVENT_TIME: days, AVAILABLE_AT: days + pd.Timedelta(days=1), "symbol": ticker, "adjclose": close}
+            {
+                EVENT_TIME: days,
+                AVAILABLE_AT: days + pd.Timedelta(days=1),
+                "symbol": ticker,
+                "adjclose": close,
+                "close": close,
+                "dividend": 0.0,
+            }
         )
         store.write(f"yahoo/daily/{ticker}", frame, ["symbol", EVENT_TIME])
 

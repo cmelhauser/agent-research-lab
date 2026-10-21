@@ -78,3 +78,33 @@ def test_the_command_saves_the_dataset(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(cli, "make_client", lambda: FakeClient(lambda u, p: body))
     assert lab(tmp_path, "data", "yahoo-daily", "STRC") == EXIT_OK
     assert "yahoo/daily/STRC: fetched 2 rows, 2 new" in capsys.readouterr().out
+
+
+def test_the_bar_of_a_day_still_in_progress_is_not_stored_as_a_close():
+    body = chart([100.0, 101.0, 102.0])
+    now = pd.Timestamp("2025-07-31T20:00:00Z").to_pydatetime()  # the 07-31 bar is still open
+    frame = yahoo.yahoo_daily(FakeClient(lambda u, p: body), "SPY", now)
+    assert frame[EVENT_TIME].dt.strftime("%Y-%m-%d").tolist() == ["2025-07-30"]
+
+
+def test_a_dividend_dated_past_the_last_bar_is_left_for_a_later_fetch():
+    body = chart([100.0, 99.0], dividends={str(DAY0 + 10 * DAY): {"amount": 0.4}})
+    frame = yahoo.yahoo_daily(FakeClient(lambda u, p: body), "BIL")
+    assert list(frame["dividend"]) == [0.0, 0.0]
+
+
+def test_total_return_comes_from_raw_closes_and_dividends_not_from_a_stored_adjclose():
+    event = pd.date_range("2026-01-01", periods=3, freq="D", tz="UTC")
+    stored = pd.DataFrame(
+        {
+            EVENT_TIME: event,
+            "close": [100.0, 100.0, 100.0],
+            "dividend": [0.0, 0.5, 0.0],
+            "adjclose": [100.0, 99.5, 99.5],
+        }
+    )
+    level = yahoo.total_return(stored)
+    assert level.iloc[-1] == pytest.approx(
+        100.5
+    )  # the dividend is credited; the splice in adjclose is ignored
+    assert level.pct_change().iloc[1] == pytest.approx(0.005)

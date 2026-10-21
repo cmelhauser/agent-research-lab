@@ -1,5 +1,7 @@
 # Pilot plan: the swarm with the owner's own capital
 
+**Amended 2026-10-21 (later that day):** the owner will fund the pilot with **$250 in USDC**; the sizer is **on** by default so the live book is the one a prop account would accept; and the owner wants API execution from their cloud, with an improvement loop linked to the lab. See `docs/PLAN-pilot-execution.md`, which changes section 4 (manual orders become phases: read-only key, dry run, live) once the owner approves it. The tools in section 8 exist (`lab paper orders|fill|pilot|alerts`).
+
 Written 2026-10-21 at the owner's request, after the review of the swarm's hindcast and the prop simulations. This is a plan for the owner to act on and **to approve or change**; it is not financial advice, and it does not tell the owner how much to invest. Every figure marked **[owner sets]** has a default only so that the plan can be read end to end. Nothing in it is automated: no order is placed by the lab, no exchange key is held by the lab, no money moves until the owner approves this plan in writing.
 
 The prop-firm track (`docs/MONEY-PLAN.md`, `docs/PLAN-pilot.md`) stays paused. Section 9 says when to revisit it.
@@ -124,4 +126,4 @@ Each is small, tested to the lab's 100% coverage bar, and reviewed before use.
 2. Swarm or `gate-trailing` as the default (decided at G2, with the forward numbers).
 3. Whether to build the four tools in section 8.
 4. The drawdown stop level (default 20%) and the profit-banking share (default 25%).
-5. Whether the sizer stays off for own capital (default off).
+5. ~~Whether the sizer stays off for own capital~~ Decided 2026-10-21: the sizer stays **on** so the pilot trades the same book a prop account would (`--unscaled` leaves it out).

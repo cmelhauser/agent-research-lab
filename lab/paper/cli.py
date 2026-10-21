@@ -4,15 +4,17 @@ from __future__ import annotations
 
 import argparse
 import os
+from datetime import datetime
 from pathlib import Path
+from typing import NamedTuple
 
 import pandas as pd
 
 from lab.backtest.engine import Costs
 from lab.data.cli import make_client, now, store_for
-from lab.errors import DataError
+from lab.errors import DataError, LabError
 from lab.exit_codes import EXIT_NOT_PASSED, EXIT_OK
-from lab.paper import challenge, dollar, etf, report, runner, shadow, sol, swarm
+from lab.paper import challenge, dollar, etf, pilot, report, runner, shadow, sol, swarm
 from lab.research.strc import STRC_DATASET, watch_text
 
 EXIT_WAITING = EXIT_NOT_PASSED  # the run could not decide (a data error); benign waits exit 0
@@ -162,6 +164,90 @@ def cmd_report(root: Path, args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+class PilotView(NamedTuple):
+    """Everything the pilot commands read: the events, closes, live status, swarm decisions and the moment."""
+
+    events: list[dict]
+    closes: pd.DataFrame
+    status: pilot.Status
+    decisions: list[dict]
+    moment: datetime
+
+
+def pilot_view(root: Path, args: argparse.Namespace) -> PilotView:
+    """Load the pilot's fills, the stored daily closes and live prices."""
+    events = pilot.events_of(root)
+    if not events:
+        raise LabError("the pilot has no events yet: record the deposit with `lab paper fill --deposit USD`")
+    store, client, moment = store_for(root, args), make_client(), now()
+    closes = pilot.daily_closes({p: store.read(d) for p, d in pilot.PRODUCTS.items()})
+    prices = {p: runner.live_price(client, p) for p in pilot.PRODUCTS}
+    status = pilot.status_of(events, closes, prices, pd.Timestamp(moment).tz_convert("UTC").normalize())
+    decisions = runner.read_log(runner.folder(root, swarm.RULE), "decisions.jsonl")
+    return PilotView(events, closes, status, decisions, moment)
+
+
+def cmd_orders(root: Path, args: argparse.Namespace) -> int:
+    """Print today's pilot order sheet: what to buy or sell by hand, each order run through the guard."""
+    view = pilot_view(root, args)
+    book, decision = pilot.book_for(root, not args.unscaled)
+    orders = pilot.order_sheet(view.status, book, pilot.load_guard(root / args.guard))
+    today = f"{pd.Timestamp(view.moment).tz_convert('UTC'):%Y-%m-%d}"
+    print(pilot.orders_text(view.status, orders, decision, today))
+    return EXIT_OK
+
+
+def cmd_fill(root: Path, args: argparse.Namespace) -> int:
+    """Record a deposit, a withdrawal or one real fill in the pilot log (append-only)."""
+    moment = args.time or pd.Timestamp(now()).tz_convert("UTC").isoformat()
+    if args.deposit or args.withdraw:
+        kind, usd = ("deposit", args.deposit) if args.deposit else ("withdrawal", args.withdraw)
+        event = {"kind": kind, "time": moment, "usd": usd}
+    elif None in (args.product, args.side, args.qty, args.price):
+        raise LabError("fill: give --product, --side, --qty and --price (or --deposit / --withdraw)")
+    else:
+        event = {
+            "kind": "fill",
+            "time": moment,
+            "product": args.product,
+            "side": args.side,
+            "qty": args.qty,
+            "price": args.price,
+            "fee": args.fee,
+            "ref": args.ref,
+        }
+    print("recorded:", pilot.record(root, event))
+    return EXIT_OK
+
+
+def cmd_pilot(root: Path, args: argparse.Namespace) -> int:
+    """Print the pilot account: equity, profit, drawdown, tracking against the model and realised cost."""
+    view = pilot_view(root, args)
+    print(
+        pilot.pilot_text(
+            view.status, view.events, pilot.tracking_gap(view.events, view.closes, view.decisions)
+        )
+    )
+    return EXIT_OK
+
+
+def cmd_alerts(root: Path, args: argparse.Namespace) -> int:
+    """Check the plan's stop rules. Exit 1 when a stop rule is tripped (go flat); review alerts only print."""
+    view = pilot_view(root, args)
+    book, _ = pilot.book_for(root)
+    orders = pilot.order_sheet(view.status, book, pilot.load_guard(root / args.guard))
+    extras = (
+        pilot.data_is_stale(view.closes, view.decisions, view.moment),
+        pilot.idle_too_long(view.events, orders, view.moment),
+    )
+    found = pilot.alerts_of(view.status, pilot.tracking_gap(view.events, view.closes, view.decisions), extras)
+    for alert in found:
+        print(f"{alert.level.upper()} {alert.rule}: {alert.message}")
+    if not found:
+        print("pilot alerts: all clear")
+    return EXIT_NOT_PASSED if any(a.level == "stop" for a in found) else EXIT_OK
+
+
 def cmd_challenge(root: Path, args: argparse.Namespace) -> int:
     """Print the mock-evaluation view: each account's logged equity through the decision sub-family."""
     chosen = list(challenge.ACCOUNTS) if args.account == "all" else [args.account]
@@ -208,3 +294,29 @@ def register(sub: argparse._SubParsersAction) -> None:
         )
         p.add_argument("--fee-bps", type=float, default=5.0)
         p.add_argument("--slippage-bps", type=float, default=5.0)
+
+    for name, func, help_text in (
+        ("orders", cmd_orders, "the pilot's order sheet: what to place by hand today (no orders are sent)"),
+        ("pilot", cmd_pilot, "the own-capital pilot account: equity, drawdown, tracking and realised cost"),
+        ("alerts", cmd_alerts, "the pilot's stop rules; exit 1 when one says go flat"),
+    ):
+        p = cmds.add_parser(name, help=help_text)
+        p.set_defaults(func=func)
+        p.add_argument(
+            "--guard",
+            default=str(pilot.GUARD),
+            help="the order guard's tools/guard.py (relative to the repo)",
+        )
+        if name == "orders":
+            p.add_argument("--unscaled", action="store_true", help="leave out the swarm's floor-aware scale")
+    fill = cmds.add_parser("fill", help="record a deposit, a withdrawal or a real fill in the pilot log")
+    fill.set_defaults(func=cmd_fill)
+    fill.add_argument("--deposit", type=float, help="USD added to the pilot account")
+    fill.add_argument("--withdraw", type=float, help="USD taken out of the pilot account")
+    fill.add_argument("--product", choices=sorted(pilot.PRODUCTS))
+    fill.add_argument("--side", choices=("buy", "sell"))
+    fill.add_argument("--qty", type=float, help="coin quantity filled")
+    fill.add_argument("--price", type=float, help="fill price in USD")
+    fill.add_argument("--fee", type=float, default=0.0, help="fee in USD")
+    fill.add_argument("--ref", type=float, help="the price shown on the order sheet (for realised cost)")
+    fill.add_argument("--time", help="ISO time of the fill (default: now)")

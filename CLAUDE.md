@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Purpose
 
-A testbed for training agents by iteration (the idea and inspiration come primarily from bvanhou; see `NOTICE`; MIT-licensed, see `LICENSE`): improving their prompts, skills, tools and configs against fixed acceptance criteria. No model weights are trained. The trading side began with ICT bots (they failed their bars) and now runs four simulated paper accounts of trend rules; since 2026-10-18 the end goal is funded prop-firm accounts. Design and milestones are in `docs/PLAN.md`; the prop-firm track is in `docs/PLAN-prop.md` (paused); the own-capital pilot is in `docs/PLAN-pilot-own-capital.md`. Research notes that later milestones depend on are in `docs/research/`:
+A testbed for training agents by iteration (the idea and inspiration come primarily from bvanhou; see `NOTICE`; MIT-licensed, see `LICENSE`): improving their prompts, skills, tools and configs against fixed acceptance criteria. No model weights are trained. The trading side began with ICT bots (they failed their bars) and now runs four simulated paper accounts of trend rules; since 2026-10-18 the end goal is funded prop-firm accounts. Design and milestones are in `docs/PLAN.md`; the prop-firm track is in `docs/PLAN-prop.md` (paused); the own-capital pilot is in `docs/PLAN-pilot-own-capital.md` (tools: `lab paper orders|fill|pilot|alerts`, `lab/paper/pilot.py`; API execution design: `docs/PLAN-pilot-execution.md`, not built). Research notes that later milestones depend on are in `docs/research/`:
 - `claude-code-orchestration.md`
 - `data-sources.md`
 - `quant-validation.md`: overfitting formulas and look-ahead guardrails.
@@ -35,6 +35,7 @@ scripts/install-recorder.sh [--uninstall]                  # hourly launchd reco
 .venv/bin/lab paper run|report [--account incumbent|shadow|dollar|etf|sol|swarm|all]  # paper trading: simulated accounts (incumbent sma100+voltarget; shadow btc+eth-ensemble; dollar-weak; diversifier ETFs)
 .venv/bin/lab paper watch                                  # a watch-only STRC note (no account)
 scripts/install-paper.sh [--uninstall]                     # hourly launchd job that runs `lab paper run --account all`
+.venv/bin/lab paper orders|fill|pilot|alerts               # own-capital pilot: order sheet (guard-checked), fill log, account report, stop rules (no orders sent)
 ```
 
 To train an agent, use the `/train-agent <name>` skill (`.claude/skills/train-agent/SKILL.md`). It runs builder rounds, the `check-diff` audit, a commit, and `lab eval` until `lab train status` says stop, then a red-team review.

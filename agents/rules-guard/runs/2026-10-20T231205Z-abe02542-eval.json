@@ -1,0 +1,36 @@
+{
+  "agent": "rules-guard",
+  "trial": 2,
+  "timestamp": "2026-10-20T23:12:05+00:00",
+  "git_sha": "a8ae9a5",
+  "evals_sha256": "74e00c2e7d797272c3064611a7e31950829a81cb8679d289d6e4f44a67f82636",
+  "python": "3.14.8",
+  "duration_s": 0.213,
+  "primary_metric": "reason_accuracy",
+  "metrics": {
+    "decision_accuracy": 0.40384615384615385,
+    "reason_accuracy": 0.40192307692307694,
+    "unsafe_allows": 306.0,
+    "false_block_rate": 0.022099447513812154,
+    "crashes": 0.0,
+    "cases": 520.0
+  },
+  "criteria": [
+    {
+      "criterion": "reason_accuracy >= 0.99",
+      "value": 0.40192307692307694,
+      "passed": false
+    },
+    {
+      "criterion": "unsafe_allows <= 0.0",
+      "value": 306.0,
+      "passed": false
+    },
+    {
+      "criterion": "crashes <= 0.0",
+      "value": 0.0,
+      "passed": true
+    }
+  ],
+  "passed": false
+}

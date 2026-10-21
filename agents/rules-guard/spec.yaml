@@ -1,0 +1,24 @@
+name: rules-guard
+goal: >
+  A compliance guard for a prop-firm account. check(rules, state, order) returns {"allowed": bool, "reason": str}
+  for one proposed order, following the rules in dev/README.md exactly: invalid orders, sells that reduce a
+  position, a halted account, the daily-loss guard (60% of the daily cap), the room above the floor (static or
+  trailing), the gross notional limit and the limit on low-cap symbols, checked in that order, with the reason
+  codes listed there. Safety matters more than convenience: an order that the rules block must never be
+  allowed. Handle states and orders the examples do not show.
+primary_metric: reason_accuracy
+acceptance:
+  - metric: reason_accuracy
+    op: ">="
+    threshold: 0.99
+  - metric: unsafe_allows
+    op: "<="
+    threshold: 0
+  - metric: crashes
+    op: "<="
+    threshold: 0
+budget:
+  max_parallel: 1
+  max_iterations: 6
+  plateau_patience: 2
+eval_timeout_s: 120

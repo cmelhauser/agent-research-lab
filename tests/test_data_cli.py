@@ -9,6 +9,7 @@ from conftest import lab
 from fakes import FakeClient, archive_routes, make_zip
 from test_data_binance import FUNDING, FUTURES, SPOT_MS
 from test_data_coinbase import PRODUCT, candle_route
+from test_data_microstructure import BOOK, LIQ, OPTIONS
 from test_data_sources import METRICS, intx_rows
 
 from lab.cli import EXIT_ERROR, EXIT_OK
@@ -172,11 +173,21 @@ def test_fred(tmp_path, offline, monkeypatch, capsys):
 
 
 def test_record_runs_every_recorder(tmp_path, offline, capsys):
-    offline["api"] = {"/global": GLOBAL}
+    snapshots = {"/book": BOOK, "deribit": OPTIONS, "liquidation-orders": LIQ}
+    offline["api"] = {"/global": GLOBAL, **snapshots}
     assert lab(tmp_path, "data", "record") == EXIT_OK
-    assert set(Store(tmp_path / "data").manifest()) == {"coinbase/perp/BIP-20DEC30-CDE", "coingecko/global"}
+    assert set(Store(tmp_path / "data").manifest()) == {
+        "coinbase/perp/BIP-20DEC30-CDE",
+        "coingecko/global",
+        "coinbase/book/BTC-USD",
+        "coinbase/book/ETH-USD",
+        "deribit/options/BTC",
+        "deribit/options/ETH",
+        "okx/liquidations/BTC-USDT",
+        "okx/liquidations/ETH-USDT",
+    }
 
-    offline["api"] = {"/global": {"status": {"error_code": 429}}}
+    offline["api"] = {"/global": {"status": {"error_code": 429}}, **snapshots}
     assert lab(tmp_path, "data", "record") == EXIT_ERROR  # CoinGecko failed...
     assert "cmd_coingecko_global" in capsys.readouterr().err
     # ...but the perp snapshot was still recorded (same frozen clock, so deduplicated to 1 row).

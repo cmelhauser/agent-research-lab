@@ -370,3 +370,18 @@ def test_family_check_refuses_when_every_strategy_has_the_same_returns(family, s
     monkeypatch.setattr(overfit, "trial_returns", lambda *_a: pd.Series(np.linspace(0.0, 0.01, 50)))
     with pytest.raises(DataError, match="distinct strategies"):
         overfit.family_check(root, lineage.Trial("bot-clone", sha), bars, Costs(), VALIDATION_START)
+
+
+def test_promotion_refuses_code_that_changed_after_the_evaluated_commit(family):
+    root, _ = family
+    agent = root / "agents" / "bot-clone"
+    state = Ledger(agent).state()
+    assert reviewed_candidate("bot-clone", state, agent)  # HEAD is the evaluated code
+    (agent / "tools" / "strategy.py").write_text("# changed after the review\n", encoding="utf-8")
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "-m", "a hand edit after the review")
+    with pytest.raises(LabError, match="code changed after the evaluated commit"):
+        reviewed_candidate("bot-clone", state, agent)
+    state.evals[-1]["git_sha"] = "0000000"  # a commit that does not exist
+    with pytest.raises(LabError, match="cannot compare"):
+        reviewed_candidate("bot-clone", state, agent)

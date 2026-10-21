@@ -220,3 +220,14 @@ def test_training_run(agent_dir, git_lab, capsys):
     capsys.readouterr()
     lab(root, "status", "hello-agent")
     assert json.loads(capsys.readouterr().out)["training_run"] is None
+
+
+def test_an_unexpected_crash_is_an_error_not_an_ordinary_failed_eval(lab_root, monkeypatch, capsys):
+    def explode(_root, _args):
+        raise KeyError("ts")
+
+    monkeypatch.setattr(cli, "cmd_list", explode)
+    assert lab(lab_root, "list") == EXIT_ERROR  # 2, never the 1 that callers treat as "did not pass"
+    err = capsys.readouterr().err
+    assert "unexpected KeyError" in err
+    assert "Traceback" in err

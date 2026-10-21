@@ -47,11 +47,13 @@ def signal(close: pd.Series, rule: str) -> pd.Series:
 
 
 def agent_return(close: pd.Series, rule: str) -> pd.Series:
-    """A volatility-sized long-or-flat agent's daily net returns (decided at the close, earned next day)."""
+    """A volatility-sized long-or-flat agent's daily net returns: decided at a close, traded at the next one,
+    so held for the return after that (the daily-bar convention of the diversifier sleeves)."""
     daily = close.pct_change()
     sigma = daily.rolling(VOL_DAYS).std() * math.sqrt(TRADING_DAYS)
     position = (signal(close, rule) * (TARGET_VOL / sigma).clip(upper=1.0)).fillna(0.0)
-    return position.shift(1).fillna(0.0) * daily.fillna(0.0) - AGENT_COST * position.diff().abs().fillna(0.0)
+    traded = position.shift(1).fillna(0.0)
+    return position.shift(2).fillna(0.0) * daily.fillna(0.0) - AGENT_COST * traded.diff().abs().fillna(0.0)
 
 
 def prices(store: Store) -> pd.DataFrame:

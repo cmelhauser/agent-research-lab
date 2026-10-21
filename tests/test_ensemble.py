@@ -142,7 +142,9 @@ def test_decision_text_covers_no_one_joining_and_each_ensemble_outcome():
 def test_scaled_row_matches_the_ensemble_exposure():
     index = pd.date_range("2020-01-01", periods=100, freq="D", tz="UTC")
     legs = {
-        portfolio.CANDIDATE: Leg(pd.Series(0.01, index=index), pd.Series(1.0, index=index)),
+        portfolio.CANDIDATE: Leg(
+            pd.Series([0.01, 0.012] * 50, index=index), pd.Series(1.0, index=index)
+        ),  # not constant: a constant series has no Sharpe
         "macro-riskon": Leg(pd.Series(0.0, index=index), pd.Series(0.0, index=index)),
     }
     row = ensemble.scaled_row(legs, [portfolio.CANDIDATE, "macro-riskon"])

@@ -350,3 +350,23 @@ def test_certification_needs_pooled_dsr_pooled_alpha_and_a_positive_holdout():
     assert len(weak.failures) == 2
     negative = holdout.certify(strong, {"sharpe_period": -0.001})
     assert negative.failures == ["the holdout alone has a non-positive Sharpe"]
+
+
+def test_unchanged_tools_scored_at_two_commits_count_as_one_strategy():
+    index = pd.RangeIndex(50)
+    first, same, other = (lineage.Trial("bot", s) for s in ("a1", "a2", "b1"))
+    scored = {
+        first: pd.Series(np.linspace(0.0, 0.01, 50), index=index),
+        same: pd.Series(np.linspace(0.0, 0.01, 50), index=index),  # the same returns at another commit
+        other: pd.Series(np.linspace(0.01, 0.0, 50), index=index),
+    }
+    assert list(overfit.distinct_returns(scored, same)) == [same, other]  # the candidate is kept
+    assert list(overfit.distinct_returns(scored, first)) == [first, other]
+
+
+def test_family_check_refuses_when_every_strategy_has_the_same_returns(family, store, monkeypatch):
+    root, sha = family
+    bars = acceptance.dev.training_bars("4h", store)
+    monkeypatch.setattr(overfit, "trial_returns", lambda *_a: pd.Series(np.linspace(0.0, 0.01, 50)))
+    with pytest.raises(DataError, match="distinct strategies"):
+        overfit.family_check(root, lineage.Trial("bot-clone", sha), bars, Costs(), VALIDATION_START)

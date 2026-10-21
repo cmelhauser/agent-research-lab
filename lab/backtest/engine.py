@@ -22,6 +22,7 @@ from lab.data.store import EVENT_TIME
 from lab.errors import DataError, LookAheadError
 
 MAX_LEVERAGE = 1.0
+MATERIAL_TRADE = 0.05  # a position change smaller than this share of capital is resizing, not a trade
 Strategy = Callable[[pd.DataFrame], pd.Series]
 
 
@@ -74,13 +75,21 @@ def backtest(
     changed = (held - previous).abs()
     returns = previous * gap + held * intrabar - changed * costs.per_side
     if funding is not None:
-        returns -= held * funding.reindex(bars.index).fillna(0.0)
+        aligned = funding.reindex(bars.index)
+        if len(funding) and aligned.isna().all():
+            raise DataError("funding is indexed differently from the bars: none of it lines up")
+        returns -= held * aligned.fillna(0.0)
     returns.index = pd.Index(bars[EVENT_TIME])
-    return BacktestResult(returns, int((changed > 0).sum()), float(changed.sum()), float((held != 0).mean()))
+    return BacktestResult(
+        returns, int((changed > MATERIAL_TRADE).sum()), float(changed.sum()), float((held != 0).mean())
+    )
 
 
-def assert_causal(strategy: Strategy, bars: pd.DataFrame, cuts: int = 5) -> None:
-    """Raise if any position changes when the data after a cut-off is removed."""
+def assert_causal(strategy: Strategy, bars: pd.DataFrame, cuts: int = 40) -> None:
+    """Raise if any position changes when the data after a cut-off is removed.
+
+    A leak can only show in the positions just before a cut, so a sparse one needs many cuts to be seen.
+    """
     full = strategy(bars)
     for cut in np.linspace(len(bars) // 4, len(bars) - 1, cuts).astype(int):
         part = strategy(bars.iloc[:cut].reset_index(drop=True))

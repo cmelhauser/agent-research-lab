@@ -43,13 +43,20 @@ BASE_TRIALS = 162  # 135 timeframe-scan tests + 27 baseline variants (docs/resea
 FOLDS = 4
 TOOL = Path("tools") / "strategy.py"
 # Reading market data or the network from inside a strategy would bypass the causal check.
-FORBIDDEN = re.compile(r"read_parquet|\bStore\b|\bdata/|holdout|\bopen\(|\brequests\b|urllib|socket|dev_bars")
+FORBIDDEN = re.compile(
+    r"read_parquet|read_feather|read_csv|read_table|read_bytes|read_text|np\.load|pickle|\bStore\b|\bdata/|holdout"
+    r"|\bopen\(|\brequests\b|urllib|socket|dev_bars|training_bars|load_bars|lab\.research\.(?:dev|split|timeframe|leads)|lab\.data"
+    r"|importlib|__import__|subprocess|\bos\b|pathlib|\bPath\b"
+)
+DATA_FILES = {".csv", ".parquet", ".feather", ".pkl", ".pickle", ".npy", ".npz", ".h5", ".db", ".sqlite"}
 
 
 def audit_source(agent_dir: Path) -> None:
     """Raise if any strategy file reads data or the network itself."""
-    for path in sorted((agent_dir / "tools").rglob("*.py")):
-        match = FORBIDDEN.search(path.read_text(encoding="utf-8"))
+    for path in sorted((agent_dir / "tools").rglob("*")):
+        if path.suffix in DATA_FILES:
+            raise LookAheadError(f"{path.name}: a data file in tools/ could hold future prices")
+        match = FORBIDDEN.search(path.read_text(encoding="utf-8")) if path.suffix == ".py" else None
         if match:
             raise LookAheadError(f"{path.name}: strategies get bars as an argument, found {match.group()!r}")
 

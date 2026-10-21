@@ -30,7 +30,7 @@ def _block_sharpes(sums: np.ndarray, squares: np.ndarray, counts: np.ndarray) ->
     mean = sums.sum(axis=0) / n
     var = np.maximum(squares.sum(axis=0) / n - mean**2, 0.0)
     std = np.sqrt(var)
-    return np.divide(mean, std, out=np.zeros_like(mean), where=std > 0)
+    return np.divide(mean, std, out=np.zeros_like(mean), where=std > 1e-12 * np.maximum(np.abs(mean), 1e-12))
 
 
 class _Blocks(NamedTuple):

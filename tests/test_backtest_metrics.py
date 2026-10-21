@@ -121,8 +121,14 @@ def test_purged_kfold_removes_overlap_and_embargo():
             assert not set(range(i, i + horizon + 1)) & set(test) or i in test
         after = range(test[-1] + 1, test[-1] + 1 + embargo)
         assert not set(train) & set(after)
+        for i in (
+            test
+        ):  # and no test label span reaches into a training sample either (spans are [j, j + horizon])
+            assert all(j > i + horizon or j + horizon < i for j in train)
     first_train = folds[0][0]
-    assert first_train.min() == 20 + embargo  # nothing before the first fold, embargo after it
+    assert first_train.min() == 20 + max(
+        horizon, embargo
+    )  # nothing before the first fold; the last test span after it
 
 
 def test_purged_kfold_rejects_bad_k():
@@ -150,3 +156,18 @@ def test_cpcv_rejects_bad_test_groups():
         cv.cpcv_splits(100, 4, 4)
     with pytest.raises(DataError, match="test_groups"):
         cv.cpcv_splits(100, 4, 0)
+
+
+def test_a_loss_on_the_first_bar_is_a_drawdown_from_the_starting_capital():
+    assert metrics.max_drawdown(pd.Series([-0.5, 0.0])) == pytest.approx(0.5)
+    assert metrics.max_drawdown(pd.Series([0.1, -0.5, 0.2])) == pytest.approx(0.5)
+    assert metrics.max_drawdown(pd.Series([0.1, 0.1])) == 0.0
+    assert metrics.max_drawdown(pd.Series([], dtype=float)) == 0.0
+
+
+def test_a_constant_return_series_has_no_sharpe_not_an_astronomical_one():
+    for n in (10, 100):
+        assert metrics.sharpe(pd.Series([0.001] * n)) == 0.0  # float noise in std must not become 1e15
+    assert metrics.sharpe(pd.Series([0.0] * 10)) == 0.0
+    assert metrics.sharpe(pd.Series([0.001, 0.003] * 20)) > 0.0
+    assert metrics.moments(pd.Series([0.001] * 10))[2:] == (0.0, 3.0)

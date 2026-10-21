@@ -37,6 +37,7 @@ from lab.research.gate_holdout import cmd_holdout as cmd_gate_holdout
 from lab.research.gate_prop import gate_prop_report
 from lab.research.hypothetical import hypothetical_report
 from lab.research.improve import improvements_report
+from lab.research.longhistory import longhistory_report
 from lab.research.memory import memory_report
 from lab.research.moments import moments_report
 from lab.research.onchain_report import onchain_confirm_report, onchain_report
@@ -251,6 +252,7 @@ REPORTS: dict[str, Callable[[Store, argparse.Namespace], str]] = {
     "band": band_report,
     "p6": p6_report,
     "p8": p8_report,
+    "longhistory": longhistory_report,
     "attempt": attempt_report,
     "gate-forward": gate_forward_report,
     "gate-prop": gate_prop_report,
@@ -294,6 +296,7 @@ NAMES = {
     "band": "no-trade-band-study",
     "p6": "p6-sizing",
     "p8": "p8-press",
+    "longhistory": "longhistory",
     "attempt": "attempt",
     "gate-forward": "gate-forward",
     "gate-prop": "gate-prop",
@@ -382,6 +385,7 @@ def register(sub: argparse._SubParsersAction) -> None:
         ("variants", "pre-registered: dedup, vol-target, thread parity, consensus scaling, bagged shadow"),
         ("gate-prop", "descriptive: the gate and the swarm through the prop-firm challenge simulator"),
         ("gate-forward", "descriptive: the gate and its candidates on the days after the holdout"),
+        ("longhistory", "pre-registered: the gate and thread parity on 17 years of multi-asset ETF trend"),
         (
             "attempt",
             "pre-registered: stage policies, regime-timed starts and bootstrap intervals for a prop attempt",

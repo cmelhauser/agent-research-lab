@@ -1,2 +1,4 @@
 {"actor": "user", "env": "local", "parent": "rules-guard", "ts": "2026-10-21T10:04:01.474031+00:00", "type": "registered"}
 {"actor": "user", "env": "local", "note": "inherited from rules-guard", "previous": null, "sha256": "74e00c2e7d797272c3064611a7e31950829a81cb8679d289d6e4f44a67f82636", "ts": "2026-10-21T10:04:01.480223+00:00", "type": "evals_locked"}
+{"actor": "user", "env": "local", "note": null, "previous": "74e00c2e7d797272c3064611a7e31950829a81cb8679d289d6e4f44a67f82636", "sha256": "7102f8199761d6de7e1d35b9e6af15fccc7315ea0f683431d60785cfa4eae211", "ts": "2026-10-21T10:14:20.113374+00:00", "type": "evals_locked"}
+{"actor": "evaluator", "env": "local", "evals_sha256": "7102f8199761d6de7e1d35b9e6af15fccc7315ea0f683431d60785cfa4eae211", "git_sha": "5c29d1b", "passed": false, "primary": 0.743421052631579, "scorecard": "runs/2026-10-21T101422Z-64d68703-eval.json", "trial": 1, "ts": "2026-10-21T10:14:22.425596+00:00", "type": "eval"}

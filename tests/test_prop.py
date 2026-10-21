@@ -111,6 +111,24 @@ def test_a_funded_year_pays_out_monthly_and_survives_only_without_a_breach():
     assert prop.funded_year(paths(*([0.001] * 100)), ONE, np.array([0]))[0].size == 0
 
 
+def test_a_breached_account_stops_paying_out():
+    # +0.1% a day for 100 days, a -7% day (past the 5% daily cap), then +0.5% a day for the rest of the year.
+    dead = paths(*([0.001] * 100), -0.07, *([0.005] * 299))
+    survives, paid = prop.funded_year(dead, ONE, np.array([0]))
+    assert survives.tolist() == [False]
+    assert paid[0] == pytest.approx(
+        3 * (1.001**30 - 1)
+    )  # only the three monthly payouts taken before the breach
+    assert paid[0] < 0.15  # not the 1.4 of the balance a dead account used to pay out after the breach
+
+
+def test_the_days_close_is_one_of_the_tested_points():
+    # The hourly lows never go below -2%, but the day closes 6% down (a loss with no hourly low).
+    p = P([-0.06], worst=[-0.02], per_side=0.001)
+    out = prop.simulate(p, ONE, np.array([0]), prop.NONE)[0]
+    assert out.breach[0, 0]  # past the 5% daily cap on the close
+
+
 def test_the_press_enlarges_the_position_only_after_the_cushion_is_reached():
     pressed = prop.Layers(press=0.5, press_after=0.02)
     out = prop.simulate(paths(0.03, 0.01, 0.01), ONE, np.array([0]), pressed)[0]

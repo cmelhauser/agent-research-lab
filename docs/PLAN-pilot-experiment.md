@@ -4,7 +4,7 @@ Written 2026-10-20. `docs/PLAN-pilot.md` is **still paused** and nothing here li
 
 ## Why information, not profit
 
-The corrected allocator puts one attempt at about break-even (Velotrade +$47, HyroTrader -$20 per $50k attempt), the attempt-level study found no policy that improves it (`docs/research/results/attempt.md`), and the bootstrap spread runs from losing the fee to about +$2,000. The simulator cannot answer the questions that decide the sign:
+The corrected allocator (after the 2026-10-21 errata: payouts stop at a breach, each firm's swap is charged in the challenge) puts one attempt below break-even (Velotrade -$240, HyroTrader -$10 per $50k attempt), the attempt-level study found no policy that improves it (`docs/research/results/attempt.md`), and the bootstrap spread runs from losing the fee to about +$2,000. The simulator cannot answer the questions that decide the sign:
 
 | unknown | what the simulator assumes | what a paid attempt measures | effect on value per attempt |
 |---|---|---|---|

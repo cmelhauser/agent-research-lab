@@ -15,7 +15,7 @@ import numpy as np
 import pandas as pd
 
 from lab.data.store import Store
-from lab.research.allocator import FIRMS_FILE, Firm, funding_adjustment, load_firms, to_cell, value_of
+from lab.research.allocator import FIRMS_FILE, Firm, firm_paths, load_firms, to_cell, value_of
 from lab.research.gate import VARIANTS, load, walk_forward
 from lab.research.gate_prop import Strategy, make_strategy, swarm_weights
 from lab.research.pool import agent_book
@@ -83,12 +83,12 @@ def policy_value(
 ) -> tuple[float, float, float, float]:
     """(P(pass), P(survive), net yearly income, value per attempt at $50k) for a policy at a firm."""
     mask = allowed if policy.timed else None
-    score = score_staged(policy.challenge, policy.funded, to_cell(firm), BOTH, mask)
+    challenge, funded = firm_paths(firm, policy.challenge), firm_paths(firm, policy.funded)
+    score = score_staged(challenge, funded, to_cell(firm), BOTH, mask)
     if score is None or math.isnan(score.p_survive) or math.isnan(score.income):
         return (math.nan,) * 4
-    income = score.income + funding_adjustment(firm, policy.funded)
-    value = value_of(SIZE, firm.fees.get(SIZE), (score.p_pass, score.p_survive, income), firm.split)
-    return score.p_pass, score.p_survive, income, math.nan if value is None else value
+    value = value_of(SIZE, firm.fees.get(SIZE), score.p_pass, score.income, firm.split)
+    return score.p_pass, score.p_survive, score.income, math.nan if value is None else value
 
 
 def resample(paths: Paths, index: np.ndarray) -> Paths:
@@ -133,11 +133,15 @@ def start_contexts(policy: Policy, firm: Firm, labels: pd.Series) -> list[list[o
 
 
 def adopted(
-    name: str, values: dict[str, dict[str, np.ndarray]], points: dict[str, dict[str, float]], base: str
+    name: str,
+    values: dict[str, dict[str, np.ndarray]],
+    points: dict[str, dict[str, float]],
+    best: dict[str, str],
 ) -> bool:
-    """The pre-registered rule at every firm: a point value at least $100 above the best baseline's, and a
-    higher value in at least 80% of the bootstrap resamples."""
+    """The pre-registered rule at every firm: a point value at least $100 above that firm's best baseline,
+    and a higher value in at least 80% of the bootstrap resamples."""
     for firm in values:
+        base = best[firm]
         better = points[firm][name] >= points[firm][base] + MIN_GAIN
         share = float(np.nanmean(values[firm][name] > values[firm][base]))
         if not (better and share >= MIN_SHARE):
@@ -266,7 +270,7 @@ def run_study(store: Store) -> Study:
     timed, timed_rows = add_timed(firms, staged, points, allowed)
     candidates = [*baselines, *staged, timed]
     values = {f.name: bootstrap_values(f, candidates, allowed) for f in firms}
-    winners = [p.name for p in [*staged, timed] if adopted(p.name, values, points, best[firms[0].name])]
+    winners = [p.name for p in [*staged, timed] if adopted(p.name, values, points, best)]
     return Study(firms, rows + timed_rows, points, best, candidates, winners, values, labels, baselines[0])
 
 

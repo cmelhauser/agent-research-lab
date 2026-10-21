@@ -56,7 +56,7 @@ Maximising profit while staying inside prop rules means the pilot is not allowed
 * The live book is the swarm **with the floor-aware sizer on** (now the pilot default) and the intraday guard at 3% of equity (60% of a 5% daily cap), the same layers the prop simulator adopted.
 * `lab paper challenge` is extended to the pilot's own equity, so each week the pilot's real path is run through the 32 no-clock, static-floor rule shapes. A failed cell is a finding, not an alert to override.
 * Firm-specific rules the simulator does not model (news windows, consistency rules, maximum leverage, instrument lists) are collected in `docs/research/firm-questions.md`; before a swarm goes to a prop account the order guard's rule set is extended for that firm and re-tested the same way `rules-guard-v2` was.
-* Prop account sizes stay under the owner's $100k per-firm cap, one attempt at a time (`docs/MONEY-PLAN.md`); the prop route's expected value per attempt is still about break-even, so it stays a later option.
+* Prop account sizes stay under the owner's $100k per-firm cap, one attempt at a time (`docs/MONEY-PLAN.md`); the prop route's expected value per attempt is negative at the eligible firms after the errata (about -$10 to -$240 per $50k attempt, `docs/research/errata.md`), so it stays a later option.
 
 ## 5. The improvement loop: how the cloud swarm learns without fooling itself
 

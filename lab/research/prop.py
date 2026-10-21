@@ -208,8 +208,11 @@ def guard_fill(lows: np.ndarray, closes: np.ndarray, trigger: np.ndarray, stop: 
 def day_result(raw: tuple, scale: np.ndarray, cap_r: np.ndarray, layers: Layers, per_side: float) -> Day:
     """Apply the sizer's scale, funding and the guard to one day's raw paths (vectorised over starts)."""
     daily, closes, lows, funding = (p * scale[:, None] if p.ndim == 2 else p * scale for p in raw)
-    worst = np.where(np.isnan(lows).all(axis=1), daily, row_min(lows))
     returns = daily - funding
+    worst = np.where(np.isnan(lows).all(axis=1), daily, row_min(lows))
+    worst = np.fmin(
+        worst, returns
+    )  # the close counts too: a loss only in the ETF part or in costs has no hourly low
     if layers.guard:
         hit, fill, before = guard_fill(lows, closes, -GUARD_FRACTION * cap_r, layers.stop)
         hit &= ~np.isnan(daily)
@@ -265,7 +268,12 @@ def step(state: State, columns: list, ctx: Context, h: int, pay: bool) -> State:
     ctx.out.breach[:, h] = (loss <= -spec.cap) | (equity + loss < floor)
     equity = equity * (1.0 + np.nan_to_num(day.returns))
     ctx.out.returns[:, h], ctx.out.equity[:, h] = day.returns, equity
-    equity, paid = take_payouts(equity, state.paid, spec) if pay else (equity, state.paid)
+    if pay:  # a breached account is closed: it pays nothing from the breach on
+        alive = ~ctx.out.breach[:, : h + 1].any(axis=1)
+        after, paid_after = take_payouts(equity, state.paid, spec)
+        equity, paid = np.where(alive, after, equity), np.where(alive, paid_after, state.paid)
+    else:
+        paid = state.paid
     return State(equity, np.maximum(state.peak, equity), paid)
 
 
@@ -357,7 +365,9 @@ class Score(NamedTuple):
     p_pass_decided: float  # the first run's metric: passes over decided starts
     median_days: float
     p_survive: float
-    income: float  # median payouts in a funded year, as a fraction of the balance (before the split)
+    income: (
+        float  # mean payouts until a breach in a funded year, as a fraction of the balance (before the split)
+    )
     starts: int
 
 
@@ -378,7 +388,7 @@ def score_rules(paths: Paths, spec: RuleSet, layers: Layers = NONE) -> Score | N
         float((outcome.result == 1).sum() / decided.sum()) if decided.any() else math.nan,
         float(np.median(outcome.days[passed])) if passed.any() else math.nan,
         float(survives.mean()) if survives.size else math.nan,
-        float(np.median(paid)) if paid.size else math.nan,
+        float(np.mean(paid)) if paid.size else math.nan,
         len(starts),
     )
 
@@ -409,8 +419,10 @@ def summarise(strategy: str, size: float, scores: list[Score]) -> Summary:
     weak_pass = quantile([s.p_pass for s in scores], 25)
     weak_survive = quantile([s.p_survive for s in scores], 25)
     income = quantile([s.income for s in scores], 50)
-    survive = 0.0 if math.isnan(weak_survive) else weak_survive
-    value = weak_pass * survive * (0.0 if math.isnan(income) else income) * ACCOUNT * SPLIT - FEE
+    # Per attempt start in each cell: P(pass) x mean payouts until breach (survival is inside it), then the
+    # weak quartile across cells, so the inputs are not picked independently from different cells.
+    per_start = quantile([s.p_pass * s.income for s in scores if not math.isnan(s.income)], 25)
+    value = (0.0 if math.isnan(per_start) else per_start) * ACCOUNT * SPLIT - FEE
     return Summary(
         strategy,
         size,

@@ -10,12 +10,12 @@ The prop-firm track (`docs/MONEY-PLAN.md`, `docs/PLAN-pilot.md`) stays paused. S
 
 | | own capital, swarm | prop firm, swarm |
 |---|---|---|
-| what the evidence supports | a modest edge: holdout Sharpe 0.88, CAGR 14.7%, drawdown 19% (30 bps per side); research-period Sharpe 1.36 is optimistic | value per attempt about break-even (-$70 to +$50 at the two eligible firms), pass rate 15% to 29% a year |
+| what the evidence supports | a modest edge: holdout Sharpe 0.88, CAGR 14.7%, drawdown 19% (30 bps per side); research-period Sharpe 1.36 is optimistic | value per attempt negative at the two eligible firms (about -$10 to -$240 per $50k attempt after the 2026-10-21 errata), pass rate 16% to 29% a year |
 | what you can lose | the capital you commit, in drawdowns of 20% to 30% | the fee, and a funded account's profit only if it survives |
 | what compounds | everything | only banked payouts |
 | firm risk | exchange risk only | firm rules, payouts and eligibility (unanswered) |
 
-Own capital is the only route where the swarm's measured edge turns directly into the owner's money, and it needs no firm to say yes.
+Own capital is the only route where the swarm's measured edge turns directly into the owner's money, and it needs no firm to say yes. (Prop figures were corrected on 2026-10-21; see `docs/research/errata.md`.)
 
 What the evidence does **not** support, and the plan is built around it:
 

@@ -186,7 +186,7 @@ def test_fills_are_merged_sorted_and_fees_are_turned_into_the_logs_terms():
         return mine[query["symbol"]]
 
     broker, exchange = adapter({("GET", "/api/v3/myTrades"): trades})
-    got = broker.fills("2026-10-09T08:53:20+00:00")
+    got = broker.fills("2025-10-09T08:53:20+00:00")
     assert [f.id for f in got] == ["BTCUSDC-1", "ETHUSDC-7", "BTCUSDC-2"]
     first = got[0]
     assert first.qty == pytest.approx(1.998)  # coins received after the fee in coin
@@ -194,7 +194,7 @@ def test_fills_are_merged_sorted_and_fees_are_turned_into_the_logs_terms():
     assert first.fee == 0.0
     assert got[1].fee == 0.5
     assert got[2].side == "sell"
-    assert exchange.requests[0][2]["startTime"] == str(binance_us.to_ms("2026-10-09T08:53:20+00:00"))
+    assert exchange.requests[0][2]["startTime"] == str(binance_us.to_ms("2025-10-09T08:53:20+00:00"))
     assert broker.fills(None)
     assert "startTime" not in exchange.requests[-1][2]
     assert binance_us.to_iso(1_760_000_000_000).startswith("2025-10-09")
@@ -289,3 +289,27 @@ def test_cancel_all_counts_cancelled_orders_and_ignores_nothing_open_but_nothing
     )
     with pytest.raises(ApiError, match="Invalid API-key"):
         broken.cancel_all()
+
+
+def test_a_span_longer_than_a_day_is_read_in_24_hour_windows_and_overlap_is_harmless():
+    calls = []
+
+    def trades(query):
+        calls.append((query["symbol"], query.get("startTime"), query.get("endTime")))
+        return [{**trade(7, 1_759_900_000_000), "orderId": 99}]  # the same trade shows up in every window
+
+    broker, _ = adapter({("GET", "/api/v3/myTrades"): trades})
+    got = broker.fills(binance_us.to_iso(int(NOW * 1000) - 50 * 3600 * 1000))  # 50 hours before "now"
+    btc = [c for c in calls if c[0] == "BTCUSDC"]
+    assert len(btc) == 3
+    for start, end in ((b[1], b[2]) for b in btc):
+        assert int(end) - int(start) < 24 * 3600 * 1000  # the exchange's limit on a start-and-end query
+    assert [int(b[1]) for b in btc] == sorted(int(b[1]) for b in btc)
+    assert len({f.id for f in got}) == 2  # one id per symbol, however many windows returned it
+    assert got[0].order_id == "99"
+    (_, start, end) = calls[0]
+    assert start is not None
+    assert end is not None
+    again = adapter({("GET", "/api/v3/myTrades"): trades})[0].fills(None)
+    assert again
+    assert calls[-1][1] is None

@@ -439,3 +439,17 @@ def test_expected_path_books_the_newest_closed_bar_for_the_day_after():
     assert path.loc[days[2]] == pytest.approx(1.1 * 0.9)
     assert path.loc[days[2] + pd.Timedelta(days=1)] == pytest.approx(1.1 * 0.9 * 1.05)
     assert len(report.expected_path(pd.Series([], index=days[:0], dtype=float))) == 0
+
+
+def test_a_torn_last_log_line_is_ignored_but_a_bad_line_in_the_middle_is_an_error(tmp_path):
+    runner.append(tmp_path, "x.jsonl", {"n": 1})
+    with (tmp_path / "x.jsonl").open("a", encoding="utf-8") as f:
+        f.write('{"n": 2, "tru')  # a crash in the middle of an append
+    assert runner.read_log(tmp_path, "x.jsonl") == [{"n": 1}]
+    runner.append(tmp_path, "y.jsonl", {"n": 1})
+    with (tmp_path / "y.jsonl").open("a", encoding="utf-8") as f:
+        f.write("not json\n")
+    runner.append(tmp_path, "y.jsonl", {"n": 3})
+    with pytest.raises(DataError, match="line 2"):
+        runner.read_log(tmp_path, "y.jsonl")
+    assert not runner.read_log(tmp_path, "missing.jsonl")

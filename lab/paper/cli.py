@@ -203,7 +203,9 @@ def cmd_orders(root: Path, args: argparse.Namespace) -> int:
 def cmd_fill(root: Path, args: argparse.Namespace) -> int:
     """Record a deposit, a withdrawal or one real fill in the pilot log (append-only)."""
     moment = args.time or pd.Timestamp(now()).tz_convert("UTC").isoformat()
-    if args.deposit or args.withdraw:
+    if args.reset:
+        event = {"kind": "reset", "time": moment}
+    elif args.deposit or args.withdraw:
         kind, usd = ("deposit", args.deposit) if args.deposit else ("withdrawal", args.withdraw)
         event = {"kind": kind, "time": moment, "usd": usd}
     elif None in (args.product, args.side, args.qty, args.price):
@@ -267,10 +269,8 @@ def build_broker(trading: bool) -> Broker:
 def cmd_sync(root: Path, _args: argparse.Namespace) -> int:
     """Phase 1 (read-only): record the exchange's new fills in the pilot log and check the balances."""
     broker = build_broker(trading=False)
-    print(f"synced {executor.sync_fills(root, broker)} new fill(s)")
+    print(f"synced {executor.sync_fills(root, broker)} new fill(s)")  # raises when there is no deposit yet
     events = pilot.events_of(root)
-    if not events:
-        raise LabError("the pilot has no events yet: record the deposit with `lab paper fill --deposit USD`")
     prices, held = broker.prices(), broker.balances()
     gap = executor.mismatch(events, held, prices)
     print(f"exchange: cash {held.cash:,.2f}, coins {held.qty}")
@@ -296,7 +296,8 @@ def cmd_execute(root: Path, args: argparse.Namespace) -> int:
         decisions[-1],
         pilot.load_guard(root / args.guard),
         now(),
-        halt=args.halt,
+        halt=executor.halt_requested(root, args.halt),
+        history=tuple(decisions),
     )
     outcome = executor.run_once(run)
     print(f"executor ({'LIVE' if live else 'dry run'}): {outcome.status}")
@@ -385,6 +386,9 @@ def register(sub: argparse._SubParsersAction) -> None:
     fill.add_argument("--fee", type=float, default=0.0, help="fee in USD")
     fill.add_argument("--ref", type=float, help="the price shown on the order sheet (for realised cost)")
     fill.add_argument("--time", help="ISO time of the fill (default: now)")
+    fill.add_argument(
+        "--reset", action="store_true", help="restart the drawdown peak after a stop (the owner's decision)"
+    )
     sync = cmds.add_parser("sync", help="phase 1, read-only: record the exchange's fills and check balances")
     sync.set_defaults(func=cmd_sync)
     execute = cmds.add_parser(

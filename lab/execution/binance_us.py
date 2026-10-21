@@ -133,15 +133,28 @@ class BinanceUS:
         }
 
     def fills(self, since: str | None) -> list[BrokerFill]:
-        """Executions from `since` (all recent if None), oldest first, fees in the log's terms."""
-        out = []
+        """Executions from `since` (all recent if None), oldest first, with fees in the log's terms.
+
+        The exchange limits a query with both a start and an end to 24 hours, so a longer span is read in
+        24-hour windows up to now. The executor passes the time of its newest logged fill, and overlap is
+        harmless because fills are matched by id.
+        """
+        out = {}
         for product, symbol in SYMBOLS.items():
-            start = to_ms(since) if since else None
-            for t in self.call(
-                "GET", "/api/v3/myTrades", {"symbol": symbol, "startTime": start, "limit": 1000}
-            ):
-                out.append(trade_fill(product, symbol, t))
-        return sorted(out, key=lambda f: f.time)
+            for params in self.windows(symbol, since):
+                for t in self.call("GET", "/api/v3/myTrades", params):
+                    out[f"{symbol}-{t['id']}"] = trade_fill(product, symbol, t)
+        return sorted(out.values(), key=lambda f: f.time)
+
+    def windows(self, symbol: str, since: str | None) -> list[dict]:
+        """The query parameters that cover `since` to now: one open query, or 24-hour windows."""
+        if since is None:
+            return [{"symbol": symbol, "limit": 1000}]
+        start, end, step = to_ms(since), int(self.clock() * 1000), 24 * 3600 * 1000 - 1
+        return [
+            {"symbol": symbol, "startTime": a, "endTime": min(a + step, end), "limit": 1000}
+            for a in range(start, end + 1, step + 1)
+        ]
 
     def place(self, request: OrderRequest) -> Placement:
         """A limit order (post-only as LIMIT_MAKER) sized to the exchange's step, tick and minimum."""
@@ -228,4 +241,5 @@ def trade_fill(product: str, symbol: str, trade: dict) -> BrokerFill:
         qty,
         price,
         fee_usd,
+        str(trade.get("orderId", "")),
     )

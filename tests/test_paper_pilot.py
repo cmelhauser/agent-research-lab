@@ -458,3 +458,93 @@ def test_a_reset_event_restarts_the_peak_and_unknown_kinds_are_refused(tmp_path)
     assert (
         pilot.tracking_gap(moved, closes, [decision("2026-09-22", scale=1.0)]) is not None
     )  # a reset is not a cash flow
+
+
+def test_float_residue_from_partial_fills_is_not_a_negative_position():
+    events = [deposit(1000.0), fill(qty=0.3, price=100.0)]
+    events += [fill(side="sell", qty=0.1, price=100.0), fill(side="sell", qty=0.2, price=100.0)]
+    assert pilot.holdings(events).qty["BTC-USD"] == 0.0  # 0.3 - 0.1 - 0.2 is -2.8e-17 in floats
+    closes = closes_table([100.0] * 3, [10.0] * 3)
+    now = status(events, closes, {"BTC-USD": 100.0, "ETH-USD": 10.0})
+    assert pilot.guard_state(now)["positions"]["BTC-USD"] == 0.0
+
+
+def test_a_withdrawal_is_not_a_drawdown_and_a_deposit_does_not_hide_a_loss():
+    closes = closes_table([100.0] * 4, [10.0] * 4)
+    prices = {"BTC-USD": 100.0, "ETH-USD": 10.0}
+    events = [deposit(250.0, "2026-09-20T00:00:00+00:00")]
+    taken = [*events, {"kind": "withdrawal", "time": "2026-09-23T00:00:00+00:00", "usd": 60.0}]
+    after = status(taken, closes, prices, today="2026-09-24")
+    assert after.equity == pytest.approx(190.0)
+    assert pilot.drawdown(after) == pytest.approx(0.0)  # money taken out is not a loss
+    assert pilot.guard_state(after)["halted"] is False
+    topped = [
+        *events,
+        fill(qty=2.0, price=100.0, time="2026-09-20T01:00:00+00:00"),
+        {"kind": "deposit", "time": "2026-09-23T12:00:00+00:00", "usd": 250.0},
+    ]
+    crash = {"BTC-USD": 90.0, "ETH-USD": 10.0}
+    today = status(topped, closes, crash, today="2026-09-23")
+    assert pilot.day_return(today) == pytest.approx(
+        (250 - 20 + 250 - 250) / 250 - 1
+    )  # -8% on yesterday's 250
+    assert pilot.day_return(today) < -0.03  # the new deposit does not mask the loss
+
+
+def test_the_first_days_loss_is_visible():
+    closes = closes_table([100.0] * 3, [10.0] * 3)
+    events = [
+        deposit(250.0, "2026-09-22T00:00:00+00:00"),
+        fill(qty=2.0, price=100.0, time="2026-09-22T01:00:00+00:00"),
+    ]
+    now = status(events, closes, {"BTC-USD": 80.0, "ETH-USD": 10.0}, today="2026-09-22")
+    assert pilot.day_return(now) == pytest.approx(-0.16)  # 250 deposited, 160 + 50 left
+    assert pilot.drawdown(now) == pytest.approx(0.16)
+    nothing = status(
+        [deposit(0.01, "2026-09-22T00:00:00+00:00")],
+        closes,
+        {"BTC-USD": 100.0, "ETH-USD": 10.0},
+        today="2026-09-23",
+    )
+    assert nothing.equity == pytest.approx(0.01)
+
+
+def test_event_times_are_stored_in_utc_and_a_missing_offset_is_taken_as_utc(tmp_path):
+    assert pilot.when("2026-10-20T10:00:00") == pd.Timestamp("2026-10-20T10:00:00", tz="UTC")
+    assert pilot.when("2026-10-20T12:00:00+02:00") == pd.Timestamp("2026-10-20T10:00:00", tz="UTC")
+    stored = pilot.record(tmp_path, deposit(100.0, "2026-10-20T10:00:00"))
+    assert stored["time"].endswith("+00:00")
+    closes = closes_table([100.0] * 40, [10.0] * 40)
+    assert pilot.status_of(
+        pilot.events_of(tmp_path),
+        closes,
+        {"BTC-USD": 100.0, "ETH-USD": 10.0},
+        pd.Timestamp("2026-10-21", tz="UTC"),
+    )
+
+
+def test_a_missing_candle_carries_the_last_close_and_stale_means_any_coin_is_old():
+    closes = closes_table([100.0, 100.0, 100.0], [10.0, 10.0, float("nan")])
+    events = [
+        deposit(250.0, "2026-09-20T00:00:00+00:00"),
+        fill(product="ETH-USD", qty=5.0, price=10.0, time="2026-09-20T01:00:00+00:00"),
+    ]
+    path = pilot.equity_path(events, closes)
+    assert path.notna().all()
+    assert path.iloc[-1] == pytest.approx(250.0)
+    idle = [deposit(250.0, "2026-09-20T00:00:00+00:00")]
+    assert pilot.equity_path(idle, closes).notna().all()
+    now = datetime(2026, 9, 23, 10, 0, tzinfo=UTC)
+    assert pilot.data_is_stale(closes, [decision("2026-09-23")], now) is True  # ETH has no close for 09-22
+    full = closes_table([100.0, 100.0, 100.0], [10.0, 10.0, 10.0])
+    assert pilot.data_is_stale(full, [decision("2026-09-23")], now) is False
+
+
+def test_a_flatten_sells_small_positions_that_a_rebalance_would_skip():
+    closes = closes_table([100.0] * 5, [10.0] * 5)
+    events = [deposit(250.0), fill(qty=0.05, price=100.0, time="2026-09-20T13:00:00+00:00")]  # $5 of BTC
+    now = status(events, closes, {"BTC-USD": 100.0, "ETH-USD": 10.0})
+    assert pilot.order_sheet(now, {"BTC-USD": 0.01}, guard_check()) == []  # a trim of dust is skipped
+    (order,) = pilot.order_sheet(now, {}, guard_check())
+    assert order.side == "sell"
+    assert order.notional == pytest.approx(5.0)

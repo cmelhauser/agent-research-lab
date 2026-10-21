@@ -17,7 +17,7 @@ def world(tmp_path, monkeypatch, broker, events=True):
     store = Store(tmp_path / "data")
     days = path_of([100.0] * 31)
     store.write(DAILY, frame(days), KEY)
-    store.write(ETH_DAILY, frame(days, "ETH-USD"), KEY)
+    store.write(ETH_DAILY, frame(path_of([10.0] * 31), "ETH-USD"), KEY)
     runner.append(runner.folder(tmp_path, "swarm"), "decisions.jsonl", decision(btc=0.9, eth=0.3, scale=1.0))
     if events:
         runner.append(
@@ -94,3 +94,16 @@ def test_execute_reports_a_stopped_run_and_needs_a_swarm_decision(tmp_path, monk
     (runner.folder(empty, "swarm") / "decisions.jsonl").unlink()
     assert paper(empty, "execute", "--guard", str(GUARD)) == 2
     assert "no swarm decision" in capsys.readouterr().err
+
+
+def test_the_reset_event_is_recorded_and_the_kill_switch_works_from_the_environment(
+    tmp_path, monkeypatch, capsys
+):
+    broker = FakeBroker()
+    world(tmp_path, monkeypatch, broker)
+    assert paper(tmp_path, "fill", "--reset", "--time", "2026-10-15T00:00:00+00:00") == 0
+    assert "reset" in capsys.readouterr().out
+    monkeypatch.setenv("LAB_HALT", "1")
+    monkeypatch.delenv(cli.LIVE_ENV, raising=False)
+    assert paper(tmp_path, "execute", "--guard", str(GUARD)) == 0
+    assert "kill switch" in capsys.readouterr().out

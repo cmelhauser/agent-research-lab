@@ -106,7 +106,7 @@ def test_mismatch_names_the_cash_or_coin_that_disagrees():
 
 @pytest.mark.parametrize(
     ("side", "urgent", "expected"),
-    [("buy", False, 99.98), ("sell", False, 100.02), ("buy", True, 100.1), ("sell", True, 99.9)],
+    [("buy", False, 99.98), ("sell", False, 100.02), ("buy", True, 101.0), ("sell", True, 99.0)],
     ids=["passive-buy", "passive-sell", "urgent-buy", "urgent-sell"],
 )
 def test_price_limits_rest_inside_or_cross_the_price(side, urgent, expected):
@@ -217,8 +217,8 @@ def test_the_executor_stops_at_the_first_thing_it_cannot_explain(tmp_path):
     stale = world(tmp_path / "c")
     report = run(tmp_path / "c", stale, decision=decision("2026-10-20"))
     assert report.status == "stopped"
-    assert "not 2026-10-21" in report.notes[-1]
-    assert report.records == []
+    assert any("not 2026-10-21" in n for n in report.notes)
+    assert report.records == []  # nothing held: a stale decision cannot buy
     assert not stale.requests
 
 
@@ -243,3 +243,121 @@ def test_a_dry_run_never_blocks_or_counts_toward_a_live_run(tmp_path):
     live = run(tmp_path, inner)
     assert {r["status"] for r in live.records} == {"placed"}
     assert len(inner.requests) == 2
+
+
+def test_a_stale_decision_cannot_hold_the_kill_off_a_flatten(tmp_path):
+    broker = holding(tmp_path)
+    report = run(tmp_path, broker, decision=decision("2026-10-20", btc=0.9, eth=0.3, scale=1.0))
+    assert report.status == "stopped"  # something is unexplained, so the run is flagged
+    assert any("sell-only" in n for n in report.notes)
+    (record,) = report.records
+    assert record["side"] == "sell"
+    assert record["status"] == "placed"
+    assert record["notional"] == pytest.approx(200.0)
+
+
+def test_a_drawdown_stop_works_even_when_the_balances_do_not_match_the_log(tmp_path):
+    broker = holding(tmp_path)
+    broker.qty["BTC-USD"] = 1.0  # the exchange shows half of what the log says
+    broker.cash = 150.0
+    broker.price["BTC-USD"] = 72.0  # a 28% fall: the drawdown stop
+    report = run(tmp_path, broker)
+    assert report.status == "stopped"
+    (record,) = report.records
+    assert record["side"] == "sell"
+    assert record["qty"] == pytest.approx(
+        1.0 - 0.0, abs=0.01
+    )  # sized from the exchange's one coin, not the log's two
+    assert broker.requests[0].qty == pytest.approx(1.0, abs=0.01)
+
+
+def test_the_kill_switch_works_through_a_mismatch_and_buys_never_do(tmp_path):
+    broker = holding(tmp_path)
+    broker.qty["BTC-USD"] = 1.0
+    broker.cash = 150.0
+    report = run(tmp_path, broker, halt=True)
+    assert [r["side"] for r in report.records] == ["sell"]
+    off = world(tmp_path / "b", cash=100.0)
+    assert run(tmp_path / "b", off).records == []  # a mismatch without a stop rule places nothing
+
+
+def test_a_price_far_from_the_last_close_blocks_buys_but_not_a_flatten(tmp_path):
+    broker = world(tmp_path)
+    broker.price["BTC-USD"] = 200.0  # double the last close
+    report = run(tmp_path, broker)
+    assert report.status == "stopped"
+    assert report.records == []
+    assert any("more than 30%" in n for n in report.notes)
+    held = holding(tmp_path / "h")
+    held.price["BTC-USD"] = 200.0
+    assert run(tmp_path / "h", held, halt=True).records[0]["side"] == "sell"
+    zero = world(tmp_path / "z")
+    zero.price["ETH-USD"] = 0.0
+    assert "not usable" in run(tmp_path / "z", zero).notes[-1]
+    assert not zero.requests
+
+
+def test_the_kill_switch_can_be_a_flag_an_environment_variable_or_a_file(tmp_path, monkeypatch):
+    monkeypatch.delenv("LAB_HALT", raising=False)
+    assert executor.halt_requested(tmp_path, False) is False
+    assert executor.halt_requested(tmp_path, True) is True
+    monkeypatch.setenv("LAB_HALT", "1")
+    assert executor.halt_requested(tmp_path, False) is True
+    monkeypatch.delenv("LAB_HALT")
+    path = runner.folder(tmp_path, pilot.RULE)
+    path.mkdir(parents=True)
+    (path / "HALT").write_text("", encoding="utf-8")
+    assert executor.halt_requested(tmp_path, False) is True
+
+
+def test_sync_ignores_fills_before_the_deposit_and_attaches_the_sheet_price(tmp_path):
+    broker = world(tmp_path)
+    broker.fill_list = [
+        BrokerFill("old", "2026-09-01T00:00:00+00:00", "BTC-USD", "buy", 1.0, 100.0, 0.0, "o0"),
+        BrokerFill("f1", "2026-10-02T00:00:00+00:00", "BTC-USD", "buy", 1.0, 100.2, 0.0, "o7"),
+    ]
+    runner.append(
+        runner.folder(tmp_path, pilot.RULE), executor.LOG, {"order_id": "o7", "price": 100.0, "dry": False}
+    )
+    assert executor.sync_fills(tmp_path, broker) == 1
+    assert pilot.events_of(tmp_path)[-1]["ref"] == 100.0
+    assert (
+        broker.since == "2026-10-01T00:00:00+00:00"
+    )  # asked from the deposit, not from the beginning of time
+    with pytest.raises(LabError, match="no events yet"):
+        executor.sync_fills(tmp_path / "empty", broker)
+
+
+def test_an_exchange_error_on_one_order_leaves_the_others_going_and_is_not_blindly_retried(tmp_path):
+    class Flaky(FakeBroker):
+        """An exchange whose BTC orders time out."""
+
+        def place(self, request):
+            if request.product == "BTC-USD":
+                raise LabError("timeout")
+            return super().place(request)
+
+    broker = world(tmp_path)
+    flaky = Flaky(cash=broker.cash)
+    first = run(tmp_path, flaky)
+    statuses = {r["product"]: r["status"] for r in first.records}
+    assert statuses == {"BTC-USD": "unknown", "ETH-USD": "placed"}
+    assert "outcome unknown" in first.records[0]["message"]
+    assert run(tmp_path, flaky).records == []  # an unknown order is left to the next sync and balance check
+    refused = FakeBroker(accept=False)
+    world(tmp_path / "r")
+    run(tmp_path / "r", refused)
+    again = run(tmp_path / "r", refused)  # an exchange rejection may be tried again by the next run
+    assert {r["status"] for r in again.records} == {"rejected"}
+
+
+def test_the_tracking_stop_goes_flat_when_the_pilot_drifts_from_the_model(tmp_path):
+    days = [100.0 * 1.01**i for i in range(31)]
+    rising = closes_table(days, [10.0] * 31)
+    broker = world(tmp_path, cash=0.0, qty={"BTC-USD": 2.5, "ETH-USD": 0.0})
+    broker.price["BTC-USD"] = days[-1]
+    broker.fill_list = [BrokerFill("f1", "2026-10-01T01:00:00+00:00", "BTC-USD", "buy", 2.5, 100.0, 0.0)]
+    flat_model = [decision(f"2026-10-{d:02d}", btc=0.0, eth=0.0, scale=1.0) for d in range(2, 22)]
+    report = run(tmp_path, broker, closes=rising, decision=flat_model[-1], history=tuple(flat_model))
+    assert any("tracking" in n for n in report.notes)
+    assert report.records[0]["side"] == "sell"

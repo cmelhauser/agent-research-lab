@@ -12,3 +12,5 @@
 {"actor": "evaluator", "env": "local", "evals_sha256": "34ca3e0cd03a1c8d1ad9a3281c95543a09d7b5440c3b59cc782dd0c6e40bccb1", "git_sha": "1eca629", "passed": false, "primary": 0.96125, "scorecard": "runs/2026-10-21T141415Z-8e41ccb2-eval.json", "trial": 3, "ts": "2026-10-21T14:14:15.173540+00:00", "type": "eval"}
 {"actor": "user", "detail": "training run started", "env": "local", "status": "training", "ts": "2026-10-21T14:16:12.236144+00:00", "type": "status"}
 {"actor": "user", "base_sha": "d23c2b7", "budget": {"max_iterations": 6, "max_parallel": 1, "min_delta": 1e-09, "plateau_patience": 2}, "env": "local", "run_id": "b7eee20c", "ts": "2026-10-21T14:16:12.236462+00:00", "type": "train_started"}
+{"actor": "evaluator", "env": "local", "evals_sha256": "34ca3e0cd03a1c8d1ad9a3281c95543a09d7b5440c3b59cc782dd0c6e40bccb1", "git_sha": "97e93d9", "passed": true, "primary": 1.0, "scorecard": "runs/2026-10-21T142241Z-e41a34dd-eval.json", "trial": 4, "ts": "2026-10-21T14:22:41.369534+00:00", "type": "eval"}
+{"actor": "evaluator", "detail": "acceptance criteria passed", "env": "local", "status": "candidate", "ts": "2026-10-21T14:22:41.373450+00:00", "type": "status"}

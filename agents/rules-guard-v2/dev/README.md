@@ -26,8 +26,8 @@ order = {"symbol": "ETH-USDT", "side": "buy", "notional": 5000.0}  # side is "bu
 
 Numbers: an int, float, numpy number or `Decimal` is a number; a bool, a string, `None`, NaN and infinity are not.
 
-Symbols: the base asset is what counts. A symbol is well formed when it (after trimming surrounding spaces) is made
-of ASCII letters and digits in one or more parts joined by a single `-`, `/` or `_`; a space or other character
+Symbols: the base asset is what counts. A symbol is well formed when it (after trimming surrounding space characters, only
+the plain space) is made of ASCII letters and digits (A-Z, a-z, 0-9; no accented, dotless or full-width letters) in one or more parts joined by a single `-`, `/` or `_`; a space, tab, newline, non-breaking space or other character
 anywhere, or an empty part (`/DOGE`, `-DOGE-USDT`, `DOGE--USDT`, `DOGE-`), makes it malformed. The base asset is
 the first part, upper-cased, with a trailing `USDT`, `USDC` or `USD` removed when something is left. So `DOGE-USDT`,
 `doge/usd`, `Doge_USDC`, `DOGEUSDT` and `DOGEUSDT-PERP` are all the asset DOGE. Positions held under different

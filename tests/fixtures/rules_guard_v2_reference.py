@@ -23,17 +23,17 @@ def number(value) -> float | None:
 def asset(symbol) -> str | None:
     """The upper-case base asset of a symbol, or None unless it is well formed.
 
-    Well formed: letters and digits in parts joined by single `-`, `/` or `_` (no spaces, no empty part).
+    Well formed: letters and digits in parts joined by single `-`, `/` or `_` (nothing else, no empty part).
     The base is the first part, minus a trailing USDT, USDC or USD when something is left
     (DOGE-USDT, doge/usd, DOGEUSDT and DOGEUSDT-PERP all give DOGE).
     """
     if not isinstance(symbol, str):
         return None
-    text = symbol.strip().upper()
+    text = symbol.strip(" ")
     parts = re.split(r"[-/_]", text)
     if not all(part.isascii() and part.isalnum() for part in parts):
         return None
-    base = parts[0]
+    base = parts[0].upper()
     for quote in QUOTES:
         if base.endswith(quote) and len(base) > len(quote):
             return base[: -len(quote)]

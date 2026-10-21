@@ -4,6 +4,13 @@ Written 2026-10-21 at the owner's request, after these instructions: fund the pi
 
 This is a design for the owner to approve or change. **Nothing here is built or switched on.** It changes one standing rule (`CLAUDE.md`: "no orders, no keys"), which stays in force for the paper accounts and for every session of the assistant: only the owner's own deployed code may ever place an order, and the assistant never holds a key. It is not financial advice.
 
+## 0. Owner's answers, 2026-10-21
+
+* Cloud: **Claude cloud compute**, the owner's own. Phase 1 (read-only) and the learning/reporting agent fit it. The live executor needs one more decision (section 6).
+* Venue: **find the best account for this trading; it need not be Coinbase.** Research is in `docs/research/venue-comparison.md`: on published fees Binance.US (0% maker, 0.02% taker) is far cheaper than Alpaca, Gemini, Kraken or the Coinbase entry tier; it carries state-availability and counterparty questions the owner must check. Coinbase Prime is institutional and not an option.
+* Approved: phase 1 (read-only key), building the executor with the lab's review, and the limits of 25% of equity per order and 50% per day (buys only; sells are never limited).
+* Built so far (venue-agnostic, no keys, nothing placed): `lab/execution/` (broker interface, dry-run wrapper, the daily executor) and the pilot tools. The venue adapter is the next piece, once the owner picks a venue.
+
 ## 1. What the assistant will and will not do
 
 * The assistant (this CLI, any cloud session) **does not place trades and never receives exchange keys.** Executing trades and entering credentials are outside what it may do, with or without the owner's say-so.
@@ -75,6 +82,10 @@ Learning from a $250 account's profit and loss is mostly noise: three months can
 
 ## 6. Cloud: what the owner needs to decide
 
+**Update.** The owner chose Claude cloud compute. As far as the assistant knows, the only thing that runs there is an agent session. That is right for the **learning and reporting agent** and for **phase 1** (a read-only key reading balances and fills). It is **not** a place for the live executor: a session that runs the executor would be an AI placing trades with a trade key in its environment, which the assistant will not do and which adds an injection risk (anything the session reads could try to move the key's authority). The executor must be the same deterministic job on a scheduler that has no model in the loop (a scheduled GitHub Actions workflow with an environment secret, or a small cloud function). The owner decides which; until then the executor stays in dry-run, and a dry run needs no trade key.
+
+Original options:
+
 The assistant has not been told which cloud. Two parts, which can sit in different places:
 
 * **The executor** needs a scheduler and a secret manager: a small scheduled job (for example AWS Lambda or ECS with EventBridge and Secrets Manager, or Google Cloud Run Jobs with Secret Manager) in the owner's account, with an alert channel. It should not live in this repository's CI secrets.
@@ -85,10 +96,8 @@ The assistant has not been told which cloud. Two parts, which can sit in differe
 * $250 earns little even if everything works: at a hoped-for 10% to 15% a year that is $25 to $37 a year, less fees and the cloud bill. **The pilot's value is proving the pipeline** (signal, sizing, guard, execution, reconciliation, prop-rule compliance), not the profit; scale follows the calendar.
 * A trend swarm can lose in a regime unlike 2025-26. Past results here: holdout Sharpe 0.88, drawdown 19% (30 bps), research Sharpe 1.36 (optimistic).
 
-## 8. Decisions for the owner
+## 8. Still open for the owner
 
-1. Which cloud (and whether the learning agent runs as a Claude cloud routine).
-2. The exact Coinbase fee tier shown for the account, and whether to try USDC pairs.
-3. Whether to approve phase 1 (a read-only key feeding balances and fills into the lab).
-4. Whether to build the executor (phase 2 and 3) after phase 1, with the lab's review.
-5. The maximum single order and daily notional limits (defaults: 25% and 50% of equity).
+1. The venue, after checking state availability, the exact fee tier and API terms (`docs/research/venue-comparison.md`, section "What the owner must check").
+2. Where the live executor's scheduler runs (section 6), when phase 3 comes.
+3. Creating the read-only key for phase 1 (the owner creates it and stores it; the assistant never sees it).

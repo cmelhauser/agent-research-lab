@@ -439,3 +439,22 @@ def test_a_missing_guard_stops_the_sheet(tmp_path, monkeypatch, capsys):
     run(tmp_path, monkeypatch, client, "fill", "--deposit", "250")
     assert run(tmp_path, monkeypatch, client, "orders", "--guard", str(tmp_path / "none.py")) == 2
     assert "do not trade without" in capsys.readouterr().err
+
+
+def test_a_reset_event_restarts_the_peak_and_unknown_kinds_are_refused(tmp_path):
+    closes = closes_table([100.0, 110.0, 90.0, 90.0], [10.0] * 4)
+    events = [deposit(1000.0), fill(qty=5.0, price=100.0, time="2026-09-20T13:00:00+00:00")]
+    prices = {"BTC-USD": 90.0, "ETH-USD": 10.0}
+    assert status(events, closes, prices, today="2026-09-24").peak == pytest.approx(1050.0)
+    reset = {"kind": "reset", "time": "2026-09-23T00:00:00+00:00"}
+    after = status([*events, reset], closes, prices, today="2026-09-24")
+    assert after.peak == pytest.approx(950.0)  # only marks from the reset day count
+    assert pilot.holdings([*events, reset]).cash == pilot.holdings(events).cash
+    pilot.record(tmp_path, deposit(100.0))
+    assert pilot.record(tmp_path, reset)["kind"] == "reset"
+    with pytest.raises(LabError, match="unknown event kind"):
+        pilot.record(tmp_path, {"kind": "gift", "time": "2026-09-23T00:00:00+00:00"})
+    moved = [*events, reset]
+    assert (
+        pilot.tracking_gap(moved, closes, [decision("2026-09-22", scale=1.0)]) is not None
+    )  # a reset is not a cash flow

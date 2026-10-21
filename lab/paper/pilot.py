@@ -32,6 +32,8 @@ MIN_ORDER = 10.0  # dollars
 DAILY_LOSS, REVIEW_DRAWDOWN, STOP_DRAWDOWN = 0.03, 0.10, 0.20
 TRACKING_LIMIT, TRACKING_DAYS, IDLE_DAYS = 0.02, 28, 3
 EPS = 1e-9
+CASH_KINDS = ("deposit", "withdrawal")
+KINDS = ("fill", "reset", *CASH_KINDS)
 # The guard's rules read as the pilot's: its 60% daily guard is the 3% loss, its trailing floor the 20% stop.
 RULES = {
     "daily_cap": DAILY_LOSS / 0.6,
@@ -76,7 +78,7 @@ def holdings(events: list[dict], until: pd.Timestamp | None = None) -> Holdings:
             sign = 1.0 if event["side"] == "buy" else -1.0
             qty[event["product"]] += sign * event["qty"]
             cash -= sign * event["qty"] * event["price"] + event["fee"]
-        else:
+        elif event["kind"] in CASH_KINDS:
             flow = event["usd"] if event["kind"] == "deposit" else -event["usd"]
             cash, deposited = cash + flow, deposited + flow
     return Holdings(cash, qty, deposited)
@@ -86,6 +88,8 @@ def record(root: Path, event: dict) -> dict:
     """Validate one event against the holdings so far and append it; returns the stored row."""
     held = holdings(events_of(root))
     kind = event["kind"]
+    if kind not in KINDS:
+        raise LabError(f"unknown event kind {kind!r}: expected one of {KINDS}")
     if kind == "fill":
         if event["product"] not in PRODUCTS or event["side"] not in ("buy", "sell"):
             raise LabError(f"fill: product must be one of {sorted(PRODUCTS)} and side buy or sell")
@@ -97,7 +101,9 @@ def record(root: Path, event: dict) -> dict:
             )
         if event["side"] == "buy" and event["qty"] * event["price"] + event["fee"] > held.cash + 0.01:
             raise LabError(f"fill: costs more than the {held.cash:,.2f} cash held (record the deposit first)")
-    elif event["usd"] <= 0 or (kind == "withdrawal" and event["usd"] > held.cash + 0.01):
+    elif kind in CASH_KINDS and (
+        event["usd"] <= 0 or (kind == "withdrawal" and event["usd"] > held.cash + 0.01)
+    ):
         raise LabError(f"{kind}: needs a positive amount, and a withdrawal at most the cash held")
     append(folder(root, RULE), "fills.jsonl", event)
     return event
@@ -140,7 +146,9 @@ def status_of(
     equity = value(held, prices)
     yesterday = path[path.index < today]
     day_start = float(yesterday.iloc[-1]) if len(yesterday) else equity
-    peak = max([equity, *path.tolist()])
+    resets = [pd.Timestamp(e["time"]).tz_convert("UTC").normalize() for e in events if e["kind"] == "reset"]
+    since_reset = path[path.index >= max(resets)] if resets else path
+    peak = max([equity, *since_reset.tolist()])
     return Status(equity, held.deposited, peak, day_start, held, prices)
 
 
@@ -189,7 +197,8 @@ def tracking_gap(events: list[dict], closes: pd.DataFrame, decisions: list[dict]
     window = path.iloc[-(TRACKING_DAYS + 1) :]
     start, end = window.index[0], window.index[-1]
     if any(
-        start <= pd.Timestamp(e["time"]).tz_convert("UTC") < end + timedelta(days=1) and e["kind"] != "fill"
+        start <= pd.Timestamp(e["time"]).tz_convert("UTC") < end + timedelta(days=1)
+        and e["kind"] in CASH_KINDS
         for e in events[1:]
     ):
         return None  # cash moved inside the window: the plain return is not comparable

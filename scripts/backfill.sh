@@ -45,7 +45,7 @@ run defillama-usdc
 run coinmetrics-mcap --assets btc,eth --start 2015-01-01
 run coinmetrics-onchain --start 2015-01-01
 # ETF sleeves, the ETF forward test, STRC and XRP (Yahoo's unofficial chart endpoint).
-for symbol in BIL GLD IEF SPY PDBC DBMF GBTC IBIT ETHA STRC XRP-USD; do
+for symbol in BIL GLD IEF SPY PDBC DBMF GBTC IBIT ETHA STRC XRP-USD QQQ IWM EFA EEM TLT LQD VNQ DBC; do
   run yahoo-daily "$symbol"
 done
 # The default FRED series, then the two extra ones the ensemble-three agents use.

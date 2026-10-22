@@ -289,7 +289,17 @@ def cmd_ping(root: Path, args: argparse.Namespace) -> int:
 
     Keys come from the environment, or from `--env-file` (the owner's own dotenv file).
     """
-    env = {**os.environ, **read_env_file(root / args.env_file)} if args.env_file else None
+    env = None
+    if args.env_file:
+        values = read_env_file(root / args.env_file)
+        key_name, secret_name = args.key_name or KEY_ENV, args.secret_name or SECRET_ENV
+        if not values.get(key_name) or not values.get(secret_name):
+            raise LabError(
+                f"{args.env_file} has no {key_name} and {secret_name} with values. Variable names it does "
+                f"have (names only, never values): {', '.join(sorted(values)) or 'none'}. Name yours with "
+                "--key-name and --secret-name."
+            )
+        env = {KEY_ENV: values[key_name], SECRET_ENV: values[secret_name]}
     exchange = build_broker(trading=False, env=env)
     skew = exchange.clock_skew_ms()
     print(f"exchange clock minus ours: {skew:+d} ms (signed requests are refused beyond 5000 ms)")
@@ -431,7 +441,11 @@ def register(sub: argparse._SubParsersAction) -> None:
     )
     ping = cmds.add_parser("ping", help="try the read-only exchange connection (prints no secret)")
     ping.set_defaults(func=cmd_ping)
-    ping.add_argument("--env-file", help="a dotenv file holding BINANCE_US_API_KEY and BINANCE_US_API_SECRET")
+    ping.add_argument("--env-file", help="a dotenv file holding the key and the secret")
+    ping.add_argument("--key-name", help=f"the variable holding the key in that file (default {KEY_ENV})")
+    ping.add_argument(
+        "--secret-name", help=f"the variable holding the secret in that file (default {SECRET_ENV})"
+    )
     sync = cmds.add_parser("sync", help="phase 1, read-only: record the exchange's fills and check balances")
     sync.set_defaults(func=cmd_sync)
     execute = cmds.add_parser(

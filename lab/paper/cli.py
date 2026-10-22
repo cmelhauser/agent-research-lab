@@ -13,6 +13,9 @@ import pandas as pd
 from lab.backtest.engine import Costs
 from lab.data.cli import make_client, now, store_for
 from lab.errors import DataError, LabError
+from lab.execution import executor
+from lab.execution.binance_us import BinanceUS, Credentials
+from lab.execution.broker import Broker, DryRunBroker
 from lab.exit_codes import EXIT_NOT_PASSED, EXIT_OK
 from lab.paper import challenge, dollar, etf, pilot, report, runner, shadow, sol, swarm
 from lab.research.strc import STRC_DATASET, watch_text
@@ -200,7 +203,9 @@ def cmd_orders(root: Path, args: argparse.Namespace) -> int:
 def cmd_fill(root: Path, args: argparse.Namespace) -> int:
     """Record a deposit, a withdrawal or one real fill in the pilot log (append-only)."""
     moment = args.time or pd.Timestamp(now()).tz_convert("UTC").isoformat()
-    if args.deposit or args.withdraw:
+    if args.reset:
+        event = {"kind": "reset", "time": moment}
+    elif args.deposit or args.withdraw:
         kind, usd = ("deposit", args.deposit) if args.deposit else ("withdrawal", args.withdraw)
         event = {"kind": kind, "time": moment, "usd": usd}
     elif None in (args.product, args.side, args.qty, args.price):
@@ -246,6 +251,67 @@ def cmd_alerts(root: Path, args: argparse.Namespace) -> int:
     if not found:
         print("pilot alerts: all clear")
     return EXIT_NOT_PASSED if any(a.level == "stop" for a in found) else EXIT_OK
+
+
+KEY_ENV, SECRET_ENV, LIVE_ENV = "BINANCE_US_API_KEY", "BINANCE_US_API_SECRET", "LAB_LIVE_TRADING"
+
+
+def build_broker(trading: bool) -> Broker:
+    """The Binance.US adapter from the deployment's environment (the secret store); read-only unless told."""
+    key, secret = os.environ.get(KEY_ENV), os.environ.get(SECRET_ENV)
+    if not key or not secret:
+        raise LabError(
+            f"set {KEY_ENV} and {SECRET_ENV} from your secret store; the lab never reads keys from files"
+        )
+    return BinanceUS(Credentials(key, secret), trading=trading)
+
+
+def cmd_sync(root: Path, _args: argparse.Namespace) -> int:
+    """Phase 1 (read-only): record the exchange's new fills in the pilot log and check the balances."""
+    broker = build_broker(trading=False)
+    print(f"synced {executor.sync_fills(root, broker)} new fill(s)")  # raises when there is no deposit yet
+    events = pilot.events_of(root)
+    prices, held = broker.prices(), broker.balances()
+    gap = executor.mismatch(events, held, prices)
+    print(f"exchange: cash {held.cash:,.2f}, coins {held.qty}")
+    print(f"MISMATCH: {gap}" if gap else "balances match the pilot log")
+    return EXIT_NOT_PASSED if gap else EXIT_OK
+
+
+def cmd_execute(root: Path, args: argparse.Namespace) -> int:
+    """Run the executor: a dry run unless `--live` and the live-trading environment switch are both set."""
+    live = args.live
+    if live and os.environ.get(LIVE_ENV) != "1":
+        raise LabError(f"--live also needs {LIVE_ENV}=1 in the environment (a second, deliberate switch)")
+    exchange = build_broker(trading=live)
+    store = store_for(root, args)
+    decisions = runner.read_log(runner.folder(root, swarm.RULE), "decisions.jsonl")
+    if not decisions:
+        raise LabError("no swarm decision yet: run `lab paper run --account all` first")
+    closes = pilot.daily_closes({p: store.read(d) for p, d in pilot.PRODUCTS.items()})
+    run = executor.Run(
+        root,
+        exchange if live else DryRunBroker(exchange),
+        closes,
+        decisions[-1],
+        pilot.load_guard(root / args.guard),
+        now(),
+        halt=executor.halt_requested(root, args.halt),
+        history=tuple(decisions),
+    )
+    outcome = executor.run_once(run)
+    print(f"executor ({'LIVE' if live else 'dry run'}): {outcome.status}")
+    for note in outcome.notes:
+        print(" -", note)
+    for record in outcome.records:
+        print(
+            " -",
+            record["client_id"],
+            record["status"],
+            f"{record['notional']:,.2f}",
+            record.get("message", ""),
+        )
+    return EXIT_OK if outcome.status == "ok" else EXIT_NOT_PASSED
 
 
 def cmd_challenge(root: Path, args: argparse.Namespace) -> int:
@@ -320,3 +386,17 @@ def register(sub: argparse._SubParsersAction) -> None:
     fill.add_argument("--fee", type=float, default=0.0, help="fee in USD")
     fill.add_argument("--ref", type=float, help="the price shown on the order sheet (for realised cost)")
     fill.add_argument("--time", help="ISO time of the fill (default: now)")
+    fill.add_argument(
+        "--reset", action="store_true", help="restart the drawdown peak after a stop (the owner's decision)"
+    )
+    sync = cmds.add_parser("sync", help="phase 1, read-only: record the exchange's fills and check balances")
+    sync.set_defaults(func=cmd_sync)
+    execute = cmds.add_parser(
+        "execute", help="the executor: a dry run unless --live (and LAB_LIVE_TRADING=1)"
+    )
+    execute.set_defaults(func=cmd_execute)
+    execute.add_argument(
+        "--live", action="store_true", help="place real orders (also needs LAB_LIVE_TRADING=1)"
+    )
+    execute.add_argument("--halt", action="store_true", help="the kill switch: go flat and place no buys")
+    execute.add_argument("--guard", default=str(pilot.GUARD), help="the order guard's tools/guard.py")

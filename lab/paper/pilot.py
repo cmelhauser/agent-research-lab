@@ -29,6 +29,7 @@ PRODUCTS = {"BTC-USD": DAILY, "ETH-USD": ETH_DAILY}
 GUARD = Path("agents/rules-guard-v2/tools/guard.py")
 BAND = 0.02  # skip a rebalance smaller than this share of equity (unless the target is flat)
 MIN_ORDER = 10.0  # dollars
+MIN_FLAT = 1.0  # a flatten sells anything worth more than this
 DAILY_LOSS, REVIEW_DRAWDOWN, STOP_DRAWDOWN = 0.03, 0.10, 0.20
 TRACKING_LIMIT, TRACKING_DAYS, IDLE_DAYS = 0.02, 28, 3
 EPS = 1e-9
@@ -61,6 +62,13 @@ class Status(NamedTuple):
     day_start: float
     holdings: Holdings
     prices: dict[str, float]
+    day_flow: float = 0.0  # net deposits today, which are not a gain
+
+
+def when(text: str) -> pd.Timestamp:
+    """An event time as a UTC timestamp (a time with no offset is taken as UTC)."""
+    stamp = pd.Timestamp(text)
+    return stamp.tz_localize("UTC") if stamp.tzinfo is None else stamp.tz_convert("UTC")
 
 
 def events_of(root: Path) -> list[dict]:
@@ -72,7 +80,7 @@ def holdings(events: list[dict], until: pd.Timestamp | None = None) -> Holdings:
     """Cash, coin quantities and net deposits after the events up to `until` (all of them if None)."""
     cash, deposited, qty = 0.0, 0.0, dict.fromkeys(PRODUCTS, 0.0)
     for event in events:
-        if until is not None and pd.Timestamp(event["time"]) >= until:
+        if until is not None and when(event["time"]) >= until:
             continue
         if event["kind"] == "fill":
             sign = 1.0 if event["side"] == "buy" else -1.0
@@ -81,6 +89,9 @@ def holdings(events: list[dict], until: pd.Timestamp | None = None) -> Holdings:
         elif event["kind"] in CASH_KINDS:
             flow = event["usd"] if event["kind"] == "deposit" else -event["usd"]
             cash, deposited = cash + flow, deposited + flow
+    qty = {
+        p: 0.0 if abs(q) < EPS else q for p, q in qty.items()
+    }  # float residue from partial fills is not a position
     return Holdings(cash, qty, deposited)
 
 
@@ -88,6 +99,7 @@ def record(root: Path, event: dict) -> dict:
     """Validate one event against the holdings so far and append it; returns the stored row."""
     held = holdings(events_of(root))
     kind = event["kind"]
+    event = {**event, "time": when(event["time"]).isoformat()}  # always stored in UTC with an offset
     if kind not in KINDS:
         raise LabError(f"unknown event kind {kind!r}: expected one of {KINDS}")
     if kind == "fill":
@@ -111,7 +123,7 @@ def record(root: Path, event: dict) -> dict:
 
 def value(held: Holdings, prices: dict[str, float]) -> float:
     """Cash plus the coins at `prices`."""
-    return held.cash + sum(q * prices[p] for p, q in held.qty.items())
+    return held.cash + sum(q * prices[p] for p, q in held.qty.items() if q)
 
 
 def daily_closes(frames: dict[str, pd.DataFrame]) -> pd.DataFrame:
@@ -129,27 +141,74 @@ def equity_path(events: list[dict], closes: pd.DataFrame) -> pd.Series:
     """End-of-day equity by UTC day from the first event: holdings at each day's end, valued at its close."""
     if not events:
         return pd.Series(dtype=float)
-    first = pd.Timestamp(events[0]["time"]).tz_convert("UTC").normalize()
-    days = closes.loc[closes.index >= first]
+    first = when(events[0]["time"]).normalize()
+    days = closes.ffill().loc[closes.index >= first]  # a missing candle carries the last close forward
     return pd.Series(
-        [value(holdings(events, day + timedelta(days=1)), closes.loc[day].to_dict()) for day in days.index],
+        [value(holdings(events, day + timedelta(days=1)), days.loc[day].to_dict()) for day in days.index],
         index=days.index,
     )
+
+
+def flows_by_day(events: list[dict]) -> pd.Series:
+    """Net deposits (positive) and withdrawals (negative) by UTC day."""
+    flows: dict[pd.Timestamp, float] = {}
+    for event in events:
+        if event["kind"] in CASH_KINDS:
+            day = when(event["time"]).normalize()
+            flows[day] = flows.get(day, 0.0) + (event["usd"] if event["kind"] == "deposit" else -event["usd"])
+    return pd.Series(flows, dtype=float)
+
+
+def nav_path(path: pd.Series, flows: pd.Series) -> pd.Series:
+    """A value index (1.0 on the first day) that ignores deposits and withdrawals, from end-of-day equity."""
+    level, previous, out = 1.0, None, {}
+    for day, end in path.items():
+        if previous:
+            level *= (end - float(flows.get(day, 0.0))) / previous
+        out[day], previous = level, end
+    return pd.Series(out, dtype=float)
+
+
+class Basis(NamedTuple):
+    """The day's start net of cash flows: start equity, today's flow, the index now and its levels."""
+
+    day_start: float
+    day_flow: float
+    nav_now: float
+    levels: list[float]
+
+
+def day_basis(path: pd.Series, nav: pd.Series, equity: float, today_flow: float) -> Basis:
+    """Start-of-day equity and the value index now, from yesterday's end and today's flows."""
+    if len(path) and path.iloc[-1] > 0:
+        day_start = float(path.iloc[-1])
+        nav_now = float(nav.iloc[-1]) * (equity - today_flow) / day_start
+        return Basis(day_start, today_flow, nav_now, [nav_now, *nav.tolist()])
+    # the pilot's first day: what was deposited today is the start
+    nav_now = equity / today_flow if today_flow > 0 else 1.0
+    return Basis(today_flow if today_flow > 0 else equity, 0.0, nav_now, [nav_now, 1.0])
 
 
 def status_of(
     events: list[dict], closes: pd.DataFrame, prices: dict[str, float], today: pd.Timestamp
 ) -> Status:
-    """Equity now, net deposits, the peak (of end-of-day marks and now) and the previous day's end equity."""
-    held = holdings(events)
+    """Equity now, net deposits, the peak and the previous day's end equity, all net of cash flows.
+
+    A deposit or withdrawal must not look like a gain or a loss: the peak is the highest value index
+    expressed in today's dollars, and the day's start is the previous day's end.
+    """
+    held, flows = holdings(events), flows_by_day(events)
     path = equity_path(events, closes)
+    path = path[path.index < today]
     equity = value(held, prices)
-    yesterday = path[path.index < today]
-    day_start = float(yesterday.iloc[-1]) if len(yesterday) else equity
-    resets = [pd.Timestamp(e["time"]).tz_convert("UTC").normalize() for e in events if e["kind"] == "reset"]
-    since_reset = path[path.index >= max(resets)] if resets else path
-    peak = max([equity, *since_reset.tolist()])
-    return Status(equity, held.deposited, peak, day_start, held, prices)
+    nav = nav_path(path, flows)
+    basis = day_basis(path, nav, equity, float(flows.get(today, 0.0)))
+    resets = [when(e["time"]).normalize() for e in events if e["kind"] == "reset"]
+    levels = basis.levels
+    if resets and len(path):
+        levels = [basis.nav_now, *nav[nav.index >= max(resets)].tolist()]
+    peak = equity * max(levels) / basis.nav_now if basis.nav_now > 0 else equity
+    return Status(equity, held.deposited, peak, basis.day_start, held, prices, basis.day_flow)
 
 
 def drawdown(status: Status) -> float:
@@ -158,8 +217,8 @@ def drawdown(status: Status) -> float:
 
 
 def day_return(status: Status) -> float:
-    """Equity now against the previous day's end, as a fraction of it."""
-    return status.equity / status.day_start - 1.0 if status.day_start > 0 else 0.0
+    """Equity now (less today's deposits) against the previous day's end, as a fraction of it."""
+    return (status.equity - status.day_flow) / status.day_start - 1.0 if status.day_start > 0 else 0.0
 
 
 def model_returns(decisions: list[dict], closes: pd.DataFrame) -> pd.Series:
@@ -197,9 +256,7 @@ def tracking_gap(events: list[dict], closes: pd.DataFrame, decisions: list[dict]
     window = path.iloc[-(TRACKING_DAYS + 1) :]
     start, end = window.index[0], window.index[-1]
     if any(
-        start <= pd.Timestamp(e["time"]).tz_convert("UTC") < end + timedelta(days=1)
-        and e["kind"] in CASH_KINDS
-        for e in events[1:]
+        start <= when(e["time"]) < end + timedelta(days=1) and e["kind"] in CASH_KINDS for e in events[1:]
     ):
         return None  # cash moved inside the window: the plain return is not comparable
     model = model_returns(decisions, closes)
@@ -251,7 +308,7 @@ def order_sheet(status: Status, book: dict[str, float], check) -> list[Order]:
         current = status.holdings.qty[product] * price
         diff = target - current
         flat = target <= 0.0
-        if abs(diff) < MIN_ORDER or (abs(diff) < BAND * status.equity and not flat):
+        if abs(diff) < (MIN_FLAT if flat else MIN_ORDER) or (abs(diff) < BAND * status.equity and not flat):
             continue
         side, notional = ("buy", diff) if diff > 0 else ("sell", min(-diff, current))
         got = check(RULES, guard_state(status), {"symbol": product, "side": side, "notional": notional})
@@ -341,14 +398,15 @@ def data_is_stale(closes: pd.DataFrame, decisions: list[dict], now: datetime) ->
     today = pd.Timestamp(now).tz_convert("UTC").normalize()
     if pd.Timestamp(now).tz_convert("UTC").hour < 2:
         return False
-    newest = closes.index.max() if len(closes) else None
+    latest = [closes[c].last_valid_index() for c in closes]  # each coin's newest close
+    newest = min(latest) if latest and None not in latest else None
     decided = decisions[-1]["date"] if decisions else None
     return newest is None or newest < today - timedelta(days=1) or decided != f"{today:%Y-%m-%d}"
 
 
 def idle_too_long(events: list[dict], orders: list[Order], now: datetime) -> bool:
     """Orders are waiting and the last fill is older than `IDLE_DAYS` days (or there is none)."""
-    fills = [pd.Timestamp(e["time"]) for e in events if e["kind"] == "fill"]
+    fills = [when(e["time"]) for e in events if e["kind"] == "fill"]
     last = max(fills) if fills else pd.Timestamp(events[0]["time"]) if events else None
     return bool(orders) and (last is None or pd.Timestamp(now) - last > timedelta(days=IDLE_DAYS))
 

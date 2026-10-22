@@ -27,6 +27,7 @@ class BrokerFill(NamedTuple):
     qty: float
     price: float
     fee: float
+    order_id: str = ""  # the order this fill belongs to
 
 
 class OrderRequest(NamedTuple):

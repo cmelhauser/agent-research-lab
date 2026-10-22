@@ -1,0 +1,209 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  The own-capital pilot's hourly job (docs/PLAN-pilot-execution.md): an ECS Fargate scheduled task that runs the
+  paper accounts and the order executor, with its state in S3 and the exchange key in Secrets Manager.
+  DRAFT, not deployed or tested by the assistant: review every resource before creating the stack.
+
+Parameters:
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+  SubnetIds:
+    Type: List<AWS::EC2::Subnet::Id>
+    Description: Public subnets (the task needs outbound internet to reach Coinbase, Yahoo, FRED and Binance.US).
+  ImageUri:
+    Type: String
+    Description: The image pushed to the ECR repository created by this stack (account.dkr.ecr.region.amazonaws.com/repo:tag).
+  Mode:
+    Type: String
+    Default: dry
+    AllowedValues: [dry, live]
+    Description: dry builds and logs orders and sends nothing. live also needs LiveSwitch=1.
+  LiveSwitch:
+    Type: String
+    Default: "0"
+    AllowedValues: ["0", "1"]
+    Description: A second, deliberate switch. The executor places real orders only with Mode=live AND LiveSwitch=1.
+  Halt:
+    Type: String
+    Default: "0"
+    AllowedValues: ["0", "1"]
+    Description: The kill switch. 1 makes every run flatten the book and place no buys.
+  Schedule:
+    Type: String
+    Default: cron(20 * * * ? *)
+    Description: Hourly at minute 20, like the local paper job.
+
+Resources:
+  StateBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      VersioningConfiguration:
+        Status: Enabled
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+
+  Repository:
+    Type: AWS::ECR::Repository
+    Properties:
+      ImageScanningConfiguration:
+        ScanOnPush: true
+
+  # Created empty on purpose: the owner puts the values in with the console or the CLI, never in a template or chat.
+  ExchangeSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Description: Binance.US API key and secret for the pilot (trade permission on, withdrawals off). Keys "key" and "secret".
+      SecretString: '{"key":"REPLACE-ME","secret":"REPLACE-ME"}'
+
+  FredSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Description: FRED API key for the dollar-weak account (without it the account stops after its index is 21 days old).
+      SecretString: '{"key":"REPLACE-ME"}'
+
+  LogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      RetentionInDays: 90
+
+  Cluster:
+    Type: AWS::ECS::Cluster
+
+  TaskSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: No inbound traffic; the task only calls out.
+      VpcId: !Ref VpcId
+
+  ExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Service: ecs-tasks.amazonaws.com}
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy
+      Policies:
+        - PolicyName: read-the-two-secrets
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: [!Ref ExchangeSecret, !Ref FredSecret]
+
+  TaskRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Service: ecs-tasks.amazonaws.com}
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: state-bucket-only
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [s3:GetObject, s3:PutObject]
+                Resource: !Sub "${StateBucket.Arn}/*"
+              - Effect: Allow
+                Action: s3:ListBucket
+                Resource: !GetAtt StateBucket.Arn
+
+  TaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: pilot-hourly
+      RequiresCompatibilities: [FARGATE]
+      NetworkMode: awsvpc
+      Cpu: "512"
+      Memory: "1024"
+      ExecutionRoleArn: !GetAtt ExecutionRole.Arn
+      TaskRoleArn: !GetAtt TaskRole.Arn
+      ContainerDefinitions:
+        - Name: pilot
+          Image: !Ref ImageUri
+          Essential: true
+          Environment:
+            - {Name: STATE_BUCKET, Value: !Ref StateBucket}
+            - {Name: LAB_EXECUTE, Value: !Ref Mode}
+            - {Name: LAB_HALT, Value: !Ref Halt}
+            - {Name: LAB_LIVE_TRADING, Value: !Ref LiveSwitch}
+          Secrets:
+            - {Name: BINANCE_US_API_KEY, ValueFrom: !Sub "${ExchangeSecret}:key::"}
+            - {Name: BINANCE_US_API_SECRET, ValueFrom: !Sub "${ExchangeSecret}:secret::"}
+            - {Name: FRED_API_KEY, ValueFrom: !Sub "${FredSecret}:key::"}
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref LogGroup
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: pilot
+
+  EventsRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Service: events.amazonaws.com}
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: run-the-task
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: ecs:RunTask
+                Resource: !Ref TaskDefinition
+                Condition:
+                  ArnEquals:
+                    ecs:cluster: !GetAtt Cluster.Arn
+              - Effect: Allow
+                Action: iam:PassRole
+                Resource: [!GetAtt ExecutionRole.Arn, !GetAtt TaskRole.Arn]
+
+  HourlyRule:
+    Type: AWS::Events::Rule
+    Properties:
+      ScheduleExpression: !Ref Schedule
+      State: ENABLED
+      Targets:
+        - Id: pilot-hourly
+          Arn: !GetAtt Cluster.Arn
+          RoleArn: !GetAtt EventsRole.Arn
+          EcsParameters:
+            TaskDefinitionArn: !Ref TaskDefinition
+            TaskCount: 1
+            LaunchType: FARGATE
+            NetworkConfiguration:
+              AwsVpcConfiguration:
+                AssignPublicIp: ENABLED
+                Subnets: !Ref SubnetIds
+                SecurityGroups: [!Ref TaskSecurityGroup]
+
+Outputs:
+  StateBucketName:
+    Value: !Ref StateBucket
+  RepositoryUri:
+    Value: !GetAtt Repository.RepositoryUri
+  ExchangeSecretArn:
+    Value: !Ref ExchangeSecret
+  LogGroupName:
+    Value: !Ref LogGroup

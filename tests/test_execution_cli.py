@@ -128,36 +128,43 @@ def test_a_dotenv_file_is_parsed_without_printing_anything(tmp_path):
         cli.build_broker(False, {})
 
 
+PING_BODIES = {
+    "/api/v3/time": {"serverTime": 1_760_000_000_250},
+    "/api/v3/account": {
+        "canTrade": True,
+        "permissions": ["SPOT"],
+        "balances": [
+            {"asset": "USDC", "free": "250", "locked": "0"},
+            {"asset": "BTC", "free": "0", "locked": "0"},
+        ],
+    },
+    "/api/v3/ticker/price": {"price": "100"},
+}
+
+
+def fake_exchange(monkeypatch, seen_urls=None, seen_keys=None):
+    """Point `lab paper ping` at an in-memory exchange, recording the URLs requested and the keys given."""
+
+    def opener(request, **_kwargs):
+        if seen_urls is not None:
+            seen_urls.append(request.full_url)
+        path = request.full_url.split("?")[0].removeprefix("https://api.binance.us")
+        return Response(PING_BODIES[path])
+
+    def factory(creds, trading):
+        if seen_keys is not None:
+            seen_keys.update(key=creds.key, secret=creds.secret)
+        return BinanceUS(creds, trading=trading, opener=opener, clock=lambda: 1_760_000_000.0)
+
+    monkeypatch.setattr(cli, "BinanceUS", factory)
+
+
 def test_ping_reports_the_connection_without_a_secret(tmp_path, monkeypatch, capsys):
     (tmp_path / ".env").write_text(
         "BINANCE_US_API_KEY=key-1234\nBINANCE_US_API_SECRET=secret-5678\n", encoding="utf-8"
     )
     seen = []
-
-    def opener(request, **_kwargs):
-        seen.append(request.full_url)
-        path = request.full_url.split("?")[0].removeprefix("https://api.binance.us")
-        body = {
-            "/api/v3/time": {"serverTime": 1_760_000_000_250},
-            "/api/v3/account": {
-                "canTrade": True,
-                "permissions": ["SPOT"],
-                "balances": [
-                    {"asset": "USDC", "free": "250", "locked": "0"},
-                    {"asset": "BTC", "free": "0", "locked": "0"},
-                ],
-            },
-            "/api/v3/ticker/price": {"price": "100"},
-        }[path]
-        return Response(body)
-
-    monkeypatch.setattr(
-        cli,
-        "BinanceUS",
-        lambda creds, trading: BinanceUS(
-            creds, trading=trading, opener=opener, clock=lambda: 1_760_000_000.0
-        ),
-    )
+    fake_exchange(monkeypatch, seen_urls=seen)
     assert lab(tmp_path, "paper", "ping", "--env-file", ".env") == 0
     out = capsys.readouterr().out
     assert "+250 ms" in out
@@ -167,6 +174,31 @@ def test_ping_reports_the_connection_without_a_secret(tmp_path, monkeypatch, cap
     assert "read connection OK" in out
     assert "key-1234" not in out
     assert "secret-5678" not in out
-    assert not any(
-        "secret-5678" in url or "key-1234" in url for url in seen
-    )  # the secret only signs; it is never sent
+    assert not any("secret-5678" in url or "key-1234" in url for url in seen)  # the secret only signs
+
+
+def test_ping_names_the_variables_it_found_but_never_their_values(tmp_path, monkeypatch, capsys):
+    (tmp_path / ".env").write_text(
+        "BINANCE_KEY=value-aaa\nBINANCE_SECRET=value-bbb\nOTHER=value-ccc\n", encoding="utf-8"
+    )
+    assert lab(tmp_path, "paper", "ping", "--env-file", ".env") == 2
+    err = capsys.readouterr().err
+    assert "BINANCE_KEY, BINANCE_SECRET, OTHER" in err
+    assert "--key-name" in err
+    assert not any(v in err for v in ("value-aaa", "value-bbb", "value-ccc"))
+    seen = {}
+    fake_exchange(monkeypatch, seen_keys=seen)
+    names = ["--key-name", "BINANCE_KEY", "--secret-name", "BINANCE_SECRET"]
+    assert lab(tmp_path, "paper", "ping", "--env-file", ".env", *names) == 0
+    assert seen == {"key": "value-aaa", "secret": "value-bbb"}
+    assert "value-aaa" not in capsys.readouterr().out
+
+
+def test_ping_without_a_dotenv_file_uses_the_environment(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv(cli.KEY_ENV, "env-key-1")
+    monkeypatch.setenv(cli.SECRET_ENV, "env-secret-2")
+    seen = {}
+    fake_exchange(monkeypatch, seen_keys=seen)
+    assert lab(tmp_path, "paper", "ping") == 0
+    assert seen == {"key": "env-key-1", "secret": "env-secret-2"}
+    assert "env-secret-2" not in capsys.readouterr().out

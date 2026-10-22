@@ -125,6 +125,21 @@ class BinanceUS:
             assets.get(CASH, 0.0), {p: assets.get(s.removesuffix(CASH), 0.0) for p, s in SYMBOLS.items()}
         )
 
+    def clock_skew_ms(self) -> int:
+        """Exchange time minus ours, in milliseconds (a signed request is refused beyond its recvWindow)."""
+        body = self.call("GET", "/api/v3/time", signed=False)
+        return int(body["serverTime"]) - int(self.clock() * 1000)
+
+    def account_summary(self) -> dict:
+        """What the exchange says about the account: can it trade, its permissions and non-zero balances."""
+        body = self.call("GET", "/api/v3/account")
+        held = {b["asset"]: float(b["free"]) + float(b["locked"]) for b in body["balances"]}
+        return {
+            "can_trade": bool(body.get("canTrade")),
+            "permissions": list(body.get("permissions") or []),
+            "balances": {asset: amount for asset, amount in sorted(held.items()) if amount > 0.0},
+        }
+
     def prices(self) -> dict[str, float]:
         """The latest price of each product (public endpoint)."""
         return {

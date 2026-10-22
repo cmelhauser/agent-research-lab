@@ -256,14 +256,54 @@ def cmd_alerts(root: Path, args: argparse.Namespace) -> int:
 KEY_ENV, SECRET_ENV, LIVE_ENV = "BINANCE_US_API_KEY", "BINANCE_US_API_SECRET", "LAB_LIVE_TRADING"
 
 
-def build_broker(trading: bool) -> Broker:
+def read_env_file(path: Path) -> dict[str, str]:
+    """KEY=VALUE lines of a dotenv-style file (comments, blank lines, `export ` and quotes tolerated).
+
+    Used only by `lab paper ping`, which the owner runs on their own machine to try a read-only key. The
+    executor and the deployment take their keys from the environment only. Values are never printed.
+    """
+    if not path.is_file():
+        raise LabError(f"{path} not found")
+    values = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        text = line.strip().removeprefix("export ").strip()
+        if text and not text.startswith("#") and "=" in text:
+            name, _, value = text.partition("=")
+            values[name.strip()] = value.strip().strip("\"'")
+    return values
+
+
+def build_broker(trading: bool, env: dict[str, str] | None = None) -> Broker:
     """The Binance.US adapter from the deployment's environment (the secret store); read-only unless told."""
-    key, secret = os.environ.get(KEY_ENV), os.environ.get(SECRET_ENV)
+    source = os.environ if env is None else env
+    key, secret = source.get(KEY_ENV), source.get(SECRET_ENV)
     if not key or not secret:
         raise LabError(
             f"set {KEY_ENV} and {SECRET_ENV} from your secret store; the lab never reads keys from files"
         )
     return BinanceUS(Credentials(key, secret), trading=trading)
+
+
+def cmd_ping(root: Path, args: argparse.Namespace) -> int:
+    """Try the read-only connection: clock, account fields and public prices. Prints no secret or signature.
+
+    Keys come from the environment, or from `--env-file` (the owner's own dotenv file).
+    """
+    env = {**os.environ, **read_env_file(root / args.env_file)} if args.env_file else None
+    exchange = build_broker(trading=False, env=env)
+    skew = exchange.clock_skew_ms()
+    print(f"exchange clock minus ours: {skew:+d} ms (signed requests are refused beyond 5000 ms)")
+    account = exchange.account_summary()
+    print(
+        f"account can trade: {account['can_trade']}; "
+        f"permissions: {', '.join(account['permissions']) or 'none'}"
+    )
+    held = ", ".join(f"{asset} {amount:,.8g}" for asset, amount in account["balances"].items()) or "none"
+    print(f"non-zero balances: {held}")
+    prices = exchange.prices()
+    print("public prices: " + ", ".join(f"{p} {v:,.2f}" for p, v in prices.items()))
+    print("read connection OK: no order was placed and none can be (the adapter is read-only)")
+    return EXIT_OK
 
 
 def cmd_sync(root: Path, _args: argparse.Namespace) -> int:
@@ -389,6 +429,9 @@ def register(sub: argparse._SubParsersAction) -> None:
     fill.add_argument(
         "--reset", action="store_true", help="restart the drawdown peak after a stop (the owner's decision)"
     )
+    ping = cmds.add_parser("ping", help="try the read-only exchange connection (prints no secret)")
+    ping.set_defaults(func=cmd_ping)
+    ping.add_argument("--env-file", help="a dotenv file holding BINANCE_US_API_KEY and BINANCE_US_API_SECRET")
     sync = cmds.add_parser("sync", help="phase 1, read-only: record the exchange's fills and check balances")
     sync.set_defaults(func=cmd_sync)
     execute = cmds.add_parser(

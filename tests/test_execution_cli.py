@@ -2,6 +2,7 @@
 
 import pytest
 from conftest import lab
+from test_binance_us import Response
 from test_execution import NOW, FakeBroker
 from test_paper_pilot import GUARD, KEY, decision, deposit, frame, path_of
 
@@ -107,3 +108,65 @@ def test_the_reset_event_is_recorded_and_the_kill_switch_works_from_the_environm
     monkeypatch.delenv(cli.LIVE_ENV, raising=False)
     assert paper(tmp_path, "execute", "--guard", str(GUARD)) == 0
     assert "kill switch" in capsys.readouterr().out
+
+
+def test_a_dotenv_file_is_parsed_without_printing_anything(tmp_path):
+    env = tmp_path / ".env"
+    env.write_text(
+        "# keys\nexport BINANCE_US_API_KEY=\"abc123\"\nBINANCE_US_API_SECRET='s3cr3t'\n\nNOISE\nFOO = bar\n",
+        encoding="utf-8",
+    )
+    assert cli.read_env_file(env) == {
+        "BINANCE_US_API_KEY": "abc123",
+        "BINANCE_US_API_SECRET": "s3cr3t",
+        "FOO": "bar",
+    }
+    with pytest.raises(cli.LabError, match="not found"):
+        cli.read_env_file(tmp_path / "missing")
+    assert cli.build_broker(False, {"BINANCE_US_API_KEY": "k", "BINANCE_US_API_SECRET": "s"}).trading is False
+    with pytest.raises(cli.LabError, match="secret store"):
+        cli.build_broker(False, {})
+
+
+def test_ping_reports_the_connection_without_a_secret(tmp_path, monkeypatch, capsys):
+    (tmp_path / ".env").write_text(
+        "BINANCE_US_API_KEY=key-1234\nBINANCE_US_API_SECRET=secret-5678\n", encoding="utf-8"
+    )
+    seen = []
+
+    def opener(request, **_kwargs):
+        seen.append(request.full_url)
+        path = request.full_url.split("?")[0].removeprefix("https://api.binance.us")
+        body = {
+            "/api/v3/time": {"serverTime": 1_760_000_000_250},
+            "/api/v3/account": {
+                "canTrade": True,
+                "permissions": ["SPOT"],
+                "balances": [
+                    {"asset": "USDC", "free": "250", "locked": "0"},
+                    {"asset": "BTC", "free": "0", "locked": "0"},
+                ],
+            },
+            "/api/v3/ticker/price": {"price": "100"},
+        }[path]
+        return Response(body)
+
+    monkeypatch.setattr(
+        cli,
+        "BinanceUS",
+        lambda creds, trading: BinanceUS(
+            creds, trading=trading, opener=opener, clock=lambda: 1_760_000_000.0
+        ),
+    )
+    assert lab(tmp_path, "paper", "ping", "--env-file", ".env") == 0
+    out = capsys.readouterr().out
+    assert "+250 ms" in out
+    assert "account can trade: True; permissions: SPOT" in out
+    assert "non-zero balances: USDC 250" in out
+    assert "BTC" not in out.split("non-zero balances:")[1].split("\n")[0]
+    assert "read connection OK" in out
+    assert "key-1234" not in out
+    assert "secret-5678" not in out
+    assert not any(
+        "secret-5678" in url or "key-1234" in url for url in seen
+    )  # the secret only signs; it is never sent

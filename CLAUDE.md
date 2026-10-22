@@ -35,12 +35,15 @@ scripts/install-recorder.sh [--uninstall]                  # hourly launchd reco
 .venv/bin/lab paper run|report [--account incumbent|shadow|dollar|etf|sol|swarm|all]  # paper trading: simulated accounts (incumbent sma100+voltarget; shadow btc+eth-ensemble; dollar-weak; diversifier ETFs)
 .venv/bin/lab paper watch                                  # a watch-only STRC note (no account)
 scripts/install-paper.sh [--uninstall]                     # hourly launchd job that runs `lab paper run --account all`
+scripts/mutation.sh [pattern]                              # on-demand mutation testing of lab/execution/ and lab/paper/pilot.py (needs `pip install -e '.[mutation]'`); fails on a survivor not in docs/research/mutation-equivalents.txt
 .venv/bin/lab paper orders|fill|pilot|alerts|sync|execute  # own-capital pilot: order sheet (guard-checked), fill log, account report, stop rules; sync = read-only exchange check; execute = dry run unless --live (and LAB_LIVE_TRADING=1)
 ```
 
 To train an agent, use the `/train-agent <name>` skill (`.claude/skills/train-agent/SKILL.md`). It runs builder rounds, the `check-diff` audit, a commit, and `lab eval` until `lab train status` says stop, then a red-team review.
 
 The quality bar is enforced, not aspirational. `scripts/check.sh` runs every gate in the pre-commit hook: ruff, ruff format, pylint 10/10 and pytest (parallel, with xdist) at 100% line+branch coverage of `lab/`. `scripts/check.sh lint` and `scripts/check.sh test [pytest args]` run the halves. CI (`.github/workflows/ci.yml`) splits them to save minutes: one `lint` job, `test` on Ubuntu with Python 3.12 (no coverage) and 3.14 (the 100% coverage gate), and an on-demand `portability` job (Actions > CI > Run workflow) on macOS (3.14) and Ubuntu (3.13); there is no schedule. Code that can only run as a subprocess entry point is excluded from coverage via `exclude_also` in `pyproject.toml`. Test its body in-process instead (see `test_worker_in_process`).
+
+Coverage is not enough on the money path: `scripts/mutation.sh` plants small bugs in `lab/execution/` and `lab/paper/pilot.py` and every survivor must be killed or reviewed as equivalent (`docs/research/mutation.md`). When you change those files, add a test at the exact boundary you touched (`tests/test_money_path_*.py` show the style) and re-run the script on the changed functions.
 
 Test ids must be deterministic for xdist: give `parametrize` cases explicit `ids` when the values contain timestamps or object addresses.
 

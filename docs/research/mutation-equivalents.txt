@@ -1,0 +1,61 @@
+# Surviving mutants (scripts/mutation.sh) that were read one by one and judged equivalent:
+# the changed code behaves the same on every input the program can see, so no test could tell them apart.
+# Regenerate by re-running scripts/mutation.sh; a survivor not listed here fails the run.
+
+# a time-zone name in another case, or a conversion that yields the same UTC date (the inputs are already UTC)
+lab.execution.executor.x_preflight__mutmut_21
+lab.execution.executor.x_preflight__mutmut_24
+lab.execution.executor.x_run_once__mutmut_3
+lab.execution.executor.x_run_once__mutmut_46
+lab.execution.executor.x_run_once__mutmut_6
+lab.paper.pilot.x_data_is_stale__mutmut_5
+lab.paper.pilot.x_data_is_stale__mutmut_6
+lab.paper.pilot.x_data_is_stale__mutmut_9
+lab.paper.pilot.x_model_returns__mutmut_10
+lab.paper.pilot.x_model_returns__mutmut_48
+lab.paper.pilot.x_when__mutmut_11
+lab.paper.pilot.x_when__mutmut_7
+
+# a file or folder name in another case (the macOS file system ignores case; a case-sensitive one fails the real tests)
+lab.execution.executor.x_halt_requested__mutmut_14
+lab.paper.pilot.x_book_for__mutmut_12
+lab.paper.pilot.x_book_for__mutmut_14
+lab.paper.pilot.x_events_of__mutmut_10
+lab.paper.pilot.x_record__mutmut_114
+
+# urllib treats method=None as GET, signed=None as false, 'F' formats a finite Decimal like 'f', header names are case-normalised
+lab.execution.binance_us.xǁBinanceUSǁaccount_summary__mutmut_2
+lab.execution.binance_us.xǁBinanceUSǁbalances__mutmut_11
+lab.execution.binance_us.xǁBinanceUSǁcall__mutmut_8
+lab.execution.binance_us.xǁBinanceUSǁclock_skew_ms__mutmut_2
+lab.execution.binance_us.xǁBinanceUSǁclock_skew_ms__mutmut_4
+lab.execution.binance_us.xǁBinanceUSǁexchange_rules__mutmut_3
+lab.execution.binance_us.xǁBinanceUSǁexchange_rules__mutmut_6
+lab.execution.binance_us.xǁBinanceUSǁfills__mutmut_6
+lab.execution.binance_us.xǁBinanceUSǁplace__mutmut_81
+lab.execution.binance_us.xǁBinanceUSǁplace__mutmut_89
+lab.execution.binance_us.xǁBinanceUSǁprices__mutmut_2
+lab.execution.binance_us.xǁBinanceUSǁprices__mutmut_5
+
+# a comparison that differs only at an exactly equal float, which the 1e-9 slack already covers or no input can reach
+lab.execution.executor.x_doubtful_price__mutmut_15
+lab.paper.pilot.x_alerts_of__mutmut_19
+lab.paper.pilot.x_alerts_of__mutmut_3
+lab.paper.pilot.x_alerts_of__mutmut_34
+lab.paper.pilot.x_guard_state__mutmut_16
+lab.paper.pilot.x_guard_state__mutmut_19
+lab.paper.pilot.x_order_sheet__mutmut_32
+lab.paper.pilot.x_order_sheet__mutmut_33
+
+# not observable: the in-run done set after a rejection (an order id is unique per run) and the guard module's internal name
+lab.execution.executor.x_place_all__mutmut_109
+lab.execution.executor.x_place_all__mutmut_110
+lab.execution.executor.x_place_all__mutmut_111
+lab.execution.executor.x_place_all__mutmut_112
+lab.paper.pilot.x_load_guard__mutmut_8
+lab.paper.pilot.x_load_guard__mutmut_9
+
+# the flag only matters when event_time is not already UTC-aware, which every stored frame is
+lab.paper.pilot.x_daily_closes__mutmut_11
+lab.paper.pilot.x_daily_closes__mutmut_6
+lab.paper.pilot.x_daily_closes__mutmut_8

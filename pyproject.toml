@@ -27,6 +27,7 @@ Repository = "https://github.com/cmelhauser/agent-research-lab"
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "pytest-cov>=5", "pytest-xdist>=3.5", "ruff>=0.6", "pylint>=3.3"]
+mutation = ["mutmut>=3.3"]  # scripts/mutation.sh; on demand, not in CI
 
 [project.scripts]
 lab = "lab.cli:run"
@@ -85,3 +86,19 @@ min-similarity-lines = 30
 [tool.pylint.design]
 # AgentState is a plain record of replayed ledger state.
 max-attributes = 10
+
+[tool.mutmut]
+# Mutation testing (scripts/mutation.sh): plant small bugs in the money path and the statistics and see whether
+# the tests notice. Coverage and parallelism are switched off for the mutant runs, which only need pass or fail.
+source_paths = ["lab/execution/", "lab/paper/pilot.py"]
+pytest_add_cli_args = ["-p", "no:cacheprovider", "--no-cov", "-o", "addopts="]
+pytest_add_cli_args_test_selection = [
+    "tests/test_execution.py",
+    "tests/test_execution_cli.py",
+    "tests/test_binance_us.py",
+    "tests/test_paper_pilot.py",
+    "tests/test_money_path_executor.py",
+    "tests/test_money_path_pilot.py",
+    "tests/test_money_path_binance.py",
+]
+also_copy = ["lab/", "agents/", "docs/", "tests/", "README.md", "LICENSE", "NOTICE", "CLAUDE.md"]

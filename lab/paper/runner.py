@@ -90,11 +90,19 @@ def append(path: Path, name: str, row: dict) -> None:
 
 
 def read_log(path: Path, name: str) -> list[dict]:
-    """All rows of a log file."""
+    """All rows of a log file; a torn last line (a crash mid-append) is ignored, any other bad line is not."""
     file = path / name
-    return (
-        [json.loads(line) for line in file.read_text(encoding="utf-8").splitlines()] if file.exists() else []
-    )
+    if not file.exists():
+        return []
+    lines = [line for line in file.read_text(encoding="utf-8").splitlines() if line.strip()]
+    rows = []
+    for i, line in enumerate(lines):
+        try:
+            rows.append(json.loads(line))
+        except json.JSONDecodeError as e:
+            if i < len(lines) - 1:
+                raise DataError(f"{file}: line {i + 1} is not valid JSON") from e
+    return rows
 
 
 def refresh_daily(

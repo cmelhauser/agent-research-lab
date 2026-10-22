@@ -466,3 +466,17 @@ def test_after_a_long_downtime_the_refresh_starts_at_the_last_stored_bar(tmp_pat
     assert asked[1] == pd.Timestamp(NOW).tz_convert("UTC").normalize() - pd.Timedelta(
         days=runner.REFRESH_DAYS
     )
+
+
+def test_a_torn_last_log_line_is_ignored_but_a_bad_line_in_the_middle_is_an_error(tmp_path):
+    runner.append(tmp_path, "x.jsonl", {"n": 1})
+    with (tmp_path / "x.jsonl").open("a", encoding="utf-8") as f:
+        f.write('{"n": 2, "tru')  # a crash in the middle of an append
+    assert runner.read_log(tmp_path, "x.jsonl") == [{"n": 1}]
+    runner.append(tmp_path, "y.jsonl", {"n": 1})
+    with (tmp_path / "y.jsonl").open("a", encoding="utf-8") as f:
+        f.write("not json\n")
+    runner.append(tmp_path, "y.jsonl", {"n": 3})
+    with pytest.raises(DataError, match="line 2"):
+        runner.read_log(tmp_path, "y.jsonl")
+    assert not runner.read_log(tmp_path, "missing.jsonl")

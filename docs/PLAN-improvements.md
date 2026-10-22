@@ -31,7 +31,7 @@ Three things follow. **Coverage measures which lines ran, not whether the answer
 
 ## 3. Proposal, ranked by value for effort
 
-1. **Mutation testing as a gate on the money path and the statistics** (days). Directly closes the gap section 1 describes; kill every surviving mutant in `lab/paper`, `lab/execution`, `lab/backtest/metrics.py` and `lab/research/prop.py`, then add the score to `scripts/check.sh` for those paths only.
+1. **Mutation testing as a gate on the money path and the statistics** (days). *Money path done 2026-10-22 (`docs/research/mutation.md`, `scripts/mutation.sh`): 357 survivors to 46 reviewed equivalents, and one real boundary defect fixed. The statistics and the prop simulator are next.* Directly closes the gap section 1 describes; kill every surviving mutant in `lab/paper`, `lab/execution`, `lab/backtest/metrics.py` and `lab/research/prop.py`, then add the score to `scripts/check.sh` for those paths only.
 2. **Property-based tests for the invariants above** (days). The generators matter more than the count.
 3. **A standing independent review** (hours a month, mostly the reviewers' time). Re-run the eight-area review before every capital step (Stage 0, Stage 1, any scale-up) and monthly otherwise, each area with a brief, no knowledge of the fix, and permission to experiment. It found six categories of error that nothing else did.
 4. **Holdout rule v2 and a Romano-Wolf step** (a pre-registration and a day of code). Fix the "confirmed" label before it decides anything again, and test the swarm's claim against its own pool.

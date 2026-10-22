@@ -32,7 +32,7 @@ MIN_ORDER = 10.0  # dollars
 MIN_FLAT = 1.0  # a flatten sells anything worth more than this
 DAILY_LOSS, REVIEW_DRAWDOWN, STOP_DRAWDOWN = 0.03, 0.10, 0.20
 TRACKING_LIMIT, TRACKING_DAYS, IDLE_DAYS = 0.02, 28, 3
-EPS = 1e-9
+EPS = 1e-9  # also the slack on the stop thresholds: a fall of exactly 20% computes as 0.19999999999999996
 CASH_KINDS = ("deposit", "withdrawal")
 KINDS = ("fill", "reset", *CASH_KINDS)
 # The guard's rules read as the pilot's: its 60% daily guard is the 3% loss, its trailing floor the 20% stop.
@@ -284,7 +284,7 @@ def guard_state(status: Status) -> dict:
         "equity": status.equity,
         "high_water": status.peak,
         "positions": {p: q * status.prices[p] for p, q in status.holdings.qty.items()},
-        "halted": drawdown(status) >= STOP_DRAWDOWN or day_return(status) <= -DAILY_LOSS,
+        "halted": drawdown(status) >= STOP_DRAWDOWN - EPS or day_return(status) <= -DAILY_LOSS + EPS,
     }
 
 
@@ -364,11 +364,11 @@ class Alert(NamedTuple):
 def alerts_of(status: Status, gap: float | None, extras: tuple[bool, bool]) -> list[Alert]:
     """The stop rules of the plan that can be computed. `extras` is (data stale, orders pending too long)."""
     out = []
-    if day_return(status) <= -DAILY_LOSS:
+    if day_return(status) <= -DAILY_LOSS + EPS:
         out.append(
             Alert("stop", "daily loss", f"{day_return(status):+.2%} today: flat for the rest of the UTC day")
         )
-    if drawdown(status) >= STOP_DRAWDOWN:
+    if drawdown(status) >= STOP_DRAWDOWN - EPS:
         out.append(
             Alert(
                 "stop",
@@ -376,7 +376,7 @@ def alerts_of(status: Status, gap: float | None, extras: tuple[bool, bool]) -> l
                 f"{drawdown(status):.1%} below the peak: flat and stop until the owner decides",
             )
         )
-    elif drawdown(status) >= REVIEW_DRAWDOWN:
+    elif drawdown(status) >= REVIEW_DRAWDOWN - EPS:
         out.append(Alert("review", "drawdown", f"{drawdown(status):.1%} below the peak: review"))
     if gap is not None and abs(gap) > TRACKING_LIMIT:
         out.append(

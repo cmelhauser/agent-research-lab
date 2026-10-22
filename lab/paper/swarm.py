@@ -88,15 +88,45 @@ def member_exposures(account: str, row: dict) -> dict[str, float]:
     return {p: 0.5 * float(t) for p, t in row["targets"].items()}
 
 
-def member_equity(root: Path) -> pd.DataFrame:
-    """Each member's logged equity by date (forward filled across days it did not log)."""
-    series = {}
+CRYPTO_MEMBERS = (
+    "incumbent",
+    "shadow",
+    "dollar",
+)  # these log every UTC day; the ETF account only on trading days
+ETF_LAG_DAYS = 4  # a long weekend: the ETF account's last row may be this many days behind
+
+
+def member_dates(root: Path) -> dict[str, pd.Timestamp]:
+    """The date of each member's newest logged row."""
+    out = {}
     for account, rule in MEMBERS.items():
         rows = read_log(folder(root, rule), "equity.jsonl")
         if rows:
-            series[account] = pd.Series(
-                [float(r["equity"]) for r in rows], index=pd.to_datetime([r["date"] for r in rows])
-            )
+            out[account] = pd.Timestamp(rows[-1]["date"])
+    return out
+
+
+def ready_date(root: Path) -> pd.Timestamp | None:
+    """The newest date every member has logged (the ETF account allowed to lag over a weekend), or None.
+
+    A day is decided only when all of its members have logged it: a lagging member would otherwise be
+    forward-filled with a zero return and the day's row frozen with that placeholder.
+    """
+    dates = member_dates(root)
+    if any(a not in dates for a in MEMBERS):
+        return None
+    cutoff = min(dates[a] for a in CRYPTO_MEMBERS)
+    return cutoff if dates["etf"] >= cutoff - pd.Timedelta(days=ETF_LAG_DAYS) else None
+
+
+def member_equity(root: Path) -> pd.DataFrame:
+    """Each member's logged equity by date (forward filled across days it did not log)."""
+    series = {}
+    for account, rule in MEMBERS.items():  # every member has rows: `run_swarm` waits otherwise
+        rows = read_log(folder(root, rule), "equity.jsonl")
+        series[account] = pd.Series(
+            [float(r["equity"]) for r in rows], index=pd.to_datetime([r["date"] for r in rows])
+        )
     return pd.DataFrame(series).sort_index().ffill()
 
 
@@ -118,7 +148,8 @@ def replay(
             sizer_scale(np.array([equity / start_equity]), np.array([0.9]), np.array([sigma[i]]), SPEC)[0]
         )
         gain = scale * float(blended)
-        fired = guards.get(f"{day - timedelta(days=1):%Y-%m-%d}")
+        held_day = returns.index[i - 1] if i else day - timedelta(days=1)  # the day that was actually held
+        fired = guards.get(f"{held_day:%Y-%m-%d}")
         if fired:
             gain = fired["realised"] - fired["cost"]
         equity *= 1.0 + gain
@@ -137,11 +168,24 @@ def replay(
     return rows
 
 
-def target_book(root: Path, scale: float) -> tuple[dict[str, float], dict[str, dict[str, float]]]:
+def next_scale(returns: pd.DataFrame, equity: float, start_equity: float = START_EQUITY) -> float:
+    """The sizer's scale for the day that has not been realised yet.
+
+    A row's own scale sizes the day just finished. The book published now sizes the next day, so it needs the
+    equity after the last row and the volatility including the last vote.
+    """
+    votes = np.append(returns.mean(axis=1).to_numpy(), 0.0)
+    sigma = realised_sigma(votes)[-1]
+    return float(sizer_scale(np.array([equity / start_equity]), np.array([0.9]), np.array([sigma]), SPEC)[0])
+
+
+def target_book(root: Path, scale: float, upto: str) -> tuple[dict[str, float], dict[str, dict[str, float]]]:
     """The target exposure per instrument (equal votes times the scale) and each member's exposures."""
     members = {
-        account: member_exposures(account, read_log(folder(root, rule), "equity.jsonl")[-1])
-        for account, rule in MEMBERS.items()  # every member has rows: `run_swarm` waits otherwise
+        account: member_exposures(
+            account, [r for r in read_log(folder(root, rule), "equity.jsonl") if r["date"] <= upto][-1]
+        )
+        for account, rule in MEMBERS.items()  # every member has a row up to `upto`: the run waits otherwise
     }
     book: dict[str, float] = {}
     for exposures in members.values():
@@ -151,9 +195,13 @@ def target_book(root: Path, scale: float) -> tuple[dict[str, float], dict[str, d
 
 
 def run_swarm(root: Path) -> tuple[str, dict | None]:
-    """Process every day the members have logged since the last run; returns (status, latest row)."""
+    """Process every day all members have logged since the last run; returns (status, latest row)."""
+    cutoff = ready_date(root)
+    if cutoff is None:
+        return "waiting for every member to log", None
     equity = member_equity(root)
-    if len(equity.columns) < len(MEMBERS) or len(equity) < 2:
+    equity = equity[equity.index <= cutoff]
+    if len(equity) < 2:
         return "waiting for every member to log two days", None
     path = folder(root, RULE)
     done = {r["date"] for r in read_log(path, "equity.jsonl")}
@@ -166,13 +214,14 @@ def run_swarm(root: Path) -> tuple[str, dict | None]:
         return "already decided", None
     for row in new:
         append(path, "equity.jsonl", row)
-    book, members = target_book(root, new[-1]["scale"])
+    scale = next_scale(returns, new[-1]["equity"])
+    book, members = target_book(root, scale, new[-1]["date"])
     decision = {
         "date": new[-1]["date"],
         "book": book,
         "members": members,
         "not_ready": {"sol-trend": sol_status(root), **NOT_READY},
-        "scale": new[-1]["scale"],
+        "scale": scale,
     }
     append(path, "decisions.jsonl", decision)
     save_state(path, State(first, START_EQUITY, new[-1]["date"]))
@@ -198,8 +247,8 @@ def guard_check(root: Path, store: Store, client: HttpClient, now: datetime) -> 
         crypto += abs(book[product])
     if loss > -GUARD_FRACTION * SPEC.cap:
         return f"guard ok: estimated move {loss:+.2%} of equity"
-    cost = crypto * GUARD_COST
-    append(path, "guard.jsonl", {"date": today, "estimated": loss, "realised": loss - cost, "cost": cost})
+    cost = 2 * crypto * GUARD_COST  # the flatten and the re-entry, one side each
+    append(path, "guard.jsonl", {"date": today, "estimated": loss, "realised": loss, "cost": cost})
     append(path, "decisions.jsonl", {**decisions[-1], "book": {}, "scale": 0.0, "guard": "fired"})
     return f"GUARD FIRED: estimated move {loss:+.2%} of equity; book flat until tomorrow"
 

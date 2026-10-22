@@ -14,6 +14,7 @@ from typing import NamedTuple
 import pandas as pd
 
 from lab.backtest.metrics import annualized_sharpe, max_drawdown
+from lab.data import yahoo
 from lab.data.store import AVAILABLE_AT, EVENT_TIME, Store
 from lab.research.banking import RULES, START_VALUE, Rule, apply_rule, quarter_ends
 from lab.research.classical import DAILY, PER_YEAR
@@ -36,11 +37,9 @@ class Balances(NamedTuple):
 
 
 def strc_returns(frame: pd.DataFrame, now: pd.Timestamp) -> pd.Series:
-    """STRC's daily total return from the adjusted close, using only days already available at `now`."""
+    """STRC's daily total return from raw closes and dividends, using only days already available at `now`."""
     known = frame[frame[AVAILABLE_AT] <= now].sort_values(EVENT_TIME)
-    series = known.set_index(EVENT_TIME)["adjclose"].pct_change().fillna(0.0)
-    series.index = pd.DatetimeIndex(series.index)
-    return series
+    return yahoo.total_return(known).pct_change().fillna(0.0)
 
 
 def deposit(destination: str, balances: Balances, moved: float) -> Balances:

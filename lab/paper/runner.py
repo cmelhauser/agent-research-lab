@@ -74,6 +74,14 @@ def save_state(path: Path, state: State) -> None:
     tmp.replace(path / "state.json")
 
 
+def append_dated(path: Path, name: str, row: dict) -> bool:
+    """Append a row unless the log has one for that date (a retry after a crash must not add a second)."""
+    if any(r.get("date") == row["date"] for r in read_log(path, name)):
+        return False
+    append(path, name, row)
+    return True
+
+
 def append(path: Path, name: str, row: dict) -> None:
     """Append one JSON line to a log file."""
     path.mkdir(parents=True, exist_ok=True)
@@ -102,10 +110,16 @@ def refresh_daily(
 ) -> pd.DataFrame:
     """Fetch the latest closed daily candles into the store and return the whole history."""
     end = pd.Timestamp(now).tz_convert("UTC").normalize()
-    request = CandleRequest(
-        product, 86400, (end - timedelta(days=REFRESH_DAYS)).to_pydatetime(), end.to_pydatetime()
+    start = end - timedelta(days=REFRESH_DAYS)
+    try:
+        newest = store.read(dataset)[EVENT_TIME].max()
+    except DataError:  # nothing stored yet
+        newest = None
+    if newest is not None and newest - timedelta(days=1) < start:
+        start = newest - timedelta(days=1)  # after a long downtime, fetch from the last stored bar: no hole
+    fresh = spot_candles(
+        client, CandleRequest(product, 86400, start.to_pydatetime(), end.to_pydatetime()), now
     )
-    fresh = spot_candles(client, request, now)
     if not fresh.empty:
         store.write(dataset, fresh, CANDLE_KEY)
     return store.read(dataset)
@@ -151,6 +165,6 @@ def run_once(
         "cash": account.cash,
         "equity": account.equity(price),
     }
-    append(path, "equity.jsonl", row)
+    append_dated(path, "equity.jsonl", row)
     save_state(path, state)
     return Result("decided", target, price, row["equity"], fill)

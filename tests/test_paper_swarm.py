@@ -97,11 +97,15 @@ def test_a_guard_that_fired_replaces_the_next_rows_return_and_charges_the_reentr
     assert not plain[1]["guard"]
     assert fired[1]["guard"]
     assert fired[1]["return"] == pytest.approx(-0.0315)
+    gap = flat.drop(pd.Timestamp("2026-01-02"))  # no row for the day after the guard day
+    skipped = swarm.replay(gap, guards={"2026-01-01": {"realised": -0.031, "cost": 0.0005}})
+    assert skipped[1]["guard"]
+    assert skipped[1]["return"] == pytest.approx(-0.0315)  # the row after the gap still gets the guard's loss
     assert fired[0]["return"] == plain[0]["return"]
 
 
 def test_the_run_waits_for_members_then_decides_once(tmp_path):
-    assert swarm.run_swarm(tmp_path) == ("waiting for every member to log two days", None)
+    assert swarm.run_swarm(tmp_path) == ("waiting for every member to log", None)
     seed_members(tmp_path)
     status, row = swarm.run_swarm(tmp_path)
     assert status == "decided"
@@ -151,7 +155,9 @@ def test_the_guard_waits_for_a_decision_then_holds_or_flattens(tmp_path):
     assert "already fired" in swarm.guard_check(tmp_path, store, crash, NOW)
     path = runner.folder(tmp_path, swarm.RULE)
     fired = runner.read_log(path, "guard.jsonl")[0]
-    assert fired["realised"] < fired["estimated"] < -0.03
+    assert fired["realised"] == fired["estimated"]
+    assert fired["estimated"] < -0.03
+    assert fired["cost"] > 0.0  # the flatten and the re-entry, before the loss is netted in the replay
     assert runner.read_log(path, "decisions.jsonl")[-1]["book"] == {}
     assert "days the intraday guard fired" in swarm.swarm_report(tmp_path)
 
@@ -192,3 +198,62 @@ def test_the_first_run_prints_the_book(tmp_path, capsys, monkeypatch):
 
 def test_the_report_waits_for_two_days(tmp_path):
     assert "Not enough days yet" in swarm.swarm_report(tmp_path)
+
+
+def test_the_published_scale_is_for_the_next_day_not_the_day_just_finished():
+    index = pd.date_range("2026-01-01", periods=26)
+    calm = np.full(25, 0.001)
+    returns = pd.DataFrame({"a": [*calm, -0.06], "b": [*calm, -0.06]}, index=index)
+    rows = swarm.replay(returns)
+    assert rows[-1]["scale"] > 0.99  # the row's own scale sized the day that just finished
+    ahead = swarm.next_scale(returns, rows[-1]["equity"])
+    ratio = rows[-1]["equity"] / 10_000.0
+    assert ahead == pytest.approx((ratio - 0.9) / 0.1)  # distance to the 10% floor over the initial distance
+    assert ahead < 0.65
+    assert swarm.next_scale(returns.iloc[:5], 10_000.0) == pytest.approx(
+        1.0
+    )  # too few days for a volatility estimate
+
+
+def test_a_day_is_decided_only_when_every_member_has_logged_it(tmp_path):
+    seed_members(tmp_path)
+    runner.append(
+        runner.folder(tmp_path, "sma100-voltarget"),
+        "equity.jsonl",
+        {"date": "2026-10-19", "equity": 10_500.0, "target": 1.0},
+    )
+    status, _ = swarm.run_swarm(tmp_path)
+    assert status == "decided"
+    rows = runner.read_log(runner.folder(tmp_path, swarm.RULE), "equity.jsonl")
+    assert (
+        rows[-1]["date"] == "2026-10-18"
+    )  # the incumbent is a day ahead; the others have not logged the 19th
+    assert swarm.ready_date(tmp_path) == pd.Timestamp("2026-10-18")
+
+
+def test_the_etf_account_may_lag_a_long_weekend_but_not_longer(tmp_path):
+    seed_members(tmp_path)
+    etf = runner.folder(tmp_path, "diversifier-etf")
+    rows = runner.read_log(etf, "equity.jsonl")
+    (etf / "equity.jsonl").write_text("", encoding="utf-8")
+    for row in rows[:1]:  # the ETF account has only its first day: three days behind
+        runner.append(etf, "equity.jsonl", row)
+    assert swarm.ready_date(tmp_path) == pd.Timestamp("2026-10-18")
+    (etf / "equity.jsonl").write_text("", encoding="utf-8")
+    for row in rows[:1]:
+        runner.append(etf, "equity.jsonl", {**row, "date": "2026-10-10"})
+    assert swarm.ready_date(tmp_path) is None  # eight days behind: wait
+    assert swarm.run_swarm(tmp_path) == ("waiting for every member to log", None)
+    (etf / "equity.jsonl").unlink()
+    assert swarm.ready_date(tmp_path) is None  # a member with no rows at all
+
+
+def test_the_book_uses_each_members_row_for_the_decided_date(tmp_path):
+    seed_members(tmp_path)
+    runner.append(
+        runner.folder(tmp_path, "sma100-voltarget"),
+        "equity.jsonl",
+        {"date": "2026-10-19", "equity": 10_500.0, "target": 0.0},
+    )
+    _, members = swarm.target_book(tmp_path, 1.0, "2026-10-18")
+    assert members["incumbent"] == {"BTC-USD": 1.0}  # the 19th's flat target is not used for the 18th

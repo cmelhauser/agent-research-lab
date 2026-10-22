@@ -203,3 +203,14 @@ def test_the_launcher_passes_the_key_from_the_keychain_without_printing_it():
     assert "paper run --account all" in script
     assert 'echo "$FRED' not in script
     assert "echo $FRED" not in script
+
+
+def test_it_refuses_to_decide_on_a_stale_dollar_index(tmp_path):
+    root, store, btc, eth = world(tmp_path)
+    btc2, eth2 = with_next_day(btc, "BTC-USD", 1.02), with_next_day(eth, "ETH-USD", 1.02)
+    stale_now = NOW + timedelta(days=dollar.MAX_STALE_DAYS + 10)  # the stored index ends long before
+    result = dollar.run_dollar(
+        root, store, two_markets(btc2, eth2, 150.0, 75.0), stale_now, dollar.Settings(COSTS)
+    )
+    assert "dollar index is stale" in result.status
+    assert shadow.load_state(runner.folder(root, dollar.RULE)) is None

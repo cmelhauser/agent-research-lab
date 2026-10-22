@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import platform
 import subprocess
 import sys
@@ -29,6 +30,21 @@ from lab.spec import AgentSpec
 
 WORKER = Path(__file__).with_name("_eval_worker.py")
 RUNS = "runs"
+# What the agent's code sees when it is scored: no exchange keys, tokens or live-trading switches.
+WORKER_ENV = frozenset(
+    {
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "LANG",
+        "LC_ALL",
+        "LAB_DATA_DIR",
+        "LAB_ACTOR",
+        "LAB_ENV",
+        "LAB_PLAN",
+        "VIRTUAL_ENV",
+    }
+)
 
 
 def _git(cwd: Path, *args: str) -> str:
@@ -78,10 +94,12 @@ def collect_metrics(agent_dir: Path, timeout_s: int) -> dict[str, float]:
     with tempfile.TemporaryDirectory() as tmp:
         result_path = Path(tmp) / "result.json"
         cmd = [sys.executable, "-I", str(WORKER), str(agent_dir), str(result_path)]
+        env = {k: v for k, v in os.environ.items() if k in WORKER_ENV}  # the agent's code gets no keys
         try:
             proc = subprocess.run(
                 cmd,
                 cwd=agent_dir,
+                env=env,
                 capture_output=True,
                 text=True,
                 timeout=timeout_s,

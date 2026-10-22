@@ -17,12 +17,22 @@ from scipy import stats as sps
 EULER_GAMMA = 0.5772156649015329
 
 
+def spread(values: np.ndarray, ddof: int = 0) -> float:
+    """Standard deviation, or 0 when the values are constant up to floating-point noise.
+
+    A constant non-zero series (a cash yield) has a computed deviation of about 1e-19, which would turn
+    into an astronomical Sharpe ratio.
+    """
+    std = float(np.std(values, ddof=ddof))
+    return std if std > 1e-12 * max(abs(float(np.mean(values))), 1e-12) else 0.0
+
+
 def sharpe(returns: pd.Series) -> float:
     """Mean over sample standard deviation; 0 when there is no variation."""
     r = returns.dropna().to_numpy(float)
     if len(r) < 2:
         return 0.0
-    std = float(np.std(r, ddof=1))
+    std = spread(r, ddof=1)
     return float(np.mean(r)) / std if std > 0 else 0.0
 
 
@@ -34,8 +44,8 @@ def annualized_sharpe(returns: pd.Series, periods_per_year: float) -> float:
 def moments(returns: pd.Series) -> tuple[int, float, float, float]:
     """Sample size, Sharpe, skewness and raw kurtosis."""
     r = returns.dropna().to_numpy(float)
-    skew = float(sps.skew(r)) if len(r) > 2 and np.std(r) > 0 else 0.0
-    kurt = float(sps.kurtosis(r, fisher=False)) if len(r) > 3 and np.std(r) > 0 else 3.0
+    skew = float(sps.skew(r)) if len(r) > 2 and spread(r) > 0 else 0.0
+    kurt = float(sps.kurtosis(r, fisher=False)) if len(r) > 3 and spread(r) > 0 else 3.0
     return len(r), sharpe(returns), skew, kurt
 
 
@@ -77,6 +87,7 @@ def min_track_record(returns: pd.Series, benchmark: float = 0.0, confidence: flo
 
 
 def max_drawdown(returns: pd.Series) -> float:
-    """Largest peak-to-trough fall of compounded equity, as a positive fraction."""
+    """Largest peak-to-trough fall of compounded equity as a positive fraction; the start is a peak."""
     equity = (1.0 + returns.fillna(0.0)).cumprod()
-    return float((1.0 - equity / equity.cummax()).max()) if len(equity) else 0.0
+    peak = np.maximum(equity.cummax(), 1.0)  # a loss on the first bar is a drawdown from the starting capital
+    return float((1.0 - equity / peak).max()) if len(equity) else 0.0

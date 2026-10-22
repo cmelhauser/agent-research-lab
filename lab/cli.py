@@ -10,6 +10,7 @@ import argparse
 import json
 import shutil
 import sys
+import traceback
 import uuid
 from dataclasses import asdict
 from pathlib import Path
@@ -118,7 +119,7 @@ def cmd_promote(root: Path, args: argparse.Namespace) -> int:
     """Promote a candidate whose latest eval passed on committed code."""
     spec = load_spec(_agent_dir(root, args.agent))
     ledger = Ledger(spec.path)
-    latest = reviewed_candidate(spec.name, ledger.state())
+    latest = reviewed_candidate(spec.name, ledger.state(), spec.path)
     ledger.set_status("promoted", args.note)
     print(f"{spec.name}: promoted (eval at {latest['git_sha']})")
     return EXIT_OK
@@ -265,6 +266,11 @@ def main(argv: list[str] | None = None) -> int:
         return args.func(args.root.resolve(), args)
     except LabError as e:
         print(f"error: {e}", file=sys.stderr)
+        return EXIT_ERROR
+    except Exception as e:  # pylint: disable=broad-exception-caught
+        # An unexpected crash is an error (2), never 1: callers treat 1 as an ordinary "did not pass".
+        traceback.print_exc()
+        print(f"error: unexpected {type(e).__name__}: {e}", file=sys.stderr)
         return EXIT_ERROR
 
 

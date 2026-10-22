@@ -26,6 +26,7 @@ from lab.paper.runner import (
     Result,
     State,
     append,
+    append_dated,
     folder,
     live_price,
     load_state,
@@ -70,7 +71,7 @@ def run_sol(
         "cash": account.cash,
         "equity": account.equity(price),
     }
-    append(path, "equity.jsonl", row)
+    append_dated(path, "equity.jsonl", row)
     save_state(path, state)
     return Result("decided", target, price, row["equity"], fill)
 

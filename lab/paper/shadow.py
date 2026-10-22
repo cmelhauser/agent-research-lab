@@ -21,7 +21,16 @@ from lab.data.http import HttpClient
 from lab.data.store import EVENT_TIME, Store
 from lab.paper.broker import Account, Fill, rebalance
 from lab.paper.report import DRIFT_LIMIT, expected_path, tracking_gaps
-from lab.paper.runner import START_EQUITY, append, folder, live_price, read_log, refresh_daily, save_state
+from lab.paper.runner import (
+    START_EQUITY,
+    append,
+    append_dated,
+    folder,
+    live_price,
+    read_log,
+    refresh_daily,
+    save_state,
+)
 from lab.research.classical import DAILY
 from lab.research.portfolio import CANDIDATE, ETH_DAILY, candidate_returns, ensemble_rule
 from lab.research.report import markdown_table
@@ -117,7 +126,7 @@ def run_shadow(
         append(path, "trades.jsonl", {"date": day, "asset": product, **fill._asdict()})
     state.last_decision = day
     equity = sum(state.account(p).equity(prices[p]) for p, _ in ASSETS)
-    append(path, "equity.jsonl", {"date": day, "equity": equity, "prices": prices, "targets": targets})
+    append_dated(path, "equity.jsonl", {"date": day, "equity": equity, "prices": prices, "targets": targets})
     save_state(path, state)
     return ShadowResult("decided", targets, prices, equity, [fill for _, fill in fills])
 

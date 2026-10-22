@@ -63,6 +63,12 @@ def test_audit_source(tmp_path):
         "open('f')",
         "import urllib.request",
         "from lab.research.dev import dev_bars",
+        "from lab.research import dev\nfull = dev.training_bars('4h')",
+        "import pyarrow.parquet as pq\npq.read_table('x')",
+        "import pickle",
+        "import importlib",
+        "from pathlib import Path",
+        "from lab.data.store import utc",
     ):
         (agent / "tools" / "extra.py").write_text(bad + "\n", encoding="utf-8")
         with pytest.raises(LookAheadError, match="get bars as an argument"):
@@ -235,3 +241,13 @@ def test_the_real_agent_package():
     assert {c.metric for c in spec.acceptance} <= set(metrics)
     assert spec.primary_metric in metrics
     assert all(math.isfinite(v) for v in metrics.values())
+
+
+def test_audit_source_refuses_a_data_file_shipped_in_tools(tmp_path):
+    agent = make_agent(tmp_path)
+    (agent / "tools" / "future.npy").write_bytes(b"x")
+    with pytest.raises(LookAheadError, match="data file"):
+        acceptance.audit_source(agent)
+    (agent / "tools" / "future.npy").unlink()
+    (agent / "tools" / "notes.md").write_text("plain text is fine", encoding="utf-8")
+    acceptance.audit_source(agent)

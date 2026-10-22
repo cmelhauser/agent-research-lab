@@ -24,7 +24,16 @@ from lab.data.http import HttpClient
 from lab.data.store import EVENT_TIME, Store
 from lab.errors import DataError
 from lab.paper.report import DRIFT_LIMIT, expected_path, tracking_gaps
-from lab.paper.runner import START_EQUITY, append, folder, live_price, read_log, refresh_daily, save_state
+from lab.paper.runner import (
+    START_EQUITY,
+    append,
+    append_dated,
+    folder,
+    live_price,
+    read_log,
+    refresh_daily,
+    save_state,
+)
 from lab.paper.shadow import ASSETS, ShadowResult, ShadowState, load_state, trade_legs, waiting
 from lab.research.ensemble import known_indicator
 from lab.research.ensemble_two import below_average, filter_leg
@@ -36,6 +45,7 @@ DATASET = "fred/DTWEXBGS"
 SERIES = "DTWEXBGS"
 WINDOW = 100
 REFRESH_DAYS = 30
+MAX_STALE_DAYS = 21  # the newest published value may be this old before the account stops deciding
 
 
 class Settings(NamedTuple):
@@ -96,6 +106,11 @@ def gather(store: Store, client: HttpClient, now: datetime, settings: Settings) 
     except DataError as e:
         print(f"paper dollar: could not refresh the dollar index ({e}); using stored values")
     flag, latest = dollar_flag(store.read(DATASET), today)
+    age = (today - latest).days
+    if age > MAX_STALE_DAYS:
+        return (
+            f"the dollar index is stale (newest value {latest:%Y-%m-%d}, {age} days old): not deciding on it"
+        )
     targets = todays_targets(store, client, now, today, flag)
     if isinstance(targets, str):
         return targets
@@ -127,7 +142,7 @@ def run_dollar(
         "dollar_flag": inputs.flag,
         "dollar_latest": f"{inputs.latest:%Y-%m-%d}",
     }
-    append(path, "equity.jsonl", row)
+    append_dated(path, "equity.jsonl", row)
     save_state(path, state)
     return ShadowResult("decided", inputs.targets, inputs.prices, equity, [fill for _, fill in fills])
 

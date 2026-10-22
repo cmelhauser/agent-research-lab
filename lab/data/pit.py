@@ -32,10 +32,13 @@ def asof_join(
         raise DataError("asof_join needs a non-empty column prefix")
     left = decisions.copy()
     left[decision_col] = utc(left[decision_col]).to_numpy()
-    left = left.sort_values(decision_col)
+    left["_row"] = range(len(left))  # callers re-attach the result by position, so the input order is kept
+    left = left.sort_values(decision_col, kind="stable")
     right = features.rename(columns={c: f"{prefix}_{c}" for c in features.columns})
     right_key = f"{prefix}_{AVAILABLE_AT}"
-    right = right.sort_values(right_key)
+    # Rows published together share an availability time (FRED releases a week at once). Order them by the
+    # period they describe, so "the latest row" is the newest observation, whatever the sort algorithm does.
+    right = right.sort_values([right_key, f"{prefix}_{EVENT_TIME}"], kind="stable")
     merged = pd.merge_asof(
         left,
         right,
@@ -47,4 +50,4 @@ def asof_join(
     assert_point_in_time(merged, decision_col, right_key)
     if (merged[f"{prefix}_{EVENT_TIME}"] > merged[decision_col]).any():
         raise LookAheadError(f"{prefix}: a joined value describes a period after its decision time")
-    return merged.reset_index(drop=True)
+    return merged.sort_values("_row", kind="stable").drop(columns="_row").reset_index(drop=True)

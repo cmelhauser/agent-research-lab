@@ -25,7 +25,7 @@ from lab.data import yahoo
 from lab.data.http import HttpClient
 from lab.data.store import Store
 from lab.paper.report import DRIFT_LIMIT
-from lab.paper.runner import START_EQUITY, append, folder, read_log
+from lab.paper.runner import START_EQUITY, append, append_dated, folder, read_log
 from lab.paper.shadow import ShadowResult, waiting
 from lab.research.diversifiers import CASH, DATASET, RULES, SLEEVES, TREND_DAYS, load_prices, sleeve_returns
 from lab.research.report import markdown_table
@@ -155,8 +155,8 @@ def run_etf(
     if isinstance(decision, str):
         return waiting(decision)
     if state.last_bar == f"{decision.latest:%Y-%m-%d}":
-        state.last_decision = day
-        save_state(path, state)
+        # A holiday, or Yahoo has not posted the newest bar yet. Do not mark the day as decided: the next
+        # hourly run asks again, so a late bar is picked up on the day it arrives and not a bar later.
         return waiting("no new trading day yet")
     settle(state, decision)
     changes = rebalance_to(state, decision.targets, costs)
@@ -164,7 +164,7 @@ def run_etf(
     for ticker, change in changes:
         append(path, "trades.jsonl", {"date": day, "asset": ticker, "weight_change": change})
     row = {"date": day, "bar": state.last_bar, "equity": state.equity, "weights": state.weights}
-    append(path, "equity.jsonl", row)
+    append_dated(path, "equity.jsonl", row)
     save_state(path, state)
     return ShadowResult("decided", state.weights, {}, state.equity, [])
 

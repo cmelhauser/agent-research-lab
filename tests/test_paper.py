@@ -441,6 +441,33 @@ def test_expected_path_books_the_newest_closed_bar_for_the_day_after():
     assert len(report.expected_path(pd.Series([], index=days[:0], dtype=float))) == 0
 
 
+def test_a_retry_cannot_add_a_second_equity_row_for_a_date(tmp_path):
+    assert runner.append_dated(tmp_path, "equity.jsonl", {"date": "2026-10-20", "equity": 1.0}) is True
+    assert runner.append_dated(tmp_path, "equity.jsonl", {"date": "2026-10-20", "equity": 2.0}) is False
+    assert runner.append_dated(tmp_path, "equity.jsonl", {"date": "2026-10-21", "equity": 3.0}) is True
+    assert [r["equity"] for r in runner.read_log(tmp_path, "equity.jsonl")] == [1.0, 3.0]
+
+
+def test_after_a_long_downtime_the_refresh_starts_at_the_last_stored_bar(tmp_path):
+    store = Store(tmp_path / "data")
+    last = (pd.Timestamp(NOW).tz_convert("UTC").normalize() - pd.Timedelta(days=40)).strftime("%Y-%m-%d")
+    store.write(classical.DAILY, daily_frame(last, closes()), ["product", "granularity", EVENT_TIME])
+    asked = []
+
+    def route(_url, params):
+        asked.append(pd.Timestamp(params["start"]))
+        return []
+
+    runner.refresh_daily(store, FakeClient(route), NOW)
+    assert asked[0] == pd.Timestamp(last, tz="UTC") - pd.Timedelta(days=1)  # not 10 days back
+    fresh = Store(tmp_path / "fresh")
+    with pytest.raises(DataError, match="has not been fetched"):  # nothing stored and nothing returned
+        runner.refresh_daily(fresh, FakeClient(route), NOW)
+    assert asked[1] == pd.Timestamp(NOW).tz_convert("UTC").normalize() - pd.Timedelta(
+        days=runner.REFRESH_DAYS
+    )
+
+
 def test_a_torn_last_log_line_is_ignored_but_a_bad_line_in_the_middle_is_an_error(tmp_path):
     runner.append(tmp_path, "x.jsonl", {"n": 1})
     with (tmp_path / "x.jsonl").open("a", encoding="utf-8") as f:

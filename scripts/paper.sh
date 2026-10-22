@@ -6,6 +6,7 @@
 # No orders are sent; every account is simulated. Appends to data/logs/paper.log; the accounts themselves
 # live in paper/.
 set -uo pipefail
+unset LAB_DATA_DIR  # a stray export would send these snapshots to another checkout's data
 cd "$(dirname "$0")/.."
 mkdir -p data/logs
 {

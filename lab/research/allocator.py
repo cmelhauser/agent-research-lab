@@ -13,7 +13,6 @@ import math
 from pathlib import Path
 from typing import NamedTuple
 
-import numpy as np
 import yaml
 
 from lab.backtest.engine import Costs
@@ -135,35 +134,29 @@ class Attempt(NamedTuple):
     split: float = SPLIT_DEFAULT
 
 
-def value_of(size: int, fee: float | None, outcome: tuple[float, float, float], split: float) -> float | None:
-    """Rough value per attempt: pass chance x survival x net yearly income x split x size, minus the fee;
-    None without a known fee. `outcome` is (p_pass, p_survive, net yearly income as a fraction)."""
-    p_pass, p_survive, income = outcome
+def value_of(size: int, fee: float | None, p_pass: float, income: float, split: float) -> float | None:
+    """Rough value per attempt: pass chance x mean payouts until a breach (survival is in it) x split x size,
+    minus the fee; None without a known fee. Payouts cannot be negative, so the value is at least -fee."""
     if fee is None or math.isnan(p_pass) or math.isnan(income):
         return None
-    return p_pass * (0.0 if math.isnan(p_survive) else p_survive) * income * size * split - fee
+    return p_pass * max(income, 0.0) * size * split - fee
 
 
-def funding_adjustment(firm: Firm, paths: Paths) -> float:
-    """What to add to the simulated yearly income, as a fraction of the balance, to price funding at the firm.
+def firm_paths(firm: Firm, paths: Paths) -> Paths:
+    """The paths with the firm's own funding in them, so the challenge and the funded year both pay it.
 
-    The paths already charge Binance funding on the held exposure (`paths.funding`), so only the difference
-    to the firm's own terms is applied: nothing where the firm charges exchange funding, the whole charge
-    back where it charges none, and the swap above or below Binance's where it names one. The held exposure
-    is implied from the charge itself at the long-run Binance rate.
+    The paths charge Binance's funding on the held exposure. A firm with a swap pays that swap on the same
+    exposure instead (the charge scaled by the ratio of the rates), and a firm that charges nothing pays none.
     """
-    charged = float(np.nansum(paths.funding)) / len(paths.funding) * 365
-    if firm.funding_charged is False:
-        return charged
-    rate = SWAP_YEARLY.get(firm.name, FUNDING_DRAG_YEARLY)
-    return charged * (1.0 - rate / FUNDING_DRAG_YEARLY)
+    rate = 0.0 if firm.funding_charged is False else SWAP_YEARLY.get(firm.name, FUNDING_DRAG_YEARLY)
+    return paths._replace(funding=paths.funding * (rate / FUNDING_DRAG_YEARLY))
 
 
 def attempts(firm: Firm, paths: Paths) -> list[Attempt]:
     """The firm scored at each pilot size on its own rule shape; both guard fills, the hourly one deciding."""
-    cell = to_cell(firm)
-    score = score_rules(paths, cell, BOTH)
-    optimistic = score_rules(paths, cell, Layers(True, True, True))
+    cell, priced = to_cell(firm), firm_paths(firm, paths)
+    score = score_rules(priced, cell, BOTH)
+    optimistic = score_rules(priced, cell, Layers(True, True, True))
     out = []
     for size in PILOT_SIZES:
         if size > MAX_PER_FIRM:
@@ -175,8 +168,8 @@ def attempts(firm: Firm, paths: Paths) -> list[Attempt]:
                 Attempt(firm.name, size, fits(firm), firm.verified, firm.bots, fee, *blanks, None, math.nan)
             )
             continue
-        income = score.income + funding_adjustment(firm, paths)
-        value = value_of(size, fee, (score.p_pass, score.p_survive, income), firm.split)
+        income = score.income  # net of the firm's funding: it is inside the paths
+        value = value_of(size, fee, score.p_pass, income, firm.split)
         out.append(
             Attempt(
                 firm.name,
@@ -210,8 +203,8 @@ def lever_values(r: Attempt) -> list[float | None]:
     if r.fee is None or math.isnan(r.p_pass) or math.isnan(r.income_net):
         return [None, None, None]
     survive = 0.0 if math.isnan(r.p_survive) else r.p_survive
-    paid = r.income_net * r.size * r.split
-    decided = r.p_pass_decided * survive * paid - r.fee
+    paid = max(r.income_net, 0.0) * r.size * r.split  # mean payouts until a breach: survival is inside it
+    decided = r.p_pass_decided * paid - r.fee
     refund = r.value + r.fee * r.p_pass * survive if r.refund else None
     years = min(1.0 / (1.0 - survive), LIFE_YEARS) if survive < 1.0 else LIFE_YEARS
     return [decided, refund, r.p_pass * paid * years - r.fee]
@@ -228,6 +221,27 @@ def strategy_paths_for(store: Store) -> Paths:
     """The chosen strategy's paths at the decision cost level and its picked size."""
     paths = strategy_paths(store, load_inputs(store), COSTS)
     return paths[STRATEGY].scaled(PICKED[STRATEGY])
+
+
+def best_line(top: Attempt) -> str:
+    """The headline for the best eligible row: a recommendation only when its value per attempt is positive.
+
+    The value is a point estimate on overlapping starts (about seven independent years); the bootstrap in
+    `attempt.md` puts intervals of hundreds of dollars around such figures, so a small positive value is
+    not distinguishable from zero either.
+    """
+    where = (
+        f"{top.firm} at {top.size:,} USD (fee {top.fee:,.0f}), rough value per attempt {top.value:+,.0f} USD"
+    )
+    if top.value > 0:
+        return (
+            f"**Best eligible attempt:** {where}. This is a point estimate with a wide interval "
+            "(see `attempt.md`), not a forecast."
+        )
+    return (
+        f"**No eligible firm has a positive value per attempt.** The least bad is {where}: expect to lose "
+        "about the fee, with a small chance of a larger gain."
+    )
 
 
 def allocator_text(rows: list[Attempt], firms: list[Firm]) -> str:
@@ -261,7 +275,7 @@ def allocator_text(rows: list[Attempt], firms: list[Firm]) -> str:
         ],
     )
     plan = (
-        f"**Recommended first attempt:** {best[0].firm} at {best[0].size:,} USD (fee {best[0].fee:,.0f})."
+        best_line(best[0])
         if best
         else (
             "**No firm is eligible yet**: eligibility needs a verified no-clock, static-floor rule set with "

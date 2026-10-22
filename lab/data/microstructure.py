@@ -133,11 +133,15 @@ def liquidations(client: HttpClient, now: datetime, underlying: str) -> pd.DataF
     columns = [EVENT_TIME, AVAILABLE_AT, "underlying", "side", "pos_side", "price", "size", "loss"]
     if not rows:
         return pd.DataFrame({c: [] for c in columns})
-    observed = utc([now] * len(rows))
+    happened = utc([int(r["ts"]) for r in rows], unit="ms")
+    observed = pd.DatetimeIndex(utc([now] * len(rows)))
+    seen = observed.where(
+        observed >= happened, happened
+    )  # a fill stamped after our clock (or skew) is seen when it happened
     return pd.DataFrame(
         {
-            EVENT_TIME: utc([int(r["ts"]) for r in rows], unit="ms"),
-            AVAILABLE_AT: observed,
+            EVENT_TIME: happened,
+            AVAILABLE_AT: seen,
             "underlying": underlying,
             "side": [r.get("side", "") for r in rows],
             "pos_side": [r.get("posSide", "") for r in rows],

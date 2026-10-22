@@ -15,6 +15,7 @@ import pandas as pd
 
 from lab.backtest.engine import Costs
 from lab.backtest.metrics import annualized_sharpe
+from lab.data import yahoo
 from lab.data.store import EVENT_TIME, Store
 from lab.research.classical import DAILY, PER_YEAR
 from lab.research.ensemble import COSTS, stats_row
@@ -40,11 +41,9 @@ RULES = {
 
 
 def load_prices(store: Store, ticker: str) -> pd.Series:
-    """Adjusted closes of one ticker on its trading days."""
+    """A total-return price level of one ticker on its trading days (from raw closes and dividends)."""
     frame = store.read(DATASET.format(ticker)).sort_values(EVENT_TIME)
-    series = frame.set_index(EVENT_TIME)["adjclose"].astype(float)
-    series.index = pd.DatetimeIndex(series.index)
-    return series
+    return yahoo.total_return(frame)
 
 
 def asset_returns(price: pd.Series, cash: pd.Series, trend: bool, costs: Costs = COSTS) -> pd.Series:

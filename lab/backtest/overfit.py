@@ -63,6 +63,16 @@ class FamilyResult(NamedTuple):
     sharpe_variance: float
 
 
+def distinct_returns(scored: dict[Trial, pd.Series], candidate: Trial) -> dict[Trial, pd.Series]:
+    """One entry per distinct return series, the candidate first. Scoring unchanged tools at another commit
+    gives a copy of the same series, which would count as an extra configuration that ranks below the winner
+    and lower the Probability of Backtest Overfitting."""
+    kept: dict[bytes, Trial] = {}
+    for trial in [candidate, *[t for t in scored if t != candidate]]:
+        kept.setdefault(scored[trial].to_numpy().tobytes(), trial)
+    return {trial: scored[trial] for trial in kept.values()}
+
+
 def family_check(
     root: Path, candidate: Trial, bars: pd.DataFrame, costs: Costs, start: pd.Timestamp
 ) -> FamilyResult:
@@ -72,7 +82,12 @@ def family_check(
         raise DataError(f"{candidate.agent} at {candidate.git_sha} was never scored")
     if len(family.strategies) < 2:
         raise DataError("the overfitting check needs at least two scored strategies")
-    returns = {t: trial_returns(root, t, bars, costs, start) for t in family.strategies}
+    scored = {t: trial_returns(root, t, bars, costs, start) for t in family.strategies}
+    returns = distinct_returns(scored, candidate)
+    if len(returns) < 2:
+        raise DataError(
+            "the overfitting check needs at least two distinct strategies (identical returns count once)"
+        )
     chosen = returns[candidate]
     others = [sharpe(r) for t, r in returns.items() if t != candidate]
     n_trials = BASE_TRIALS + family.evaluations

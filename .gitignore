@@ -8,3 +8,6 @@ __pycache__/
 /paper/
 .ruff_cache/
 .claude/worktrees/
+.env*
+.DS_Store
+.coverage.*

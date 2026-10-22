@@ -156,8 +156,8 @@ def test_balances_count_free_and_locked_usdc_and_coins_and_prices_come_from_the_
     broker, _ = adapter({("GET", "/api/v3/account"): account, ("GET", "/api/v3/ticker/price"): ticker})
     held = broker.balances()
     assert held.cash == pytest.approx(120.5)
-    assert held.qty == {"BTC-USD": pytest.approx(0.0015), "ETH-USD": 0.0}
-    assert broker.prices() == {"BTC-USD": 100.0, "ETH-USD": 10.0}
+    assert held.qty == {"BTC-USD": pytest.approx(0.0015), "ETH-USD": 0.0, "SOL-USD": 0.0}
+    assert broker.prices() == {"BTC-USD": 100.0, "ETH-USD": 10.0, "SOL-USD": 10.0}
 
 
 def trade(id_, time_ms, **changes):  # keys: buyer, qty, price, fee, asset
@@ -180,6 +180,7 @@ def test_fills_are_merged_sorted_and_fees_are_turned_into_the_logs_terms():
             trade(1, 1_760_000_000_000, qty="2", fee="0.002", asset="BTC"),
         ],
         "ETHUSDC": [trade(7, 1_760_000_050_000, fee="0.5")],
+        "SOLUSDC": [],
     }
 
     def trades(query):
@@ -305,7 +306,7 @@ def test_a_span_longer_than_a_day_is_read_in_24_hour_windows_and_overlap_is_harm
     for start, end in ((b[1], b[2]) for b in btc):
         assert int(end) - int(start) < 24 * 3600 * 1000  # the exchange's limit on a start-and-end query
     assert [int(b[1]) for b in btc] == sorted(int(b[1]) for b in btc)
-    assert len({f.id for f in got}) == 2  # one id per symbol, however many windows returned it
+    assert len({f.id for f in got}) == 3  # one id per symbol, however many windows returned it
     assert got[0].order_id == "99"
     (_, start, end) = calls[0]
     assert start is not None

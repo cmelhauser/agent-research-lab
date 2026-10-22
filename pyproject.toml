@@ -100,5 +100,6 @@ pytest_add_cli_args_test_selection = [
     "tests/test_money_path_executor.py",
     "tests/test_money_path_pilot.py",
     "tests/test_money_path_binance.py",
+    "tests/test_sol_sleeve.py",
 ]
 also_copy = ["lab/", "agents/", "docs/", "tests/", "README.md", "LICENSE", "NOTICE", "CLAUDE.md"]

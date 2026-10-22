@@ -186,7 +186,7 @@ def pilot_view(root: Path, args: argparse.Namespace) -> PilotView:
     closes = pilot.daily_closes({p: store.read(d) for p, d in pilot.PRODUCTS.items()})
     prices = {p: runner.live_price(client, p) for p in pilot.PRODUCTS}
     status = pilot.status_of(events, closes, prices, pd.Timestamp(moment).tz_convert("UTC").normalize())
-    decisions = runner.read_log(runner.folder(root, swarm.RULE), "decisions.jsonl")
+    decisions = pilot.with_sleeves(root, runner.read_log(runner.folder(root, swarm.RULE), "decisions.jsonl"))
     return PilotView(events, closes, status, decisions, moment)
 
 
@@ -335,7 +335,7 @@ def cmd_execute(root: Path, args: argparse.Namespace) -> int:
         raise LabError(f"--live also needs {LIVE_ENV}=1 in the environment (a second, deliberate switch)")
     exchange = build_broker(trading=live)
     store = store_for(root, args)
-    decisions = runner.read_log(runner.folder(root, swarm.RULE), "decisions.jsonl")
+    decisions = pilot.with_sleeves(root, runner.read_log(runner.folder(root, swarm.RULE), "decisions.jsonl"))
     if not decisions:
         raise LabError("no swarm decision yet: run `lab paper run --account all` first")
     closes = pilot.daily_closes({p: store.read(d) for p, d in pilot.PRODUCTS.items()})

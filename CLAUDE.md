@@ -37,6 +37,7 @@ scripts/install-recorder.sh [--uninstall]                  # hourly launchd reco
 scripts/install-paper.sh [--uninstall]                     # hourly launchd job that runs `lab paper run --account all`
 scripts/mutation.sh [pattern]                              # on-demand mutation testing of lab/execution/ and lab/paper/pilot.py (needs `pip install -e '.[mutation]'`); fails on a survivor not in docs/research/mutation-equivalents.txt
 .venv/bin/lab paper orders|fill|pilot|alerts|sync|execute  # own-capital pilot: order sheet (guard-checked), fill log, account report, stop rules; sync = read-only exchange check; execute = dry run unless --live (and LAB_LIVE_TRADING=1)
+.venv/bin/lab paper ping|ping-alpaca [--env-file .env --key-name N --secret-name N]  # read-only connection checks (Binance.US; Alpaca paper for the ETF sleeves, keys ALPACA_API_KEY / ALPACA_API_SECRET); print no secret, place no order
 ```
 
 To train an agent, use the `/train-agent <name>` skill (`.claude/skills/train-agent/SKILL.md`). It runs builder rounds, the `check-diff` audit, a commit, and `lab eval` until `lab train status` says stop, then a red-team review.

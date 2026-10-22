@@ -56,3 +56,32 @@ The executor is built against a small broker interface (balances, place order, o
 ## Recommendation (for the owner to accept or change)
 
 Start with **Binance.US if it is available in the owner's state and the API and rails check out**, because the published fees are an order of magnitude below the others and the lab already depends on it for data. Keep **Alpaca** as the second choice (a clean API, possibly a paper environment), and decide with real fee screenshots. Treat any venue as a pilot venue: $250 now, no scaling until the withdrawal path has been exercised end to end (deposit, trade, withdraw a small amount) and the shakedown gate (realised cost at most 30 bps per side) has passed.
+
+## Binance.US costs, checked against its own pages (2026-10-21)
+
+Read from [Binance.US's fee page](https://www.binance.us/fees) and its [announcement of 2026-04-22](https://blog.binance.us/zero-fee-trading/). Both say "fees subject to change", and neither states an effective date.
+
+| cost | what the pages say |
+|---|---|
+| Spot trading, API and Advanced interface | **0% maker, 0.02% taker** on every pair except one; BNB/USD is the only "Tier 0" pair (0% / 0.01%). No volume requirement, no subscription. VIP tiers by 30-day volume only reach 0.0095% taker at $500M and above. |
+| Paying fees in BNB | 5% off the fee. **The adapter refuses a BNB-denominated fee**, so leave it off (the saving is 0.001%). |
+| Quote asset | The pages do not say whether USDC pairs are included in the 0.02% rate. A secondary review claims the major USD pairs are Tier 0 (0% / 0.01%); the official page lists only BNB/USD. `lab paper ping` fails if BTCUSDC or ETHUSDC does not trade, and the shakedown measures the real cost. |
+| One Click Buy/Sell and Convert | A built-in spread, not a maker/taker fee, "shown on the Preview screen". **Do not use it**: trade through the Advanced interface or the API. |
+| USD deposit and withdrawal | ACH free both ways. Wire deposit $0 (your bank may charge); wire withdrawal $25. |
+| Crypto and USDC withdrawal | A dynamic network fee shown before each withdrawal (0.05% of the amount in NY and NC). No USDC-specific figure is published. |
+
+### What the strategy costs there
+
+The incumbent rule turns over about 13 times its equity a year; the swarm's 2% band should lower that, and the shakedown measures it. Fee drag = turnover x fee per side.
+
+| assumption | per year |
+|---|---|
+| fees if every fill is a taker (0.02%) | 0.26% |
+| fees if every fill is a maker (0%) | 0% |
+| plus spread and slippage at 2 to 5 bps a side (an assumption; the shakedown measures it) | 0.5% to 1.3% |
+| **total, expected** | **about 0.3% to 1.6%** |
+| for comparison: the backtests charge 10 bps a side | 1.3% (30 bps: 3.9%) |
+
+On a $250 account that is **$1 to $4 a year**: the exchange is not the cost that matters. What does is the cloud bill (about $25 to $35 a year, `deploy/aws/README.md`) and, for any withdrawal, the network fee. Funding the account by ACH and buying USDC on the Advanced interface avoids both a wire fee and a conversion spread; sending USDC in from another wallet costs a network fee that can be a large share of $250, so check it on the preview screen first.
+
+Consequence for the plan: the shakedown gate (realised cost at most 30 bps a side) should pass easily if these numbers hold, and the fee tier is no longer a reason to keep the rebalance band wide. A faster signal costs little in fees at this venue, but every new variant still pays the trial-count penalty in the research.

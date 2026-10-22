@@ -11,6 +11,7 @@ from fakes import FakeClient
 from lab.data.store import AVAILABLE_AT, EVENT_TIME, Store, utc
 from lab.errors import LabError
 from lab.paper import cli, pilot, runner
+from lab.paper.sol import DATASET as SOL_DAILY
 from lab.research.classical import DAILY
 from lab.research.portfolio import ETH_DAILY
 
@@ -42,8 +43,15 @@ def path_of(prices: list[float], first="2026-09-20") -> dict[str, float]:
     return {f"{pd.Timestamp(first) + pd.Timedelta(days=i):%Y-%m-%d}": p for i, p in enumerate(prices)}
 
 
-def closes_table(btc: list[float], eth: list[float]) -> pd.DataFrame:
-    return pilot.daily_closes({"BTC-USD": frame(path_of(btc)), "ETH-USD": frame(path_of(eth), "ETH-USD")})
+def closes_table(btc: list[float], eth: list[float], sol: list[float] | None = None) -> pd.DataFrame:
+    sol = sol or [50.0] * len(btc)
+    return pilot.daily_closes(
+        {
+            "BTC-USD": frame(path_of(btc)),
+            "ETH-USD": frame(path_of(eth), "ETH-USD"),
+            "SOL-USD": frame(path_of(sol), "SOL-USD"),
+        }
+    )
 
 
 def deposit(usd=1000.0, time="2026-09-20T12:00:00+00:00"):
@@ -103,7 +111,9 @@ def test_holdings_follow_deposits_withdrawals_and_fills():
     assert pilot.holdings(events).deposited == 900.0
     early = pilot.holdings(events, pd.Timestamp("2026-09-21T00:00:00+00:00"))
     assert early.qty["BTC-USD"] == 0.0
-    assert pilot.value(held, {"BTC-USD": 130.0, "ETH-USD": 1.0}) == pytest.approx(held.cash + 130.0)
+    assert pilot.value(held, {"BTC-USD": 130.0, "ETH-USD": 1.0, "SOL-USD": 50.0}) == pytest.approx(
+        held.cash + 130.0
+    )
 
 
 def test_record_validates_every_kind_of_event(tmp_path):
@@ -147,12 +157,12 @@ def test_the_equity_path_marks_end_of_day_holdings_at_the_close():
 def test_status_peak_day_start_drawdown_and_day_return():
     closes = closes_table([100.0, 110.0, 90.0], [10.0, 10.0, 10.0])
     events = [deposit(1000.0), fill(qty=5.0, price=100.0, time="2026-09-20T13:00:00+00:00")]
-    now = status(events, closes, {"BTC-USD": 85.0, "ETH-USD": 10.0}, today="2026-09-23")
+    now = status(events, closes, {"BTC-USD": 85.0, "ETH-USD": 10.0, "SOL-USD": 50.0}, today="2026-09-23")
     assert now.peak == pytest.approx(1050.0)
     assert now.day_start == pytest.approx(950.0)
     assert pilot.drawdown(now) == pytest.approx(1 - 925.0 / 1050.0)
     assert pilot.day_return(now) == pytest.approx(925.0 / 950.0 - 1)
-    first = status(events, closes, {"BTC-USD": 100.0, "ETH-USD": 10.0}, today="2026-09-20")
+    first = status(events, closes, {"BTC-USD": 100.0, "ETH-USD": 10.0, "SOL-USD": 50.0}, today="2026-09-20")
     assert first.day_start == first.equity  # no day closed before the pilot's first day
     broke = pilot.Status(0.0, 0.0, 0.0, 0.0, pilot.Holdings(0.0, {}, 0.0), {})
     assert pilot.drawdown(broke) == 0.0
@@ -212,9 +222,9 @@ def test_load_guard_fails_closed_when_the_file_is_missing(tmp_path):
 def test_guard_state_halts_on_the_stop_levels():
     closes = closes_table([100.0, 100.0, 100.0], [10.0] * 3)
     events = [deposit(1000.0), fill(qty=10.0, price=100.0)]
-    calm = status(events, closes, {"BTC-USD": 100.0, "ETH-USD": 10.0})
+    calm = status(events, closes, {"BTC-USD": 100.0, "ETH-USD": 10.0, "SOL-USD": 50.0})
     assert pilot.guard_state(calm)["halted"] is False
-    down = status(events, closes, {"BTC-USD": 75.0, "ETH-USD": 10.0})
+    down = status(events, closes, {"BTC-USD": 75.0, "ETH-USD": 10.0, "SOL-USD": 50.0})
     assert pilot.guard_state(down)["halted"] is True
     assert pilot.guard_state(down)["positions"]["BTC-USD"] == pytest.approx(750.0)
 
@@ -227,7 +237,7 @@ def sheet_world():
 
 def test_the_order_sheet_trades_to_the_book_inside_the_guard():
     closes, events = sheet_world()
-    prices = {"BTC-USD": 100.0, "ETH-USD": 10.0}
+    prices = {"BTC-USD": 100.0, "ETH-USD": 10.0, "SOL-USD": 50.0}
     now = status(events, closes, prices)
     orders = pilot.order_sheet(now, {"BTC-USD": 0.5, "ETH-USD": 0.3}, guard_check())
     assert [(o.product, o.side) for o in orders] == [("BTC-USD", "buy"), ("ETH-USD", "buy")]
@@ -248,7 +258,7 @@ def test_the_order_sheet_trades_to_the_book_inside_the_guard():
 
 def test_the_guard_blocks_a_buy_in_a_halted_account_but_never_a_sell():
     closes, events = sheet_world()
-    deep = status(events, closes, {"BTC-USD": 40.0, "ETH-USD": 10.0})
+    deep = status(events, closes, {"BTC-USD": 40.0, "ETH-USD": 10.0, "SOL-USD": 50.0})
     orders = pilot.order_sheet(deep, {"ETH-USD": 0.5}, guard_check())
     by_side = {o.side: o for o in orders}
     assert by_side["buy"].allowed is False
@@ -259,7 +269,7 @@ def test_the_guard_blocks_a_buy_in_a_halted_account_but_never_a_sell():
 
 def test_orders_text_covers_stale_empty_and_flat_cases():
     closes, events = sheet_world()
-    now = status(events, closes, {"BTC-USD": 100.0, "ETH-USD": 10.0})
+    now = status(events, closes, {"BTC-USD": 100.0, "ETH-USD": 10.0, "SOL-USD": 50.0})
     orders = pilot.order_sheet(now, {"BTC-USD": 0.5}, guard_check())
     text = pilot.orders_text(now, orders, decision("2026-10-20"), "2026-10-21")
     assert "not 2026-10-21" in text
@@ -330,7 +340,9 @@ def test_realised_cost_and_the_pilot_report():
     assert pilot.realised_cost_bps(events) == pytest.approx((1e4 * (0.01 + 0.5 / 101.0) + 1e4 * 0.01) / 2)
     assert pilot.realised_cost_bps([deposit()]) is None
     closes = closes_table([100.0] * 5, [10.0] * 5)
-    now = status([deposit(), fill(qty=2.0, price=100.0)], closes, {"BTC-USD": 100.0, "ETH-USD": 10.0})
+    now = status(
+        [deposit(), fill(qty=2.0, price=100.0)], closes, {"BTC-USD": 100.0, "ETH-USD": 10.0, "SOL-USD": 50.0}
+    )
     text = pilot.pilot_text(now, [deposit(), fill()], None)
     assert "n/a" in text
     assert "## Holdings" in text
@@ -356,6 +368,7 @@ def world(tmp_path, ticker=100.0):
     days = path_of([100.0] * 31)
     store.write(DAILY, frame(days), KEY)
     store.write(ETH_DAILY, frame(days, "ETH-USD"), KEY)
+    store.write(SOL_DAILY, frame(days, "SOL-USD"), KEY)
     runner.append(runner.folder(tmp_path, "swarm"), "decisions.jsonl", decision())
     client = FakeClient(lambda url, params: {"price": str(ticker)})
     return store, client
@@ -444,7 +457,7 @@ def test_a_missing_guard_stops_the_sheet(tmp_path, monkeypatch, capsys):
 def test_a_reset_event_restarts_the_peak_and_unknown_kinds_are_refused(tmp_path):
     closes = closes_table([100.0, 110.0, 90.0, 90.0], [10.0] * 4)
     events = [deposit(1000.0), fill(qty=5.0, price=100.0, time="2026-09-20T13:00:00+00:00")]
-    prices = {"BTC-USD": 90.0, "ETH-USD": 10.0}
+    prices = {"BTC-USD": 90.0, "ETH-USD": 10.0, "SOL-USD": 50.0}
     assert status(events, closes, prices, today="2026-09-24").peak == pytest.approx(1050.0)
     reset = {"kind": "reset", "time": "2026-09-23T00:00:00+00:00"}
     after = status([*events, reset], closes, prices, today="2026-09-24")
@@ -465,13 +478,13 @@ def test_float_residue_from_partial_fills_is_not_a_negative_position():
     events += [fill(side="sell", qty=0.1, price=100.0), fill(side="sell", qty=0.2, price=100.0)]
     assert pilot.holdings(events).qty["BTC-USD"] == 0.0  # 0.3 - 0.1 - 0.2 is -2.8e-17 in floats
     closes = closes_table([100.0] * 3, [10.0] * 3)
-    now = status(events, closes, {"BTC-USD": 100.0, "ETH-USD": 10.0})
+    now = status(events, closes, {"BTC-USD": 100.0, "ETH-USD": 10.0, "SOL-USD": 50.0})
     assert pilot.guard_state(now)["positions"]["BTC-USD"] == 0.0
 
 
 def test_a_withdrawal_is_not_a_drawdown_and_a_deposit_does_not_hide_a_loss():
     closes = closes_table([100.0] * 4, [10.0] * 4)
-    prices = {"BTC-USD": 100.0, "ETH-USD": 10.0}
+    prices = {"BTC-USD": 100.0, "ETH-USD": 10.0, "SOL-USD": 50.0}
     events = [deposit(250.0, "2026-09-20T00:00:00+00:00")]
     taken = [*events, {"kind": "withdrawal", "time": "2026-09-23T00:00:00+00:00", "usd": 60.0}]
     after = status(taken, closes, prices, today="2026-09-24")
@@ -483,7 +496,7 @@ def test_a_withdrawal_is_not_a_drawdown_and_a_deposit_does_not_hide_a_loss():
         fill(qty=2.0, price=100.0, time="2026-09-20T01:00:00+00:00"),
         {"kind": "deposit", "time": "2026-09-23T12:00:00+00:00", "usd": 250.0},
     ]
-    crash = {"BTC-USD": 90.0, "ETH-USD": 10.0}
+    crash = {"BTC-USD": 90.0, "ETH-USD": 10.0, "SOL-USD": 50.0}
     today = status(topped, closes, crash, today="2026-09-23")
     assert pilot.day_return(today) == pytest.approx(
         (250 - 20 + 250 - 250) / 250 - 1
@@ -497,13 +510,13 @@ def test_the_first_days_loss_is_visible():
         deposit(250.0, "2026-09-22T00:00:00+00:00"),
         fill(qty=2.0, price=100.0, time="2026-09-22T01:00:00+00:00"),
     ]
-    now = status(events, closes, {"BTC-USD": 80.0, "ETH-USD": 10.0}, today="2026-09-22")
+    now = status(events, closes, {"BTC-USD": 80.0, "ETH-USD": 10.0, "SOL-USD": 50.0}, today="2026-09-22")
     assert pilot.day_return(now) == pytest.approx(-0.16)  # 250 deposited, 160 + 50 left
     assert pilot.drawdown(now) == pytest.approx(0.16)
     nothing = status(
         [deposit(0.01, "2026-09-22T00:00:00+00:00")],
         closes,
-        {"BTC-USD": 100.0, "ETH-USD": 10.0},
+        {"BTC-USD": 100.0, "ETH-USD": 10.0, "SOL-USD": 50.0},
         today="2026-09-23",
     )
     assert nothing.equity == pytest.approx(0.01)
@@ -518,7 +531,7 @@ def test_event_times_are_stored_in_utc_and_a_missing_offset_is_taken_as_utc(tmp_
     assert pilot.status_of(
         pilot.events_of(tmp_path),
         closes,
-        {"BTC-USD": 100.0, "ETH-USD": 10.0},
+        {"BTC-USD": 100.0, "ETH-USD": 10.0, "SOL-USD": 50.0},
         pd.Timestamp("2026-10-21", tz="UTC"),
     )
 
@@ -543,7 +556,7 @@ def test_a_missing_candle_carries_the_last_close_and_stale_means_any_coin_is_old
 def test_a_flatten_sells_small_positions_that_a_rebalance_would_skip():
     closes = closes_table([100.0] * 5, [10.0] * 5)
     events = [deposit(250.0), fill(qty=0.05, price=100.0, time="2026-09-20T13:00:00+00:00")]  # $5 of BTC
-    now = status(events, closes, {"BTC-USD": 100.0, "ETH-USD": 10.0})
+    now = status(events, closes, {"BTC-USD": 100.0, "ETH-USD": 10.0, "SOL-USD": 50.0})
     assert pilot.order_sheet(now, {"BTC-USD": 0.01}, guard_check()) == []  # a trim of dust is skipped
     (order,) = pilot.order_sheet(now, {}, guard_check())
     assert order.side == "sell"

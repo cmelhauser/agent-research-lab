@@ -10,6 +10,7 @@ from lab.data.store import Store
 from lab.execution.binance_us import BinanceUS
 from lab.execution.broker import BrokerFill, DryRunBroker
 from lab.paper import cli, runner
+from lab.paper.sol import DATASET as SOL_DAILY
 from lab.research.classical import DAILY
 from lab.research.portfolio import ETH_DAILY
 
@@ -19,6 +20,7 @@ def world(tmp_path, monkeypatch, broker, events=True):
     days = path_of([100.0] * 31)
     store.write(DAILY, frame(days), KEY)
     store.write(ETH_DAILY, frame(path_of([10.0] * 31), "ETH-USD"), KEY)
+    store.write(SOL_DAILY, frame(path_of([50.0] * 31), "SOL-USD"), KEY)
     runner.append(runner.folder(tmp_path, "swarm"), "decisions.jsonl", decision(btc=0.9, eth=0.3, scale=1.0))
     if events:
         runner.append(

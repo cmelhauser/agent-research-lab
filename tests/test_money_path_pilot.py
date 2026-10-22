@@ -13,12 +13,12 @@ from test_paper_pilot import closes_table, decision, deposit, fill, frame, guard
 from lab.errors import LabError
 from lab.paper import pilot, runner
 
-PRICES = {"BTC-USD": 100.0, "ETH-USD": 10.0}
+PRICES = {"BTC-USD": 100.0, "ETH-USD": 10.0, "SOL-USD": 50.0}
 
 
 def state(*, equity=250.0, peak=250.0, day_start=None, qty=None, day_flow=0.0):
     day_start = equity if day_start is None else day_start
-    held = pilot.Holdings(0.0, {"BTC-USD": 0.0, "ETH-USD": 0.0} | (qty or {}), equity)
+    held = pilot.Holdings(0.0, {"BTC-USD": 0.0, "ETH-USD": 0.0, "SOL-USD": 0.0} | (qty or {}), equity)
     return pilot.Status(equity, equity, peak, day_start, held, PRICES, day_flow)
 
 
@@ -172,9 +172,9 @@ def test_a_reset_restarts_the_peak_on_its_own_day_and_a_dead_account_has_no_peak
         fill(qty=1.0, price=100.0, time="2026-09-20T02:00:00+00:00"),
     ]
     events.append({"kind": "reset", "time": "2026-09-21T09:00:00+00:00"})  # the day of the 150 close
-    today = status(events, closes, {"BTC-USD": 90.0, "ETH-USD": 10.0}, today="2026-09-23")
+    today = status(events, closes, {"BTC-USD": 90.0, "ETH-USD": 10.0, "SOL-USD": 50.0}, today="2026-09-23")
     assert today.peak == pytest.approx(150.0)  # the reset day's own level still counts
-    wiped = status(events, closes, {"BTC-USD": 0.0, "ETH-USD": 10.0}, today="2026-09-23")
+    wiped = status(events, closes, {"BTC-USD": 0.0, "ETH-USD": 10.0, "SOL-USD": 50.0}, today="2026-09-23")
     assert (wiped.equity, wiped.peak) == (0.0, 0.0)
     assert pilot.drawdown(wiped) == 0.0
 
@@ -265,7 +265,7 @@ def test_a_model_with_no_days_in_the_window_is_not_comparable():
 
 def book_state(equity, btc_qty=0.0, eth_qty=0.0, cash=None):
     cash = equity - btc_qty * 100.0 - eth_qty * 10.0 if cash is None else cash
-    held = pilot.Holdings(cash, {"BTC-USD": btc_qty, "ETH-USD": eth_qty}, equity)
+    held = pilot.Holdings(cash, {"BTC-USD": btc_qty, "ETH-USD": eth_qty, "SOL-USD": 0.0}, equity)
     return pilot.Status(equity, equity, equity, equity, held, PRICES)
 
 
@@ -362,7 +362,8 @@ def test_the_data_and_idle_rules_have_their_levels_and_words():
 
 def stale(hour, minute=0, decisions=True, bars=("2026-10-20", "2026-10-20")):
     closes = pd.DataFrame(
-        {"BTC-USD": [100.0], "ETH-USD": [10.0]}, index=pd.DatetimeIndex([bars[0]], tz="UTC")
+        {"BTC-USD": [100.0], "ETH-USD": [10.0], "SOL-USD": [50.0]},
+        index=pd.DatetimeIndex([bars[0]], tz="UTC"),
     )
     closes.loc[pd.Timestamp(bars[1], tz="UTC"), "ETH-USD"] = 10.0
     closes = closes.sort_index()
@@ -431,11 +432,12 @@ PILOT_REPORT = """# Pilot account
 | product | quantity | USD |
 |---|---|---|
 | BTC-USD | 1 | 100 |
-| ETH-USD | 0 | 0 |"""
+| ETH-USD | 0 | 0 |
+| SOL-USD | 0 | 0 |"""
 
 
 def test_the_pilot_report_is_exact():
-    held = pilot.Holdings(150.0, {"BTC-USD": 1.0, "ETH-USD": 0.0}, 250.0)
+    held = pilot.Holdings(150.0, {"BTC-USD": 1.0, "ETH-USD": 0.0, "SOL-USD": 0.0}, 250.0)
     now = pilot.Status(250.0, 250.0, 300.0, 240.0, held, PRICES)
     events = [
         deposit(250.0, "2026-10-01T00:00:00+00:00"),
@@ -471,7 +473,7 @@ Place each order by hand, then record it with `lab paper fill`."""
 
 
 def test_the_order_sheet_is_exact():
-    held = pilot.Holdings(150.0, {"BTC-USD": 1.0, "ETH-USD": 0.0}, 250.0)
+    held = pilot.Holdings(150.0, {"BTC-USD": 1.0, "ETH-USD": 0.0, "SOL-USD": 0.0}, 250.0)
     now = pilot.Status(250.0, 250.0, 300.0, 240.0, held, PRICES)
     orders = [
         pilot.Order("BTC-USD", "sell", 50.0, 0.5, 100.0, True, "ok"),

@@ -101,15 +101,17 @@ def test_the_tolerance_grows_with_the_account():
 
 def test_a_coin_gap_exactly_at_the_tolerance_is_not_a_mismatch():
     events = [deposit(200.0), fill(product="ETH-USD", qty=25.0, price=4.0)]
-    prices = {"BTC-USD": 100.0, "ETH-USD": 4.0}
-    at = Balances(100.0, {"BTC-USD": 0.0, "ETH-USD": 24.75})  # a gap of exactly 1.0 against 1.0
+    prices = {"BTC-USD": 100.0, "ETH-USD": 4.0, "SOL-USD": 50.0}
+    at = Balances(
+        100.0, {"BTC-USD": 0.0, "ETH-USD": 24.75, "SOL-USD": 0.0}
+    )  # a gap of exactly 1.0 against 1.0
     assert executor.mismatch(events, at, prices) is None
-    over = Balances(100.0, {"BTC-USD": 0.0, "ETH-USD": 24.7})
+    over = Balances(100.0, {"BTC-USD": 0.0, "ETH-USD": 24.7, "SOL-USD": 0.0})
     assert "ETH-USD" in executor.mismatch(events, over, prices)
 
 
 def test_the_mismatch_message_gives_both_quantities_and_a_missing_coin_counts_as_zero():
-    held = Balances(150.0, {"BTC-USD": 0.5, "ETH-USD": 0.0})
+    held = Balances(150.0, {"BTC-USD": 0.5, "ETH-USD": 0.0, "SOL-USD": 0.0})
     assert executor.mismatch(BTC_ONE, held, PRICES) == "BTC-USD: log 1.00000000, exchange 0.50000000"
     assert executor.mismatch(BTC_ONE, Balances(150.0, {}), PRICES) == (
         "BTC-USD: log 1.00000000, exchange 0.00000000"
@@ -123,12 +125,12 @@ def test_a_price_must_be_a_positive_number():
     assert executor.unusable_price({"BTC-USD": 0.5}) is None
     assert executor.unusable_price({"BTC-USD": 0.0}) == "BTC-USD price 0.0 is not usable"
     assert "not usable" in executor.unusable_price({"ETH-USD": float("nan")})
-    assert "not usable" in executor.unusable_price({"BTC-USD": 1.0, "ETH-USD": -1.0})
+    assert "not usable" in executor.unusable_price({"BTC-USD": 1.0, "ETH-USD": -1.0, "SOL-USD": 50.0})
 
 
 def test_a_quote_is_compared_with_the_last_close_not_an_earlier_one():
     table = closes_table([50.0] * 30 + [100.0], [10.0] * 31)
-    assert executor.doubtful_price({"BTC-USD": 110.0, "ETH-USD": 10.0}, table) is None
+    assert executor.doubtful_price({"BTC-USD": 110.0, "ETH-USD": 10.0, "SOL-USD": 50.0}, table) is None
     assert executor.doubtful_price({"BTC-USD": 130.0}, table) is None  # a 30% move is allowed
     message = executor.doubtful_price({"BTC-USD": 131.0}, table)
     assert message == "BTC-USD price 131.0 is more than 30% from the last close"
@@ -272,7 +274,7 @@ def test_the_allowance_messages_and_amounts(tmp_path):
         40.0,
         40.0,
         40.0,
-        pilot.Holdings(40.0, {"BTC-USD": 0.0, "ETH-USD": 0.0}, 40.0),
+        pilot.Holdings(40.0, {"BTC-USD": 0.0, "ETH-USD": 0.0, "SOL-USD": 0.0}, 40.0),
         PRICES,
     )
     now = executor.Run(tmp_path, FakeBroker(), closes(), decision(), guard(), NOW)

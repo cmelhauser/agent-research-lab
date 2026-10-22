@@ -31,7 +31,7 @@ from lab.execution.broker import Balances, BrokerFill, OrderRequest, Placement
 
 BASE = "https://api.binance.us"
 CASH = "USDC"
-SYMBOLS = {"BTC-USD": "BTCUSDC", "ETH-USD": "ETHUSDC"}
+SYMBOLS = {"BTC-USD": "BTCUSDC", "ETH-USD": "ETHUSDC", "SOL-USD": "SOLUSDC"}
 RECV_WINDOW_MS = 5000
 TIMEOUT_S = 15.0
 

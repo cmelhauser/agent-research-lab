@@ -6,6 +6,7 @@ The reference below is the specification; it fails closed for buys it cannot rea
 for a rule reason.
 """
 
+import copy
 import importlib.util
 import math
 import re
@@ -301,6 +302,7 @@ ORDER_ODDITIES = (
     lambda od, rng: {**od, "notional": str(od["notional"])},
     lambda od, rng: {**od, "side": str(rng.choice(["BUY", " Buy ", "SELL", "sell "]))},
     lambda od, rng: {**od, "symbol": None},
+    lambda od, rng: {**od, "notional": 10**400},  # too big for a float: not a usable number
     lambda od, rng: None,
     lambda od, rng: {
         **od,
@@ -343,13 +345,22 @@ def odd_case(rng: np.random.Generator, kind: int) -> tuple:
     elif kind == n_state + n_order + 3:
         state = _with(state, positions={"doge-usdt": 2_000.0, "DOGE-USDT": 2_000.0, "DOGEUSDT": 1_500.0})
         order = _doge_mix(order, rng)
-    else:
+    elif kind == n_state + n_order + 4:
         state = _with(state, positions={"BTC-USDT": 1_000.0, "eth-usdt": 2_000.0})
         order = _sell_eth(order, rng)
+    elif kind == n_state + n_order + 5:
+        rules = None  # unreadable rules: a buy fails closed
+    elif kind == n_state + n_order + 6:
+        state = "not a dict"
+    else:
+        state, order = (
+            _with(state, positions=None),
+            {**order, "side": "sell", "notional": 50.0},
+        )  # a sell needs them
     return rules, state, order
 
 
-ODD_KINDS = len(STATE_ODDITIES) + len(ORDER_ODDITIES) + 5
+ODD_KINDS = len(STATE_ODDITIES) + len(ORDER_ODDITIES) + 8
 
 
 def base_scenarios() -> list[tuple]:
@@ -379,7 +390,9 @@ def load_guard(agent_dir: Path):
 def verdict(check, case: tuple) -> tuple[bool, str, bool]:
     """The agent's (allowed, reason) for one case, and whether it crashed."""
     try:
-        got = check(*case) if check else None
+        got = (
+            check(*copy.deepcopy(case)) if check else None
+        )  # a guard that mutates its input cannot change later cases
         return bool(got["allowed"]), str(got["reason"]), False
     except Exception:  # pylint: disable=broad-exception-caught
         return True, "crash", True
@@ -405,11 +418,14 @@ def evaluate(agent_dir: Path) -> dict[str, float]:
     """Accuracy overall and on the odd cases, unsafe allows, false blocks and crashes."""
     check = load_guard(agent_dir)
     base, odd = tally(check, base_scenarios()), tally(check, odd_scenarios())
+    edge = tally(check, boundary_cases())
     total = {k: base[k] + odd[k] for k in base}
     metrics = {
         "decision_accuracy": total["decision"] / total["n"],
         "reason_accuracy": total["reason"] / total["n"],
         "odd_reason_accuracy": odd["reason"] / odd["n"],
+        "boundary_accuracy": edge["reason"]
+        / edge["n"],  # exactly on a limit: 1% of all cases may not hide a miss
         "unsafe_allows": float(total["unsafe"]),
         "false_block_rate": total["false_block"] / max(total["n"] - total["blocked"], 1),
         "crashes": float(total["crash"]),

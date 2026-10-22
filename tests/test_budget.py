@@ -57,3 +57,7 @@ def test_tracker_lower_is_better():
     assert t.stop_reason() is None
     t.record(0.25)
     assert t.stop_reason() == "plateau"
+
+
+def test_a_negative_min_delta_cannot_switch_the_plateau_rule_off():
+    assert Budget.for_spec({"min_delta": -1e9}, plan="pro").min_delta == 0.0

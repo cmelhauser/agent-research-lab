@@ -73,7 +73,7 @@ the guard level counts as reaching it; a room within 1e-6 of the minimum is not 
 `dev/check_examples.py` runs a few worked cases (different numbers from the hidden suite):
 
 ```
-.venv/bin/python agents/rules-guard/dev/check_examples.py
+.venv/bin/python agents/rules-guard-v2/dev/check_examples.py
 ```
 
 The hidden suite scores decision accuracy, reason accuracy, unsafe allows (an order the rules block that your

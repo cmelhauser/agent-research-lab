@@ -19,7 +19,15 @@ NONE = banking.RULES[0]
 
 def strc_frame(days, closes):
     index = pd.date_range("2018-06-01", periods=days, freq="B", tz="UTC")
-    return pd.DataFrame({EVENT_TIME: index, AVAILABLE_AT: index + pd.Timedelta(days=1), "adjclose": closes})
+    return pd.DataFrame(
+        {
+            EVENT_TIME: index,
+            AVAILABLE_AT: index + pd.Timedelta(days=1),
+            "adjclose": closes,
+            "close": closes,
+            "dividend": 0.0,
+        }
+    )
 
 
 def test_strc_returns_use_only_days_already_available():

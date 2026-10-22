@@ -111,3 +111,24 @@ def test_git_sha_ignores_run_records(git_lab):
 def test_tests_never_see_git_hook_environment():
     # Regression: a pre-commit run once let scratch repos write the real index.
     assert not [v for v in os.environ if v.startswith("GIT_")]
+
+
+def test_the_agents_code_does_not_see_keys_or_live_trading_switches(agent_dir, monkeypatch):
+    for name in (
+        "BINANCE_US_API_KEY",
+        "BINANCE_US_API_SECRET",
+        "LAB_LIVE_TRADING",
+        "FRED_API_KEY",
+        "GH_TOKEN",
+    ):
+        monkeypatch.setenv(name, "secret-value")
+    monkeypatch.setenv("LAB_DATA_DIR", "/shared/data")
+    write_run(
+        agent_dir,
+        "import os\n"
+        "def evaluate(d):\n"
+        "    leaked = [k for k in os.environ if 'KEY' in k or 'SECRET' in k or 'TOKEN' in k or 'LIVE' in k]\n"
+        "    shared = float(os.environ.get('LAB_DATA_DIR') == '/shared/data')\n"
+        "    return {'leaked': float(len(leaked)), 'data_dir': shared}\n",
+    )
+    assert collect_metrics(agent_dir, 60) == {"leaked": 0.0, "data_dir": 1.0}

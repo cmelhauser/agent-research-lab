@@ -129,6 +129,8 @@ def write_store(tmp_path):
                 AVAILABLE_AT: close.index + pd.Timedelta(days=1),
                 "symbol": ticker,
                 "adjclose": close.to_numpy(),
+                "close": close.to_numpy(),
+                "dividend": 0.0,
             }
         )
         store.write(diversifiers.DATASET.format(ticker), frame, ["symbol", EVENT_TIME])

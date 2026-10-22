@@ -157,3 +157,29 @@ def test_one_failing_source_is_reported_but_does_not_stop_the_others(tmp_path, m
     assert {data_cli.cmd_coinbase_book, data_cli.cmd_deribit_options, data_cli.cmd_okx_liquidations} <= set(
         data_cli.RECORDERS
     )
+
+
+def test_a_liquidation_stamped_after_our_clock_is_not_lost(tmp_path):
+    ahead = {
+        "code": "0",
+        "data": [
+            {
+                "details": [
+                    {
+                        "ts": str(int(NOW.timestamp() * 1000) + 800),
+                        "side": "buy",
+                        "sz": "1",
+                        "bkPx": "9",
+                        "bkLoss": "0",
+                    }
+                ]
+            }
+        ],
+    }
+    frame = m.liquidations(FakeClient(lambda u, p: ahead), NOW, "BTC-USDT")
+    assert (
+        frame["available_at"] >= frame["event_time"]
+    ).all()  # a fill in the instant after the stamp is seen when it happened
+    Store(tmp_path / "data").write(
+        "okx/liquidations/BTC-USDT", frame, m.LIQUIDATION_KEY
+    )  # validation accepts it

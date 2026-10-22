@@ -192,3 +192,21 @@ def test_record_runs_every_recorder(tmp_path, offline, capsys):
     assert "cmd_coingecko_global" in capsys.readouterr().err
     # ...but the perp snapshot was still recorded (same frozen clock, so deduplicated to 1 row).
     assert Store(tmp_path / "data").manifest()["coinbase/perp/BIP-20DEC30-CDE"]["rows"] == 1
+
+
+def test_a_recorder_that_fails_in_an_unexpected_way_does_not_stop_the_later_ones(
+    tmp_path, monkeypatch, capsys
+):
+    ran = []
+
+    def breaks(_root, _args):
+        raise KeyError("total_market_cap")
+
+    def works(_root, _args):
+        ran.append("later")
+        return EXIT_OK
+
+    monkeypatch.setattr(data_cli, "RECORDERS", (breaks, works))
+    assert lab(tmp_path, "data", "record") == EXIT_ERROR
+    assert ran == ["later"]
+    assert "KeyError" in capsys.readouterr().err

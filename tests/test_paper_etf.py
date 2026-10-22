@@ -109,7 +109,7 @@ def test_a_new_day_earns_the_bars_return_and_a_missing_new_bar_changes_nothing(t
     same = etf.run_etf(tmp_path, store, market("2026-03-11"), friday, COSTS)  # Yahoo has no new bar yet
     assert same.status == "no new trading day yet"
     assert etf.load_state(path).equity == pytest.approx(first.equity)
-    assert etf.load_state(path).last_decision == "2026-03-13"
+    assert etf.load_state(path).last_decision == "2026-03-12"  # not marked decided: the next hour asks again
     monday = datetime(2026, 3, 16, 15, 0, tzinfo=UTC)
     moved = etf.run_etf(tmp_path, store, market("2026-03-13"), monday, COSTS)
     assert moved.status == "decided"

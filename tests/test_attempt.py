@@ -111,12 +111,15 @@ def test_the_adoption_rule_needs_both_conditions_at_every_firm():
         "v": {"p": np.full(5, 3.0), "base": np.zeros(5)},
     }
     points = {"h": {"p": 150.0, "base": 0.0}, "v": {"p": 150.0, "base": 0.0}}
-    assert attempt.adopted("p", values, points, "base")
-    assert not attempt.adopted(
-        "p", values, {**points, "v": {"p": 50.0, "base": 0.0}}, "base"
-    )  # gain too small
+    best = {"h": "base", "v": "base"}
+    assert attempt.adopted("p", values, points, best)
+    assert not attempt.adopted("p", values, {**points, "v": {"p": 50.0, "base": 0.0}}, best)  # gain too small
     values["v"]["p"] = np.array([1.0, -1.0, -1.0, -1.0, -1.0])
-    assert not attempt.adopted("p", values, points, "base")  # beats the baseline too rarely
+    assert not attempt.adopted("p", values, points, best)  # beats the baseline too rarely
+    own = {"h": "other", "v": "base"}  # each firm is held to its own best baseline
+    values["v"]["p"] = np.full(5, 3.0)
+    values["h"]["other"] = np.full(5, 99.0)
+    assert not attempt.adopted("p", values, {**points, "h": {"p": 150.0, "base": 0.0, "other": 90.0}}, own)
 
 
 def strategies():

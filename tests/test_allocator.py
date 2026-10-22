@@ -90,25 +90,25 @@ def test_firms_map_to_the_nearest_family_cell_and_fit_is_strict(tmp_path):
     assert cell.consistency == 0.40
     assert allocator.to_cell(gamma).cap == 0.05  # the family default where the matrix has no number
     charged = prop.Paths(np.zeros(730), np.zeros((730, 24)), np.zeros((730, 24)), np.full(730, 0.0002))
-    yearly = 0.0002 * 365
-    assert allocator.funding_adjustment(alpha, charged) == pytest.approx(0.0)  # Binance funding, already in
-    assert allocator.funding_adjustment(alpha._replace(funding_charged=False), charged) == pytest.approx(
-        yearly
-    )
-    swap = allocator.funding_adjustment(alpha._replace(name="Velotrade"), charged)
-    assert swap == pytest.approx(
-        yearly * (1 - allocator.SWAP_YEARLY["Velotrade"] / allocator.FUNDING_DRAG_YEARLY)
-    )
-    assert swap < 0
+    assert allocator.firm_paths(alpha, charged).funding == pytest.approx(
+        0.0002
+    )  # Binance funding, already in
+    assert allocator.firm_paths(alpha._replace(funding_charged=False), charged).funding == pytest.approx(0.0)
+    swap = allocator.firm_paths(alpha._replace(name="Velotrade"), charged).funding
+    assert swap == pytest.approx(0.0002 * allocator.SWAP_YEARLY["Velotrade"] / allocator.FUNDING_DRAG_YEARLY)
+    assert (swap > 0.0002).all()  # an 18% swap costs more than Binance's rate
     assert not allocator.fits(beta)
     assert not allocator.fits(gamma)  # an unknown floor model never fits
 
 
 def test_value_and_the_cap(monkeypatch):
-    assert allocator.value_of(50_000, None, (0.9, 0.9, 0.12), 0.8) is None
-    assert allocator.value_of(50_000, 500.0, (math.nan, 0.9, 0.12), 0.8) is None
-    value = allocator.value_of(50_000, 500.0, (1.0, 1.0, 0.12), 0.8)
+    assert allocator.value_of(50_000, None, 0.9, 0.12, 0.8) is None
+    assert allocator.value_of(50_000, 500.0, math.nan, 0.12, 0.8) is None
+    value = allocator.value_of(50_000, 500.0, 1.0, 0.12, 0.8)
     assert value == pytest.approx(0.12 * 50_000 * 0.8 - 500)
+    assert allocator.value_of(50_000, 500.0, 1.0, -0.3, 0.8) == pytest.approx(
+        -500.0
+    )  # never worse than the fee
     monkeypatch.setattr(allocator, "PILOT_SIZES", (250_000,))
     firm = allocator.Firm(
         "X", {}, (0.1,), None, None, "static", None, None, None, None, "allowed", True, 0.8, True
@@ -131,7 +131,7 @@ def test_attempts_price_funding_in_and_ranking_needs_fit_verified_and_bots(tmp_p
     assert {r.firm for r in best} == {"Alpha"}  # Beta is forbidden and does not fit; Gamma is unknown
     assert all(not math.isnan(r.p_pass_stop) for r in alpha_rows)
     text = allocator.allocator_text(rows, firms)
-    assert "Recommended first attempt" in text
+    assert "Best eligible attempt" in text or "No eligible firm has a positive value" in text
     assert "## Eligible firms" in text
     assert allocator.allocator_text([], firms).count("No firm is eligible yet") == 1
 
@@ -174,7 +174,7 @@ def test_lever_values_change_one_assumption_at_a_time():
     unknown = allocator.lever_values(base._replace(fee=None))
     assert unknown == [None, None, None]
     no_refund = allocator.lever_values(base._replace(p_pass_decided=0.5))
-    assert no_refund[0] == pytest.approx(0.5 * 0.8 * 0.05 * 50_000 * 0.8 - 400)
+    assert no_refund[0] == pytest.approx(0.5 * 0.05 * 50_000 * 0.8 - 400)  # income already includes breaches
     assert no_refund[1] is None  # the refund lever needs the firm to say so
     refunded = allocator.lever_values(base._replace(value=-100.0, refund=True, p_pass_decided=0.5))
     assert refunded[1] == pytest.approx(-100.0 + 400 * 0.2 * 0.8)
@@ -189,3 +189,12 @@ def test_the_firm_table_carries_the_refund_flag():
     firms = {f.name: f for f in allocator.load_firms(allocator.FIRMS_FILE)}
     assert firms["HyroTrader"].fee_refund is True
     assert firms["Velotrade"].fee_refund is None
+
+
+def test_the_headline_recommends_only_a_positive_value():
+    row = allocator.Attempt("X", 50_000, True, True, "allowed", 400.0, 0.2, 0.4, 90.0, 0.8, 0.05, 120.0, 0.2)
+    assert allocator.best_line(row).startswith("**Best eligible attempt:** X at 50,000 USD")
+    assert "point estimate" in allocator.best_line(row)
+    loss = allocator.best_line(row._replace(value=-60.0))
+    assert loss.startswith("**No eligible firm has a positive value per attempt.**")
+    assert "-60" in loss

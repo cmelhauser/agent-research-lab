@@ -38,7 +38,9 @@ class Budget:
             if not isinstance(value, int) or isinstance(value, bool) or value <= 0:
                 raise LabError(f"budget {key} must be a positive integer, got {value!r}")
             values[key] = min(value, cap)
-        return cls(**values, min_delta=float(spec_budget.get("min_delta", 1e-9)))
+        return cls(
+            **values, min_delta=max(float(spec_budget.get("min_delta", 1e-9)), 0.0)
+        )  # a negative one would end the plateau rule
 
 
 @dataclass

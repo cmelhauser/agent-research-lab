@@ -29,7 +29,9 @@ def purged_split(n: int, test: np.ndarray, horizon: int, embargo: int) -> np.nda
     blocked = is_test.copy()
     for i in np.flatnonzero(is_test):
         blocked[max(0, i - horizon) : i] = True  # their labels reach into the test sample
-        blocked[i + 1 : i + 1 + embargo] = True  # just after the test sample
+        blocked[i + 1 : i + 1 + max(horizon, embargo)] = (
+            True  # the test label reaches into them, plus the embargo
+        )
     return np.flatnonzero(~blocked)
 
 

@@ -123,3 +123,86 @@ def test_main_allows(monkeypatch):
 def test_main_fails_closed(monkeypatch, capsys):
     assert run_main("{not json", monkeypatch) == 2
     assert "blocking call" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("role", "tool", "tool_input", "allowed"),
+    [
+        # A search rooted at the repository, `agents/`, or above would sweep in every hidden suite.
+        ("builder", "Grep", {"pattern": "x", "path": "."}, False),
+        ("builder", "Grep", {"pattern": "x", "path": ""}, False),
+        ("builder", "Grep", {"pattern": "x", "path": "/repo"}, False),
+        ("builder", "Grep", {"pattern": "x", "path": "agents"}, False),
+        ("builder", "Grep", {"pattern": "x", "path": "agents/a"}, False),
+        ("builder", "Grep", {"pattern": "x", "path": ".."}, False),
+        ("builder", "Grep", {"pattern": "x", "path": "/repo/docs"}, True),
+        ("builder", "Grep", {"pattern": "x", "path": "/repo/lab"}, True),
+        ("builder", "Glob", {"pattern": "agents/*/evals/*"}, False),
+        ("builder", "Glob", {"pattern": "/repo/tests/**/*.py"}, False),
+        ("builder", "Glob", {"pattern": "**/*.py", "path": "/repo"}, False),
+        ("builder", "Glob", {"pattern": "*.py", "path": "/repo/agents/a/tools"}, True),
+        # Case folding (macOS volumes are case-insensitive) and other checkouts.
+        ("builder", "Read", {"file_path": "/repo/agents/a/EVALS/run.py"}, False),
+        ("builder", "Read", {"file_path": "/repo/Agents/a/evals/run.py"}, False),
+        ("builder", "Read", {"file_path": "/repo/TESTS/x.py"}, False),
+        ("builder", "Read", {"file_path": "/other/checkout/agents/a/evals/run.py"}, False),
+        ("builder", "Read", {"file_path": "/other/data/holdout/x.parquet"}, False),
+        ("general-purpose", "Write", {"file_path": "/repo/LAB/guard.py"}, False),
+        ("general-purpose", "Write", {"file_path": "/repo/CLAUDE.md"}, False),
+        ("general-purpose", "Write", {"file_path": "/repo/.gitattributes"}, False),
+        ("general-purpose", "Write", {"file_path": "/repo/docs/research/holdout-records.jsonl"}, False),
+        ("general-purpose", "Write", {"file_path": "/repo/docs/research/notes.md"}, True),
+        # State commands in their other spellings.
+        ("builder", "Bash", {"command": "lab --root . eval a"}, False),
+        (
+            "builder",
+            "Bash",
+            {"command": "python -c \"from lab.cli import main; main(['promote','a'])\""},
+            False,
+        ),
+        ("builder", "Bash", {"command": "cat agents/a/ev*/run.py"}, False),
+        ("builder", "Bash", {"command": "ln -s .. agents/a/tools/up"}, False),
+        ("builder", "Bash", {"command": 'python -c "import pyarrow.parquet"'}, False),
+        ("evaluator", "Bash", {"command": "lab --root . review a --verdict pass --note x"}, False),
+        ("evaluator", "Bash", {"command": "lab --root . lock-evals a"}, True),
+        ("evaluator", "Bash", {"command": "git -C . commit -m x"}, False),
+        ("evaluator", "Bash", {"command": "git -c user.name=x commit -m x"}, False),
+        ("evaluator", "Bash", {"command": "git log --oneline"}, True),
+        ("evaluator", "Bash", {"command": "python -c 'from lab.ledger import Ledger'"}, False),
+        # Red-team stays read-only through every redirect spelling.
+        ("red-team", "Bash", {"command": "echo x 1>f"}, False),
+        ("red-team", "Bash", {"command": "echo x 2>f"}, False),
+        ("red-team", "Bash", {"command": "echo x &>f"}, False),
+        ("red-team", "Bash", {"command": "ls nothing 2>/dev/null"}, True),
+        ("red-team", "Bash", {"command": "git diff a..b 2>&1 | head"}, True),
+        ("red-team", "Bash", {"command": "ln -s a b"}, False),
+        ("red-team", "Bash", {"command": "python -c 'from lab.cli import main'"}, False),
+        # No subagent changes the harness, the guard or its settings through the shell.
+        ("general-purpose", "Bash", {"command": "rm lab/guard.py"}, False),
+        ("general-purpose", "Bash", {"command": "echo x >> lab/cli.py"}, False),
+        ("general-purpose", "Bash", {"command": "sed -i '' s/a/b/ agents/a/spec.yaml"}, False),
+        ("general-purpose", "Bash", {"command": "mv .claude/settings.json /tmp/x"}, False),
+        ("builder", "Bash", {"command": "cp x paper/swarm/decisions.jsonl"}, False),
+        ("general-purpose", "Bash", {"command": "ls lab && cat lab/guard.py"}, True),
+        ("general-purpose", "Bash", {"command": "cp notes.md docs/notes.md"}, True),
+    ],
+)
+def test_guard_review_cases(role, tool, tool_input, allowed):
+    assert (call(role, tool, **tool_input) is None) == allowed, call(role, tool, **tool_input)
+
+
+def test_a_link_inside_the_lane_does_not_widen_it(tmp_path):
+    (tmp_path / "agents" / "a" / "tools").mkdir(parents=True)
+    (tmp_path / "agents" / "a" / "evals").mkdir()
+    (tmp_path / "agents" / "a" / "tools" / "up").symlink_to(tmp_path / "agents" / "a")
+    event = {
+        "agent_type": "builder",
+        "tool_name": "Read",
+        "tool_input": {"file_path": str(tmp_path / "agents" / "a" / "tools" / "up" / "evals" / "run.py")},
+    }
+    assert "hidden" in guard.decide(event, str(tmp_path))
+    event |= {
+        "tool_name": "Write",
+        "tool_input": {"file_path": str(tmp_path / "agents/a/tools/up/spec.yaml")},
+    }
+    assert guard.decide(event, str(tmp_path)) is not None  # the link resolves to the agent folder, not tools/

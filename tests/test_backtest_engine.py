@@ -145,3 +145,34 @@ def test_baseline_default_output_location(research_store, tmp_path):
     code = lab(tmp_path, "backtest", "--data-dir", str(research_store.root), "baseline")
     assert code == EXIT_OK
     assert (tmp_path / "docs" / "research" / "results" / "baseline-backtest.md").exists()
+
+
+def test_resizing_is_not_a_trade_and_a_funding_series_that_lines_up_with_nothing_is_refused():
+    bars = random_bars(200)
+    wobble = pd.Series(
+        [1.0, 0.99] * 100
+    )  # a 1% resize every bar: 199 position changes, one real trade (the entry)
+    assert engine.backtest(bars, wobble, engine.Costs(0, 0)).trades == 1
+    flips = pd.Series(([1.0] * 10 + [0.0] * 10) * 10)
+    assert engine.backtest(bars, flips, engine.Costs(0, 0)).trades == 20  # ten entries and ten exits
+    keyed_by_time = pd.Series(0.001, index=pd.DatetimeIndex(bars[EVENT_TIME]))
+    with pytest.raises(DataError, match="funding is indexed differently"):
+        engine.backtest(bars, flips, engine.Costs(0, 0), funding=keyed_by_time)
+    aligned = pd.Series(0.001, index=bars.index)
+    assert (
+        engine.backtest(bars, flips, engine.Costs(0, 0), funding=aligned).returns.sum()
+        < engine.backtest(bars, flips, engine.Costs(0, 0)).returns.sum()
+    )
+
+
+def test_a_sparse_look_ahead_is_caught_by_the_many_cuts():
+    bars = random_bars(4000)
+
+    def peeks(frame):
+        close = frame["close"].reset_index(drop=True)
+        ahead = close.shift(-3) / close - 1.0  # NaN at the end of a truncated series
+        return pd.Series(np.where(ahead.fillna(0.0) > 0.03, 1.0, 0.0))  # fires on a few percent of bars
+
+    assert (random_bars(4000)["close"].pct_change(3).shift(-3) > 0.03).mean() < 0.2
+    with pytest.raises(LookAheadError):
+        engine.assert_causal(peeks, bars)

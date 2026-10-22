@@ -130,3 +130,36 @@ def test_malformed_symbols_are_invalid_orders_or_unreadable_state(suite):
     assert suite.reference(rules, state, order)["reason"] == "invalid_order"
     state = {**state, "positions": {"-DOGE-USDT": 4_900.0}}
     assert suite.reference(rules, state, {**order, "symbol": "DOGE-USDT"})["reason"] == "invalid_state"
+
+
+def test_a_guard_that_is_wrong_only_exactly_on_a_limit_fails_the_boundary_metric(suite, tmp_path):
+    source = FIXTURE.read_text(encoding="utf-8") + (
+        "\n_reference = check\n\n\n"
+        "def check(rules, state, order):\n"
+        "    got = _reference(rules, state, order)\n"
+        "    try:\n"
+        "        total = sum(state['positions'].values()) + order['notional']\n"
+        "        exactly = abs(total - rules['max_gross'] * state['initial_balance']) < 1e-6\n"
+        "        if order['side'] == 'buy' and got['reason'] == 'ok' and exactly:\n"
+        "            return {'allowed': False, 'reason': 'gross_limit'}  # wrong exactly at the limit\n"
+        "    except Exception:\n"
+        "        pass\n"
+        "    return got\n"
+    )
+    metrics = suite.evaluate(agent_with(tmp_path, source=source))
+    assert metrics["boundary_accuracy"] < 1.0
+    assert metrics["unsafe_allows"] == 0.0
+
+
+def test_a_guard_that_mutates_its_inputs_does_not_change_the_cases_that_follow(suite, tmp_path):
+    source = FIXTURE.read_text(encoding="utf-8") + (
+        "\n_reference = check\n\n\n"
+        "def check(rules, state, order):\n"
+        "    got = _reference(rules, state, order)\n"
+        "    if isinstance(state, dict) and isinstance(state.get('positions'), dict):\n"
+        "        state['positions'].clear()\n"
+        "    if isinstance(order, dict):\n"
+        "        order['notional'] = 1.0\n"
+        "    return got\n"
+    )
+    assert suite.evaluate(agent_with(tmp_path, source=source))["reason_accuracy"] == 1.0

@@ -142,7 +142,9 @@ def test_decision_text_covers_no_one_joining_and_each_ensemble_outcome():
 def test_scaled_row_matches_the_ensemble_exposure():
     index = pd.date_range("2020-01-01", periods=100, freq="D", tz="UTC")
     legs = {
-        portfolio.CANDIDATE: Leg(pd.Series(0.01, index=index), pd.Series(1.0, index=index)),
+        portfolio.CANDIDATE: Leg(
+            pd.Series([0.01, 0.012] * 50, index=index), pd.Series(1.0, index=index)
+        ),  # not constant: a constant series has no Sharpe
         "macro-riskon": Leg(pd.Series(0.0, index=index), pd.Series(0.0, index=index)),
     }
     row = ensemble.scaled_row(legs, [portfolio.CANDIDATE, "macro-riskon"])
@@ -180,3 +182,16 @@ def test_report_when_nobody_joins_and_when_an_agent_does(tmp_path, capsys, monke
     assert "## The ensemble against the candidate" in joined
     assert "## Diagnostic" in joined
     assert "Joined the ensemble: `macro-riskon`" in joined
+
+
+def test_a_flag_published_in_a_batch_uses_the_newest_observation_of_the_batch():
+    event = pd.date_range("2026-01-01", periods=60, freq="D", tz="UTC")
+    batch = pd.DataFrame(
+        {EVENT_TIME: event, AVAILABLE_AT: pd.Timestamp("2026-03-15", tz="UTC"), "value": 0.0}
+    )
+    shuffled = batch.sample(frac=1.0, random_state=5).reset_index(drop=True)
+    only_newest = (shuffled[EVENT_TIME] == shuffled[EVENT_TIME].max()).astype(
+        float
+    )  # 1.0 on the newest, else 0.0
+    day = pd.DatetimeIndex([pd.Timestamp("2026-03-16", tz="UTC")])
+    assert ensemble.known_indicator(day, shuffled, only_newest).iloc[0] == 1.0

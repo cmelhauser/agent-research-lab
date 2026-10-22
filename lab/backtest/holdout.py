@@ -59,7 +59,7 @@ def acceptance_checks(root: Path, spec: AgentSpec, store: Store | None = None) -
     family: dict = {}
 
     def reviewed() -> tuple[bool, str]:
-        latest = reviewed_candidate(spec.name, state)
+        latest = reviewed_candidate(spec.name, state, spec.path)
         return True, f"trial {latest['trial']} passed and was reviewed at {latest['git_sha']}"
 
     def unused() -> tuple[bool, str]:
@@ -141,7 +141,7 @@ def run_holdout(root: Path, spec: AgentSpec, store: Store | None = None) -> dict
     state = ledger.state()
     if state.holdouts:
         raise LabError(f"{spec.name}: the holdout was already run")
-    candidate = lineage.Trial(spec.name, reviewed_candidate(spec.name, state)["git_sha"])
+    candidate = lineage.Trial(spec.name, reviewed_candidate(spec.name, state, spec.path)["git_sha"])
     family = overfit.family_check(root, candidate, dev.training_bars("4h", store), Costs(), VALIDATION_START)
     metrics, pooled = _score_out_of_sample(root, candidate, family, store)
     verdict = certify(pooled, metrics)

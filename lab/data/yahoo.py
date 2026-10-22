@@ -28,8 +28,23 @@ def dividends_on(day: pd.Series, result: dict) -> list[float]:
     paid = pd.Series(0.0, index=day)
     events = (result.get("events") or {}).get("dividends", {})
     for stamp, item in events.items():
-        paid[pd.Timestamp(int(stamp), unit="s", tz="UTC").normalize()] += float(item["amount"])
+        ex_date = pd.Timestamp(int(stamp), unit="s", tz="UTC").normalize()
+        if ex_date in paid.index:  # an event dated past the last bar is picked up by a later fetch
+            paid[ex_date] += float(item["amount"])
     return paid.to_numpy().tolist()
+
+
+def total_return(frame: pd.DataFrame) -> pd.Series:
+    """A total-return price level (dividends reinvested) built from raw closes and dividends, by event time.
+
+    Yahoo's `adjclose` is rescaled backwards by every later dividend, and the store keeps the first value it
+    saw for each day, so a stored `adjclose` mixes bases and loses dividends that arrive after the first
+    fetch. Raw closes and cash dividends are final once printed, so the level is built from them.
+    """
+    ordered = frame.sort_values(EVENT_TIME).reset_index(drop=True)
+    close, dividend = ordered["close"].astype(float), ordered["dividend"].astype(float)
+    growth = ((close + dividend) / close.shift(1)).fillna(1.0)
+    return pd.Series(close.iloc[0] * growth.cumprod().to_numpy(), index=pd.DatetimeIndex(ordered[EVENT_TIME]))
 
 
 def yahoo_daily(client: HttpClient, symbol: str, now: datetime | None = None) -> pd.DataFrame:
@@ -37,7 +52,8 @@ def yahoo_daily(client: HttpClient, symbol: str, now: datetime | None = None) ->
 
     An explicit period is used because `range=max` quietly returns monthly bars for long histories.
     """
-    until = int((now or datetime.now(UTC)).timestamp()) + DAY_SECONDS
+    moment = now or datetime.now(UTC)
+    until = int(moment.timestamp()) + DAY_SECONDS
     body = client.get_json(
         f"{CHART_API}/{symbol}",
         {"period1": FIRST_DAY, "period2": until, "interval": "1d", "events": "div"},
@@ -62,4 +78,7 @@ def yahoo_daily(client: HttpClient, symbol: str, now: datetime | None = None) ->
             "dividend": dividends_on(day, result),
         }
     )
-    return frame.dropna(subset=["close", "adjclose"]).reset_index(drop=True)
+    closed = frame[
+        frame[AVAILABLE_AT] <= pd.Timestamp(moment)
+    ]  # today's bar is still open: it is not a close yet
+    return closed.dropna(subset=["close", "adjclose"]).reset_index(drop=True)

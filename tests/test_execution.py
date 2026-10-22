@@ -12,14 +12,14 @@ from lab.execution.broker import Balances, BrokerFill, DryRunBroker, OrderReques
 from lab.paper import pilot, runner
 
 NOW = datetime(2026, 10, 21, 10, 20, tzinfo=UTC)
-PRICES = {"BTC-USD": 100.0, "ETH-USD": 10.0}
+PRICES = {"BTC-USD": 100.0, "ETH-USD": 10.0, "SOL-USD": 50.0}
 
 
 class FakeBroker:
     """An exchange in memory: balances, a fill list, and every request it was sent."""
 
     def __init__(self, cash=250.0, qty=None, accept=True):
-        self.cash, self.qty, self.accept = cash, qty or {"BTC-USD": 0.0, "ETH-USD": 0.0}, accept
+        self.cash, self.qty, self.accept = cash, qty or dict.fromkeys(PRICES, 0.0), accept
         self.price, self.fill_list, self.requests, self.cancelled = dict(PRICES), [], [], 0
         self.since = None
 
@@ -97,11 +97,13 @@ def test_sync_records_new_fills_once_and_rejects_one_that_does_not_fit(tmp_path)
 
 def test_mismatch_names_the_cash_or_coin_that_disagrees():
     events = [deposit(250.0), fill(qty=1.0, price=100.0)]
-    ok = Balances(150.0, {"BTC-USD": 1.0, "ETH-USD": 0.0})
+    ok = Balances(150.0, {"BTC-USD": 1.0, "ETH-USD": 0.0, "SOL-USD": 0.0})
     assert executor.mismatch(events, ok, PRICES) is None
     assert "cash" in executor.mismatch(events, Balances(100.0, ok.qty), PRICES)
     assert "BTC-USD" in executor.mismatch(events, Balances(150.0, {"BTC-USD": 0.5}), PRICES)
-    assert "ETH-USD" in executor.mismatch(events, Balances(150.0, {"BTC-USD": 1.0, "ETH-USD": 3.0}), PRICES)
+    assert "ETH-USD" in executor.mismatch(
+        events, Balances(150.0, {"BTC-USD": 1.0, "ETH-USD": 3.0, "SOL-USD": 0.0}), PRICES
+    )
 
 
 @pytest.mark.parametrize(
@@ -180,7 +182,7 @@ def test_a_rejected_order_does_not_use_up_the_allowance_and_other_blocks_are_log
 
 def holding(tmp_path):
     """The log and the exchange agree on 2 BTC bought at 100 with 50 left in cash."""
-    broker = world(tmp_path, cash=50.0, qty={"BTC-USD": 2.0, "ETH-USD": 0.0})
+    broker = world(tmp_path, cash=50.0, qty={"BTC-USD": 2.0, "ETH-USD": 0.0, "SOL-USD": 0.0})
     broker.fill_list = [BrokerFill("f1", "2026-10-02T00:00:00+00:00", "BTC-USD", "buy", 2.0, 100.0, 0.0)]
     return broker
 
@@ -354,7 +356,7 @@ def test_an_exchange_error_on_one_order_leaves_the_others_going_and_is_not_blind
 def test_the_tracking_stop_goes_flat_when_the_pilot_drifts_from_the_model(tmp_path):
     days = [100.0 * 1.01**i for i in range(31)]
     rising = closes_table(days, [10.0] * 31)
-    broker = world(tmp_path, cash=0.0, qty={"BTC-USD": 2.5, "ETH-USD": 0.0})
+    broker = world(tmp_path, cash=0.0, qty={"BTC-USD": 2.5, "ETH-USD": 0.0, "SOL-USD": 0.0})
     broker.price["BTC-USD"] = days[-1]
     broker.fill_list = [BrokerFill("f1", "2026-10-01T01:00:00+00:00", "BTC-USD", "buy", 2.5, 100.0, 0.0)]
     flat_model = [decision(f"2026-10-{d:02d}", btc=0.0, eth=0.0, scale=1.0) for d in range(2, 22)]

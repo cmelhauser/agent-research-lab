@@ -13,7 +13,7 @@ import pandas as pd
 from lab.backtest.engine import Costs
 from lab.data.cli import make_client, now, store_for
 from lab.errors import DataError, LabError
-from lab.execution import alpaca, executor
+from lab.execution import alpaca, etf_sleeve, executor
 from lab.execution.alpaca import Alpaca
 from lab.execution.binance_us import BinanceUS, Credentials
 from lab.execution.broker import Broker, DryRunBroker
@@ -359,6 +359,26 @@ def cmd_ping_alpaca(root: Path, args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def cmd_etf_orders(root: Path, args: argparse.Namespace) -> int:
+    """The ETF sleeves' paper order sheet on Alpaca; with `--send`, small paper orders (paper host only)."""
+    source = resolve_env(root, args, alpaca.KEY_ENV, alpaca.SECRET_ENV) or os.environ
+    key, secret = source.get(alpaca.KEY_ENV), source.get(alpaca.SECRET_ENV)
+    if not key or not secret:
+        raise LabError(
+            f"set {alpaca.KEY_ENV} and {alpaca.SECRET_ENV}, or pass --env-file on your own machine"
+        )
+    paper = Alpaca(Credentials(key, secret), trading=args.send)
+    require_account(paper.account_summary(), args.expect_account)
+    today = f"{pd.Timestamp(now()).tz_convert('UTC'):%Y-%m-%d}"
+    records = etf_sleeve.rebalance(root, paper, today, args.send)
+    print(f"ETF sleeves on the Alpaca paper account ({'SENDING' if args.send else 'sheet only'}):")
+    for r in records:
+        sent = f" -> {r['message']}" if r["sent"] else ""
+        print(f"  {r['side']:4} {r['symbol']:5} ${r['notional']:,.2f}  ({r['client_id']}){sent}")
+    print("" if records else "  no orders: the account is inside the band")
+    return EXIT_OK
+
+
 def cmd_sync(root: Path, _args: argparse.Namespace) -> int:
     """Phase 1 (read-only): record the exchange's new fills in the pilot log and check the balances."""
     broker = build_broker(trading=False)
@@ -423,6 +443,16 @@ def cmd_watch(root: Path, args: argparse.Namespace) -> int:
         return EXIT_OK
     print(watch_text(frame, pd.Timestamp(now())))
     return EXIT_OK
+
+
+def add_alpaca_arguments(parser: argparse.ArgumentParser) -> None:
+    """The options every Alpaca command takes: where the key is, and which paper account it must belong to."""
+    parser.add_argument("--env-file", help="a dotenv file holding the Alpaca key and secret")
+    parser.add_argument("--key-name", help=f"the variable holding the key (default {alpaca.KEY_ENV})")
+    parser.add_argument(
+        "--secret-name", help=f"the variable holding the secret (default {alpaca.SECRET_ENV})"
+    )
+    parser.add_argument("--expect-account", help="refuse a key that belongs to any other paper account")
 
 
 def register(sub: argparse._SubParsersAction) -> None:
@@ -491,13 +521,14 @@ def register(sub: argparse._SubParsersAction) -> None:
     )
     ping_alpaca = cmds.add_parser("ping-alpaca", help="try the read-only Alpaca paper connection")
     ping_alpaca.set_defaults(func=cmd_ping_alpaca)
-    ping_alpaca.add_argument("--env-file", help="a dotenv file holding the key and the secret")
-    ping_alpaca.add_argument(
-        "--expect-account", help="refuse to go on unless the key belongs to this paper account number"
+    add_alpaca_arguments(ping_alpaca)
+    etf_orders = cmds.add_parser(
+        "etf-orders", help="the ETF sleeves' order sheet on the Alpaca paper account"
     )
-    ping_alpaca.add_argument("--key-name", help=f"the variable holding the key (default {alpaca.KEY_ENV})")
-    ping_alpaca.add_argument(
-        "--secret-name", help=f"the variable holding the secret (default {alpaca.SECRET_ENV})"
+    etf_orders.set_defaults(func=cmd_etf_orders)
+    add_alpaca_arguments(etf_orders)
+    etf_orders.add_argument(
+        "--send", action="store_true", help="place the paper orders (market must be open)"
     )
     sync = cmds.add_parser("sync", help="phase 1, read-only: record the exchange's fills and check balances")
     sync.set_defaults(func=cmd_sync)

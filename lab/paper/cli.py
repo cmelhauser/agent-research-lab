@@ -322,6 +322,15 @@ def cmd_ping(root: Path, args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def require_account(account: dict, expected: str | None) -> None:
+    """Refuse a key that belongs to a different paper account than the one the owner named."""
+    if expected and account["number"] != expected:
+        raise LabError(
+            f"the key belongs to account ending {account['number'][-4:] or 'unknown'}, not the one you "
+            f"expect (ending {expected[-4:]}): use the key of the expected paper account"
+        )
+
+
 def cmd_ping_alpaca(root: Path, args: argparse.Namespace) -> int:
     """Try the read-only Alpaca paper connection: account, market clock, positions and the sleeves' quotes."""
     source = resolve_env(root, args, alpaca.KEY_ENV, alpaca.SECRET_ENV) or os.environ
@@ -333,6 +342,7 @@ def cmd_ping_alpaca(root: Path, args: argparse.Namespace) -> int:
         )
     paper = Alpaca(Credentials(key, secret))
     account = paper.account_summary()
+    require_account(account, args.expect_account)
     print(
         f"paper account {account['status']}: equity {account['equity']:,.2f}, cash {account['cash']:,.2f}, "
         f"buying power {account['buying_power']:,.2f}; trading blocked: {account['blocked']}"
@@ -482,6 +492,9 @@ def register(sub: argparse._SubParsersAction) -> None:
     ping_alpaca = cmds.add_parser("ping-alpaca", help="try the read-only Alpaca paper connection")
     ping_alpaca.set_defaults(func=cmd_ping_alpaca)
     ping_alpaca.add_argument("--env-file", help="a dotenv file holding the key and the secret")
+    ping_alpaca.add_argument(
+        "--expect-account", help="refuse to go on unless the key belongs to this paper account number"
+    )
     ping_alpaca.add_argument("--key-name", help=f"the variable holding the key (default {alpaca.KEY_ENV})")
     ping_alpaca.add_argument(
         "--secret-name", help=f"the variable holding the secret (default {alpaca.SECRET_ENV})"

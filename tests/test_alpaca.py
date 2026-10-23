@@ -17,6 +17,7 @@ from lab.paper import cli
 
 KEY, SECRET = "pk-123456", "ps-abcdef"
 ACCOUNT = {
+    "account_number": "PA0TEST1234",
     "status": "ACTIVE",
     "equity": "250.5",
     "cash": "250.5",
@@ -90,6 +91,7 @@ def test_a_request_carries_the_keys_in_headers_only_and_goes_to_the_paper_host()
 def test_the_account_summary_reads_the_fields_and_flags_a_block():
     broker, _ = adapter({("GET", "/v2/account"): ACCOUNT})
     assert broker.account_summary() == {
+        "number": "PA0TEST1234",
         "status": "ACTIVE",
         "equity": 250.5,
         "cash": 250.5,
@@ -255,3 +257,15 @@ def test_the_request_asks_for_json_and_has_no_stray_question_mark():
 def test_the_order_status_is_the_message_when_alpaca_gives_one():
     broker, _ = adapter({("POST", "/v2/orders"): {"id": "o1", "status": "pending_new"}}, trading=True)
     assert broker.place_order("SPY", "buy", 10.0, "c1").message == "pending_new"
+
+
+def test_ping_alpaca_refuses_a_key_from_another_paper_account(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv(alpaca.KEY_ENV, "env-key")
+    monkeypatch.setenv(alpaca.SECRET_ENV, "env-secret")
+    fake_alpaca(monkeypatch)
+    assert lab(tmp_path, "paper", "ping-alpaca", "--expect-account", "PA0OTHER9999") == 2
+    err = capsys.readouterr().err
+    assert "ending 1234, not the one you expect (ending 9999)" in err
+    assert "PA0TEST1234" not in err
+    assert lab(tmp_path, "paper", "ping-alpaca", "--expect-account", "PA0TEST1234") == 0
+    assert "paper account ACTIVE" in capsys.readouterr().out

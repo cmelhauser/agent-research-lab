@@ -18,7 +18,7 @@ from lab.execution.alpaca import Alpaca
 from lab.execution.binance_us import BinanceUS, Credentials
 from lab.execution.broker import Broker, DryRunBroker
 from lab.exit_codes import EXIT_NOT_PASSED, EXIT_OK
-from lab.paper import challenge, dollar, etf, pilot, report, runner, shadow, sol, swarm
+from lab.paper import challenge, dollar, etf, pilot, report, runner, shadow, shortfall, sol, swarm
 from lab.research.strc import STRC_DATASET, watch_text
 
 EXIT_WAITING = EXIT_NOT_PASSED  # the run could not decide (a data error); benign waits exit 0
@@ -235,6 +235,20 @@ def cmd_pilot(root: Path, args: argparse.Namespace) -> int:
         )
     )
     return EXIT_OK
+
+
+def cmd_shortfall(root: Path, args: argparse.Namespace) -> int:
+    """Print the pilot's shortfall against the paper model, from its own logs (no network)."""
+    events = pilot.events_of(root)
+    if not events:
+        raise LabError("the pilot has no events yet: record the deposit with `lab paper fill --deposit USD`")
+    store = store_for(root, args)
+    closes = pilot.daily_closes({p: store.read(d) for p, d in pilot.PRODUCTS.items()})
+    decisions = pilot.with_sleeves(root, runner.read_log(runner.folder(root, swarm.RULE), "decisions.jsonl"))
+    gap = pilot.tracking_gap(events, closes, decisions)
+    found = shortfall.shortfall(events, executor.executions(root), gap)
+    print(shortfall.shortfall_text(found))
+    return EXIT_NOT_PASSED if found.over_limit else EXIT_OK
 
 
 def cmd_alerts(root: Path, args: argparse.Namespace) -> int:
@@ -457,6 +471,11 @@ def register(sub: argparse._SubParsersAction) -> None:
     for name, func, help_text in (
         ("orders", cmd_orders, "the pilot's order sheet: what to place by hand today (no orders are sent)"),
         ("pilot", cmd_pilot, "the own-capital pilot account: equity, drawdown, tracking and realised cost"),
+        (
+            "shortfall",
+            cmd_shortfall,
+            "the pilot's cost, missed orders and tracking gap against the paper model",
+        ),
         ("alerts", cmd_alerts, "the pilot's stop rules; exit 1 when one says go flat"),
     ):
         p = cmds.add_parser(name, help=help_text)

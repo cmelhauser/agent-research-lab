@@ -42,6 +42,7 @@ from lab.research.improve import improvements_report
 from lab.research.longhistory import longhistory_report
 from lab.research.memory import memory_report
 from lab.research.moments import moments_report
+from lab.research.multiple_testing import romano_wolf_report
 from lab.research.onchain_report import onchain_confirm_report, onchain_report
 from lab.research.p6 import p6_report
 from lab.research.p8 import p8_report
@@ -246,6 +247,7 @@ REPORTS: dict[str, Callable[[Store, argparse.Namespace], str]] = {
     "analog": analog_report,
     "split-account": split_account_report,
     "swarm-long": swarm_long_report,
+    "romano-wolf": romano_wolf_report,
     "cfd-sleeve": cfd_sleeve_report,
     "hypothetical": hypothetical_report,
     "prop": prop_report,
@@ -292,6 +294,7 @@ NAMES = {
     "analog": "analog-study",
     "split-account": "split-account",
     "swarm-long": "swarm-long",
+    "romano-wolf": "romano-wolf",
     "cfd-sleeve": "cfd-sleeve",
     "hypothetical": "hypothetical-ensemble",
     "prop": "prop-simulator",
@@ -377,6 +380,7 @@ def register(sub: argparse._SubParsersAction) -> None:
             "pre-registered: XRP and SOL trend agents, a four-coin basket and a breadth filter",
         ),
         ("swarm-long", "pre-registered check: the swarm through the simulator on a longer history"),
+        ("romano-wolf", "descriptive: which pool agents survive a family-wise correction"),
         ("cfd-sleeve", "pre-registered: a trend sleeve on index and commodity CFD proxies for the prop lane"),
         ("split-account", "descriptive: a 60/20/10/10 BTC/ETH/XRP/SOL split through the prop simulator"),
         ("hypothetical", "descriptive: the four paper accounts held together, 25%% each"),

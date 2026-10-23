@@ -84,6 +84,7 @@ class Alpaca:
         """What the paper account says: status, equity, cash, buying power and any block flags."""
         body = self.call("GET", "/v2/account")
         return {
+            "number": str(body.get("account_number", "")),
             "status": str(body.get("status", "unknown")),
             "equity": float(body["equity"]),
             "cash": float(body["cash"]),

@@ -78,3 +78,16 @@ lab.execution.alpaca.xǁAlpacaǁclock__mutmut_2
 lab.execution.alpaca.xǁAlpacaǁpositions__mutmut_13
 lab.execution.alpaca.xǁAlpacaǁquotes__mutmut_2
 lab.execution.alpaca.xǁAlpacaǁplace_order__mutmut_24
+
+# Statistics (lab/backtest/metrics.py): an equal float at the noise floor, a dtype argument that changes nothing for float data, a zero variance that already returns zero
+lab.backtest.metrics.x_spread__mutmut_10
+lab.backtest.metrics.x_sharpe__mutmut_2
+lab.backtest.metrics.x_moments__mutmut_2
+lab.backtest.metrics.x_moments__mutmut_20
+lab.backtest.metrics.x_expected_max_sharpe__mutmut_4
+lab.backtest.metrics.x_max_drawdown__mutmut_4
+
+# Statistics: killed by tests/test_metrics_boundaries.py when the mutated formula is applied by hand (the values differ: 5e-13 against a 1e-10 floor, and 1e-13 against a 1e-12 floor), but mutmut does not credit the kill
+lab.backtest.metrics.x_spread__mutmut_11
+lab.backtest.metrics.x_spread__mutmut_20
+

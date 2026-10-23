@@ -89,6 +89,19 @@ Prop transfers only crypto. The CFD-proxy sleeve failed, so no index or commodit
 | C6 | New return sources, one at a time: idle-cash yield, a stricter cost model with real fills, then uncorrelated sleeves on prop-tradable instruments other than index and commodity CFDs (for example other crypto-native carry or basis, only where a US venue allows it) | stop adding more correlated crypto agents |
 | C7 | Operational drills each month: kill switch, exchange outage, stale decision, torn log | the first time they run must not be a real one |
 
+### 2.4 Status, 2026-10-23
+
+| step | state |
+|---|---|
+| A5 Alpaca paper | adapter, `ping-alpaca`, `etf-orders` built and merged or in review (#86, #90, #91); keys verified against the named paper account with $250; first paper orders wait for market hours |
+| A4 shortfall report | built (`lab paper shortfall`, #93); idle-cash yield researched: nothing verified on Binance.US, about $5 a year at $250 (#95) |
+| B0 firm terms | HyroTrader's own pages answer US eligibility (allowed), bots (allowed on your own strategy) and the refundable deposit (#92); refund conditions, reset hour, payout cap and the hourly-flatten question still need the firm in writing |
+| C1 mutation testing | money path done (#83); `metrics.py` done (#94); `prop.py` run in progress |
+| C2 property tests | first seven laws (#96) |
+| C3 holdout rule v2, Romano-Wolf | rule pre-registered; Romano-Wolf over the pool: 0 of 25 agents beat the equal mix (#97) |
+| C4 forward evidence | `gate-forward` reports 0 forward days (the Binance archive for October is published in early November); nothing to decide before 120 days |
+| C6 new return sources | designed, nothing run (#98); the CFD-proxy sleeve already failed (#88) |
+
 ## 3. Kill criteria and risks
 
 * Stop and review if: the pilot's drawdown reaches 20%; tracking gap above 2 points for 28 days; a reconciliation mismatch that cannot be explained; a stop rule trips and the executor does not flatten; any key exposure.

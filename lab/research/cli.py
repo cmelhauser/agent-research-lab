@@ -22,6 +22,7 @@ from lab.research.band import band_report
 from lab.research.band import cmd_holdout as cmd_band_holdout
 from lab.research.banking import banking_report
 from lab.research.basket import basket_report
+from lab.research.cfd_sleeve import cfd_sleeve_report
 from lab.research.classical import classical_report, cmd_holdout
 from lab.research.complement_forward import complement_forward_report
 from lab.research.derivs_report import derivs_confirm_report, derivs_report
@@ -245,6 +246,7 @@ REPORTS: dict[str, Callable[[Store, argparse.Namespace], str]] = {
     "analog": analog_report,
     "split-account": split_account_report,
     "swarm-long": swarm_long_report,
+    "cfd-sleeve": cfd_sleeve_report,
     "hypothetical": hypothetical_report,
     "prop": prop_report,
     "prop-layers": prop_layers_report,
@@ -290,6 +292,7 @@ NAMES = {
     "analog": "analog-study",
     "split-account": "split-account",
     "swarm-long": "swarm-long",
+    "cfd-sleeve": "cfd-sleeve",
     "hypothetical": "hypothetical-ensemble",
     "prop": "prop-simulator",
     "prop-layers": "prop-layers-study",
@@ -374,6 +377,7 @@ def register(sub: argparse._SubParsersAction) -> None:
             "pre-registered: XRP and SOL trend agents, a four-coin basket and a breadth filter",
         ),
         ("swarm-long", "pre-registered check: the swarm through the simulator on a longer history"),
+        ("cfd-sleeve", "pre-registered: a trend sleeve on index and commodity CFD proxies for the prop lane"),
         ("split-account", "descriptive: a 60/20/10/10 BTC/ETH/XRP/SOL split through the prop simulator"),
         ("hypothetical", "descriptive: the four paper accounts held together, 25%% each"),
         ("prop", "pre-registered harness: every strategy through the prop-firm rule family"),

@@ -13,7 +13,7 @@ A testbed for training agents by iteration (the idea and inspiration come primar
 - `daily-bots-survey.md`, `diversifiers-notes.md`, `strc-notes.md`, `cash-and-profit-banking.md`: background for the paper accounts and the sleeves.
 - `preregistration-*.md`: every study's plan, committed before it ran; `holdout-records.jsonl` lists the spent holdouts.
 
-Read the relevant note before extending that area. `docs/research/errata.md` lists the defects the 2026-10-21 review found, which published numbers moved and what is still open; `docs/PLAN-improvements.md` ranks the process changes it suggests (mutation testing, property tests, a standing independent review).
+Read the relevant note before extending that area. `docs/research/errata.md` lists the defects the 2026-10-21 review found, which published numbers moved and what is still open; `docs/PLAN-swarm-profit.md` is the big-picture plan (three lanes: own capital, prop, research) with gates and dates; `docs/PLAN-improvements.md` ranks the process changes it suggests (mutation testing, property tests, a standing independent review).
 
 ## Commands
 

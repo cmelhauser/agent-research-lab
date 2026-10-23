@@ -91,3 +91,18 @@ lab.backtest.metrics.x_max_drawdown__mutmut_4
 lab.backtest.metrics.x_spread__mutmut_11
 lab.backtest.metrics.x_spread__mutmut_20
 
+# Prop simulator core (sizer, day, step, phase functions): numpy arguments or bounds that cannot change a result (a cap above 1 that the final minimum removes, a zero volatility that gives an infinite divisor, an error-state setting that only silences warnings, an all-NaN row that row_min already turns into NaN, a fill never worse than the low, a payout window that cannot yet hold tomorrow's breach) and the rejected P8 press boundary
+lab.research.prop.x_sizer_scale__mutmut_6
+lab.research.prop.x_sizer_scale__mutmut_14
+lab.research.prop.x_sizer_scale__mutmut_15
+lab.research.prop.x_sizer_scale__mutmut_16
+lab.research.prop.x_sizer_scale__mutmut_17
+lab.research.prop.x_sizer_scale__mutmut_29
+lab.research.prop.x_sizer_scale__mutmut_33
+lab.research.prop.x_sizer_scale__mutmut_42
+lab.research.prop.x_day_result__mutmut_11
+lab.research.prop.x_day_result__mutmut_17
+lab.research.prop.x_day_result__mutmut_55
+lab.research.prop.x_step__mutmut_33
+lab.research.prop.x_step__mutmut_72
+

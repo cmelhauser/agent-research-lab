@@ -13,7 +13,8 @@ import pandas as pd
 from lab.backtest.engine import Costs
 from lab.data.cli import make_client, now, store_for
 from lab.errors import DataError, LabError
-from lab.execution import executor
+from lab.execution import alpaca, executor
+from lab.execution.alpaca import Alpaca
 from lab.execution.binance_us import BinanceUS, Credentials
 from lab.execution.broker import Broker, DryRunBroker
 from lab.exit_codes import EXIT_NOT_PASSED, EXIT_OK
@@ -186,7 +187,7 @@ def pilot_view(root: Path, args: argparse.Namespace) -> PilotView:
     closes = pilot.daily_closes({p: store.read(d) for p, d in pilot.PRODUCTS.items()})
     prices = {p: runner.live_price(client, p) for p in pilot.PRODUCTS}
     status = pilot.status_of(events, closes, prices, pd.Timestamp(moment).tz_convert("UTC").normalize())
-    decisions = runner.read_log(runner.folder(root, swarm.RULE), "decisions.jsonl")
+    decisions = pilot.with_sleeves(root, runner.read_log(runner.folder(root, swarm.RULE), "decisions.jsonl"))
     return PilotView(events, closes, status, decisions, moment)
 
 
@@ -284,22 +285,27 @@ def build_broker(trading: bool, env: dict[str, str] | None = None) -> Broker:
     return BinanceUS(Credentials(key, secret), trading=trading)
 
 
+def resolve_env(root: Path, args: argparse.Namespace, key_env: str, secret_env: str) -> dict[str, str] | None:
+    """The key and secret from `--env-file` (under the names asked for), or None to use the environment."""
+    if not args.env_file:
+        return None
+    values = read_env_file(root / args.env_file)
+    key_name, secret_name = args.key_name or key_env, args.secret_name or secret_env
+    if not values.get(key_name) or not values.get(secret_name):
+        raise LabError(
+            f"{args.env_file} has no {key_name} and {secret_name} with values. Variable names it does "
+            f"have (names only, never values): {', '.join(sorted(values)) or 'none'}. Name yours with "
+            "--key-name and --secret-name."
+        )
+    return {key_env: values[key_name], secret_env: values[secret_name]}
+
+
 def cmd_ping(root: Path, args: argparse.Namespace) -> int:
     """Try the read-only connection: clock, account fields and public prices. Prints no secret or signature.
 
     Keys come from the environment, or from `--env-file` (the owner's own dotenv file).
     """
-    env = None
-    if args.env_file:
-        values = read_env_file(root / args.env_file)
-        key_name, secret_name = args.key_name or KEY_ENV, args.secret_name or SECRET_ENV
-        if not values.get(key_name) or not values.get(secret_name):
-            raise LabError(
-                f"{args.env_file} has no {key_name} and {secret_name} with values. Variable names it does "
-                f"have (names only, never values): {', '.join(sorted(values)) or 'none'}. Name yours with "
-                "--key-name and --secret-name."
-            )
-        env = {KEY_ENV: values[key_name], SECRET_ENV: values[secret_name]}
+    env = resolve_env(root, args, KEY_ENV, SECRET_ENV)
     exchange = build_broker(trading=False, env=env)
     skew = exchange.clock_skew_ms()
     print(f"exchange clock minus ours: {skew:+d} ms (signed requests are refused beyond 5000 ms)")
@@ -312,6 +318,33 @@ def cmd_ping(root: Path, args: argparse.Namespace) -> int:
     print(f"non-zero balances: {held}")
     prices = exchange.prices()
     print("public prices: " + ", ".join(f"{p} {v:,.2f}" for p, v in prices.items()))
+    print("read connection OK: no order was placed and none can be (the adapter is read-only)")
+    return EXIT_OK
+
+
+def cmd_ping_alpaca(root: Path, args: argparse.Namespace) -> int:
+    """Try the read-only Alpaca paper connection: account, market clock, positions and the sleeves' quotes."""
+    source = resolve_env(root, args, alpaca.KEY_ENV, alpaca.SECRET_ENV) or os.environ
+    key, secret = source.get(alpaca.KEY_ENV), source.get(alpaca.SECRET_ENV)
+    if not key or not secret:
+        raise LabError(
+            f"set {alpaca.KEY_ENV} and {alpaca.SECRET_ENV} from your secret store; the lab never reads keys "
+            "from files except through --env-file on your own machine"
+        )
+    paper = Alpaca(Credentials(key, secret))
+    account = paper.account_summary()
+    print(
+        f"paper account {account['status']}: equity {account['equity']:,.2f}, cash {account['cash']:,.2f}, "
+        f"buying power {account['buying_power']:,.2f}; trading blocked: {account['blocked']}"
+    )
+    market = paper.clock()
+    opens, closes = market["next_open"], market["next_close"]
+    print(f"market open: {market['is_open']}; next open {opens}, next close {closes}")
+    held = paper.positions()
+    print("positions: " + (", ".join(f"{s} {p['qty']:,.6g}" for s, p in sorted(held.items())) or "none"))
+    for symbol, (bid, ask) in paper.quotes(alpaca.SLEEVE_TICKERS).items():
+        spread = f"{1e4 * (ask - bid) / ((ask + bid) / 2):.1f} bps" if bid > 0 and ask > 0 else "no quote"
+        print(f"  {symbol}: bid {bid:,.2f}, ask {ask:,.2f}, spread {spread}")
     print("read connection OK: no order was placed and none can be (the adapter is read-only)")
     return EXIT_OK
 
@@ -335,7 +368,7 @@ def cmd_execute(root: Path, args: argparse.Namespace) -> int:
         raise LabError(f"--live also needs {LIVE_ENV}=1 in the environment (a second, deliberate switch)")
     exchange = build_broker(trading=live)
     store = store_for(root, args)
-    decisions = runner.read_log(runner.folder(root, swarm.RULE), "decisions.jsonl")
+    decisions = pilot.with_sleeves(root, runner.read_log(runner.folder(root, swarm.RULE), "decisions.jsonl"))
     if not decisions:
         raise LabError("no swarm decision yet: run `lab paper run --account all` first")
     closes = pilot.daily_closes({p: store.read(d) for p, d in pilot.PRODUCTS.items()})
@@ -445,6 +478,13 @@ def register(sub: argparse._SubParsersAction) -> None:
     ping.add_argument("--key-name", help=f"the variable holding the key in that file (default {KEY_ENV})")
     ping.add_argument(
         "--secret-name", help=f"the variable holding the secret in that file (default {SECRET_ENV})"
+    )
+    ping_alpaca = cmds.add_parser("ping-alpaca", help="try the read-only Alpaca paper connection")
+    ping_alpaca.set_defaults(func=cmd_ping_alpaca)
+    ping_alpaca.add_argument("--env-file", help="a dotenv file holding the key and the secret")
+    ping_alpaca.add_argument("--key-name", help=f"the variable holding the key (default {alpaca.KEY_ENV})")
+    ping_alpaca.add_argument(
+        "--secret-name", help=f"the variable holding the secret (default {alpaca.SECRET_ENV})"
     )
     sync = cmds.add_parser("sync", help="phase 1, read-only: record the exchange's fills and check balances")
     sync.set_defaults(func=cmd_sync)

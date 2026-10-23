@@ -88,7 +88,7 @@ def test_balances_are_a_signed_account_read_and_missing_cash_is_zero():
     broker, exchange = adapter({("GET", "/api/v3/account"): account})
     held = broker.balances()
     assert held.cash == 0.0
-    assert held.qty == {"BTC-USD": 1.0, "ETH-USD": 0.0}
+    assert held.qty == {"BTC-USD": 1.0, "ETH-USD": 0.0, "SOL-USD": 0.0}
     (method, path, query, _h, _u) = exchange.requests[0]
     assert (method, path) == ("GET", "/api/v3/account")
     assert "signature" in query
@@ -129,24 +129,34 @@ def test_the_account_summary_adds_free_and_locked_and_lists_small_balances_in_or
 
 def test_prices_are_one_public_ticker_call_per_pair():
     broker, exchange = adapter(
-        {("GET", "/api/v3/ticker/price"): lambda q: {"price": "7" if "BTC" in q["symbol"] else "3"}}
+        {
+            ("GET", "/api/v3/ticker/price"): lambda q: {
+                "price": {"BTCUSDC": "7", "ETHUSDC": "3", "SOLUSDC": "5"}[q["symbol"]]
+            }
+        }
     )
-    assert broker.prices() == {"BTC-USD": 7.0, "ETH-USD": 3.0}
-    assert [r[2] for r in exchange.requests] == [{"symbol": "BTCUSDC"}, {"symbol": "ETHUSDC"}]
+    assert broker.prices() == {"BTC-USD": 7.0, "ETH-USD": 3.0, "SOL-USD": 5.0}
+    assert [r[2] for r in exchange.requests] == [
+        {"symbol": "BTCUSDC"},
+        {"symbol": "ETHUSDC"},
+        {"symbol": "SOLUSDC"},
+    ]
 
 
 def test_fills_carry_their_product_side_and_order_id():
     mine = {
         "BTCUSDC": [{**trade(1, NOW_MS - 1000), "orderId": 77}],
         "ETHUSDC": [trade(2, NOW_MS - 500, buyer=False)],
+        "SOLUSDC": [trade(3, NOW_MS - 250)],
     }
     broker, exchange = adapter({("GET", "/api/v3/myTrades"): lambda q: mine[q["symbol"]]})
     got = broker.fills(None)
     assert [(f.product, f.side, f.order_id) for f in got] == [
         ("BTC-USD", "buy", "77"),
         ("ETH-USD", "sell", ""),
+        ("SOL-USD", "buy", ""),
     ]
-    assert [r[0] for r in exchange.requests] == ["GET", "GET"]
+    assert [r[0] for r in exchange.requests] == ["GET", "GET", "GET"]
 
 
 def test_trade_fill_books_the_fee_asset_in_the_logs_terms():
@@ -268,13 +278,16 @@ def test_the_read_only_adapter_says_how_to_go_live():
 
 def test_cancel_all_adds_up_every_pairs_orders_with_one_delete_per_pair():
     def cancels(query):
-        return [{"orderId": 1}, {"orderId": 2}] if query["symbol"] == "BTCUSDC" else [{"orderId": 3}]
+        return {"BTCUSDC": [{"orderId": 1}, {"orderId": 2}], "ETHUSDC": [{"orderId": 3}]}.get(
+            query["symbol"], [{"orderId": 4}]
+        )
 
     broker, exchange = adapter({("DELETE", "/api/v3/openOrders"): cancels}, trading=True)
-    assert broker.cancel_all() == 3
+    assert broker.cancel_all() == 4
     assert [(r[0], r[2]["symbol"]) for r in exchange.requests] == [
         ("DELETE", "BTCUSDC"),
         ("DELETE", "ETHUSDC"),
+        ("DELETE", "SOLUSDC"),
     ]
     assert all("signature" in r[2] for r in exchange.requests)
 

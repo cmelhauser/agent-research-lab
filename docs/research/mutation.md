@@ -20,6 +20,7 @@ The script fails if a surviving mutant is not in `docs/research/mutation-equival
 |---|---|---|---|---|
 | first run, before the new tests | 2,199 | 1,841 | 357 | 1 |
 | after `tests/test_money_path_*.py` | 2,204 | 2,157 | 46 | 1 |
+| after the SOL satellite (2026-10-22), with `tests/test_sol_sleeve.py` | about 2,240 | all but 48 | 48 | 1 |
 
 The 46 survivors are all reviewed: time-zone names in another case, file names in another case (the Mac file system ignores case), urllib's handling of `method=None`, `'F'` against `'f'` for a finite Decimal, comparisons that differ only at an exactly equal float, and ids that cannot repeat inside one run.
 

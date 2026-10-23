@@ -20,7 +20,10 @@ lab.paper.pilot.x_when__mutmut_7
 lab.execution.executor.x_halt_requested__mutmut_14
 lab.paper.pilot.x_book_for__mutmut_12
 lab.paper.pilot.x_book_for__mutmut_14
+lab.paper.pilot.x_book_for__mutmut_16
+lab.paper.pilot.x_book_for__mutmut_18
 lab.paper.pilot.x_events_of__mutmut_10
+lab.paper.pilot.x_with_sleeves__mutmut_26
 lab.paper.pilot.x_record__mutmut_114
 
 # urllib treats method=None as GET, signed=None as false, 'F' formats a finite Decimal like 'f', header names are case-normalised
@@ -39,6 +42,7 @@ lab.execution.binance_us.xǁBinanceUSǁprices__mutmut_5
 
 # a comparison that differs only at an exactly equal float, which the 1e-9 slack already covers or no input can reach
 lab.execution.executor.x_doubtful_price__mutmut_15
+lab.execution.executor.x_doubtful_price__mutmut_6
 lab.paper.pilot.x_alerts_of__mutmut_19
 lab.paper.pilot.x_alerts_of__mutmut_3
 lab.paper.pilot.x_alerts_of__mutmut_34
@@ -59,3 +63,18 @@ lab.paper.pilot.x_load_guard__mutmut_9
 lab.paper.pilot.x_daily_closes__mutmut_11
 lab.paper.pilot.x_daily_closes__mutmut_6
 lab.paper.pilot.x_daily_closes__mutmut_8
+
+# Alpaca adapter: header names in another case (urllib capitalises them), a method of None where the verb follows from the body, an empty body for a GET
+lab.execution.alpaca.xǁAlpacaǁcall__mutmut_11
+lab.execution.alpaca.xǁAlpacaǁcall__mutmut_13
+lab.execution.alpaca.xǁAlpacaǁcall__mutmut_15
+lab.execution.alpaca.xǁAlpacaǁcall__mutmut_16
+lab.execution.alpaca.xǁAlpacaǁcall__mutmut_19
+lab.execution.alpaca.xǁAlpacaǁcall__mutmut_23
+lab.execution.alpaca.xǁAlpacaǁcall__mutmut_24
+lab.execution.alpaca.xǁAlpacaǁcall__mutmut_32
+lab.execution.alpaca.xǁAlpacaǁcall__mutmut_36
+lab.execution.alpaca.xǁAlpacaǁclock__mutmut_2
+lab.execution.alpaca.xǁAlpacaǁpositions__mutmut_13
+lab.execution.alpaca.xǁAlpacaǁquotes__mutmut_2
+lab.execution.alpaca.xǁAlpacaǁplace_order__mutmut_24

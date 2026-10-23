@@ -20,12 +20,15 @@ import pandas as pd
 
 from lab.errors import LabError
 from lab.paper.runner import append, folder, read_log
+from lab.paper.sol import DATASET as SOL_DAILY
+from lab.paper.sol import RULE as SOL_RULE
 from lab.research.classical import DAILY
 from lab.research.portfolio import ETH_DAILY
 from lab.research.report import markdown_table
 
 RULE = "pilot"
-PRODUCTS = {"BTC-USD": DAILY, "ETH-USD": ETH_DAILY}
+PRODUCTS = {"BTC-USD": DAILY, "ETH-USD": ETH_DAILY, "SOL-USD": SOL_DAILY}
+SOL_CAP = 0.10  # SOL is a satellite: at most this share of equity, scaled by the sol-trend rule's exposure
 GUARD = Path("agents/rules-guard-v2/tools/guard.py")
 BAND = 0.02  # skip a rebalance smaller than this share of equity (unless the target is flat)
 MIN_ORDER = 10.0  # dollars
@@ -245,7 +248,22 @@ def crypto_book(decision: dict, scaled: bool = True) -> dict[str, float]:
         for product, exposure in exposures.items():
             if product in PRODUCTS:
                 book[product] = book.get(product, 0.0) + exposure / len(members)
+    for product, weight in decision.get("sleeves", {}).items():
+        book[product] = book.get(product, 0.0) + weight
     return {p: v * (decision["scale"] if scaled else 1.0) for p, v in book.items()}
+
+
+def with_sleeves(root: Path, decisions: list[dict]) -> list[dict]:
+    """The swarm decisions with the SOL satellite added on the days the sol-trend account decided.
+
+    The satellite is `SOL_CAP` times the sol-trend rule's exposure (0 to 1) of the same UTC day; a day with no
+    sol-trend row has no satellite, so a stale rule sells the SOL rather than holding it unattended.
+    """
+    exposure = {
+        r["date"]: min(max(float(r["target"]), 0.0), 1.0)
+        for r in read_log(folder(root, SOL_RULE), "equity.jsonl")
+    }
+    return [{**d, "sleeves": {"SOL-USD": SOL_CAP * exposure.get(d["date"], 0.0)}} for d in decisions]
 
 
 def tracking_gap(events: list[dict], closes: pd.DataFrame, decisions: list[dict]) -> float | None:
@@ -446,7 +464,7 @@ def pilot_text(status: Status, events: list[dict], gap: float | None) -> str:
 
 def book_for(root: Path, scaled: bool = True) -> tuple[dict[str, float], dict]:
     """The latest swarm decision's crypto book (scaled unless asked not to be), and the decision."""
-    decisions = read_log(folder(root, "swarm"), "decisions.jsonl")
+    decisions = with_sleeves(root, read_log(folder(root, "swarm"), "decisions.jsonl"))
     if not decisions:
         raise LabError("no swarm decision yet: run `lab paper run --account all` first")
     return crypto_book(decisions[-1], scaled), decisions[-1]

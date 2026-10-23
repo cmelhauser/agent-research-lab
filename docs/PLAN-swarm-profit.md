@@ -22,9 +22,9 @@ Backtests are not live results. Costs are 10 bps per side unless stated.
 
 | question | result |
 |---|---|
-| Four paper accounts held 25% each, 2019-06 to 2024 | Sharpe 1.50, max drawdown 21%, CAGR 33% |
-| The same, 2025-01 to 2026-10 (the holdout, partly spent) | Sharpe 0.92, drawdown 15%, CAGR 15%; BTC buy and hold: Sharpe 0.04, CAGR -7% |
-| Crypto accounts alone in the holdout | incumbent Sharpe 0.32 (CAGR 5%), shadow 0.54 (10%), `dollar-weak` 0.92 (27%) |
+| Four paper accounts held 25% each, 2019-06 to 2024 | Sharpe 1.52, max drawdown 21%, CAGR 33% |
+| The same, 2025-01 to 2026-10-22 (the holdout, partly spent; regenerated 2026-10-23 with the corrected point-in-time tie handling) | Sharpe 0.85, drawdown 17%, CAGR 14%; BTC buy and hold: Sharpe 0.04, CAGR -7% |
+| Crypto accounts alone in the holdout | incumbent Sharpe 0.32 (CAGR 5%), shadow 0.53 (9%), `dollar-weak` 0.76 (21%) |
 | Swarm vs `gate-trailing`, 2025-01 to 2026-09 | swarm Sharpe 0.88, drawdown 18.6%; gate 1.24 and 5.6% (it did not hold up on a long ETF history) |
 | Cost sensitivity, full history | 10 bps/side: Sharpe 1.38; 60 bps: 1.11 (CAGR 22%); 100 bps: 0.89 |
 | Prop challenge, weak quartile of the 32 no-clock static-floor rule shapes | pass within a year about 17% to 30% for the crypto swarm, depending on window and size |

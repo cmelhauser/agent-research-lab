@@ -127,3 +127,5 @@ Each is small, tested to the lab's 100% coverage bar, and reviewed before use.
 3. Whether to build the four tools in section 8.
 4. The drawdown stop level (default 20%) and the profit-banking share (default 25%).
 5. ~~Whether the sizer stays off for own capital~~ Decided 2026-10-21: the sizer stays **on** so the pilot trades the same book a prop account would (`--unscaled` leaves it out).
+
+**Built 2026-10-22:** `lab/execution/alpaca.py`, a read-only adapter for Alpaca's **paper** host only (no live option; `place_order` refuses unless built with `trading=True`, which nothing does yet) and `lab paper ping-alpaca`, which prints the account, market clock, positions and the four sleeve tickers' bid, ask and spread. Keys: `ALPACA_API_KEY`, `ALPACA_API_SECRET`. No ETF sleeve executor exists yet.

@@ -54,7 +54,7 @@ def order_sheet(
             continue
         side = "buy" if diff > 0 else "sell"
         notional = diff if diff > 0 else min(-diff, current)
-        orders.append(EtfOrder(symbol, side, round(notional, 2), f"{today}-{symbol}-{side}"))
+        orders.append(EtfOrder(symbol, side, round(notional, 2), f"{today}-{symbol.replace('/', '')}-{side}"))
     return sorted(orders, key=lambda o: o.side != "sell")
 
 

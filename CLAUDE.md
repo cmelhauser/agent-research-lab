@@ -39,6 +39,7 @@ scripts/mutation.sh [pattern]                              # on-demand mutation 
 .venv/bin/lab paper orders|fill|pilot|alerts|sync|execute  # own-capital pilot: order sheet (guard-checked), fill log, account report, stop rules; sync = read-only exchange check; execute = dry run unless --live (and LAB_LIVE_TRADING=1)
 .venv/bin/lab paper ping|ping-alpaca [--env-file .env --key-name N --secret-name N]  # read-only connection checks (Binance.US; Alpaca paper for the ETF sleeves, keys ALPACA_API_KEY / ALPACA_API_SECRET); print no secret, place no order
 .venv/bin/lab paper etf-orders [--env-file .env --expect-account N] [--send]  # the ETF sleeves' order sheet on the Alpaca PAPER account; --send places small paper orders while the market is open
+.venv/bin/lab paper alpaca-run [--send] | alpaca-track   # the WHOLE swarm book (crypto, ETFs, SOL satellite) on the Alpaca PAPER account for the trial; the hourly scripts/paper.sh runs it with --send when .env holds ALPACA_API_KEY, ALPACA_API_SECRET and ALPACA_ACCOUNT_NUMBER; alpaca-track compares the account with the simulated swarm account (2-point limit)
 ```
 
 To train an agent, use the `/train-agent <name>` skill (`.claude/skills/train-agent/SKILL.md`). It runs builder rounds, the `check-diff` audit, a commit, and `lab eval` until `lab train status` says stop, then a red-team review.

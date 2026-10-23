@@ -13,7 +13,7 @@ import pandas as pd
 from lab.backtest.engine import Costs
 from lab.data.cli import make_client, now, store_for
 from lab.errors import DataError, LabError
-from lab.execution import alpaca, etf_sleeve, executor
+from lab.execution import alpaca, etf_sleeve, executor, swarm_alpaca
 from lab.execution.alpaca import Alpaca
 from lab.execution.binance_us import BinanceUS, Credentials
 from lab.execution.broker import Broker, DryRunBroker
@@ -269,6 +269,7 @@ def cmd_alerts(root: Path, args: argparse.Namespace) -> int:
 
 
 KEY_ENV, SECRET_ENV, LIVE_ENV = "BINANCE_US_API_KEY", "BINANCE_US_API_SECRET", "LAB_LIVE_TRADING"
+ACCOUNT_ENV = "ALPACA_ACCOUNT_NUMBER"
 
 
 def read_env_file(path: Path) -> dict[str, str]:
@@ -311,7 +312,8 @@ def resolve_env(root: Path, args: argparse.Namespace, key_env: str, secret_env: 
             f"have (names only, never values): {', '.join(sorted(values)) or 'none'}. Name yours with "
             "--key-name and --secret-name."
         )
-    return {key_env: values[key_name], secret_env: values[secret_name]}
+    found = {key_env: values[key_name], secret_env: values[secret_name]}
+    return found | ({ACCOUNT_ENV: values[ACCOUNT_ENV]} if values.get(ACCOUNT_ENV) else {})
 
 
 def cmd_ping(root: Path, args: argparse.Namespace) -> int:
@@ -373,24 +375,67 @@ def cmd_ping_alpaca(root: Path, args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
-def cmd_etf_orders(root: Path, args: argparse.Namespace) -> int:
-    """The ETF sleeves' paper order sheet on Alpaca; with `--send`, small paper orders (paper host only)."""
+def alpaca_connection(root: Path, args: argparse.Namespace, trading: bool) -> Alpaca:
+    """An Alpaca paper adapter from the environment or `--env-file`, checked against the expected account.
+
+    The expected account number is `--expect-account` or `ALPACA_ACCOUNT_NUMBER` (kept out of the repo).
+    """
     source = resolve_env(root, args, alpaca.KEY_ENV, alpaca.SECRET_ENV) or os.environ
     key, secret = source.get(alpaca.KEY_ENV), source.get(alpaca.SECRET_ENV)
     if not key or not secret:
         raise LabError(
             f"set {alpaca.KEY_ENV} and {alpaca.SECRET_ENV}, or pass --env-file on your own machine"
         )
-    paper = Alpaca(Credentials(key, secret), trading=args.send)
-    require_account(paper.account_summary(), args.expect_account)
-    today = f"{pd.Timestamp(now()).tz_convert('UTC'):%Y-%m-%d}"
-    records = etf_sleeve.rebalance(root, paper, today, args.send)
-    print(f"ETF sleeves on the Alpaca paper account ({'SENDING' if args.send else 'sheet only'}):")
+    paper = Alpaca(Credentials(key, secret), trading=trading)
+    expected = args.expect_account or source.get(ACCOUNT_ENV)
+    if trading and not expected:
+        raise LabError(
+            f"sending paper orders needs --expect-account or {ACCOUNT_ENV}: name the account to trade"
+        )
+    require_account(paper.account_summary(), expected)
+    return paper
+
+
+def print_orders(title: str, records: list[dict]) -> None:
+    """One line per order record, with Alpaca's answer when it was sent."""
+    print(title)
     for r in records:
-        sent = f" -> {r['message']}" if r["sent"] else ""
-        print(f"  {r['side']:4} {r['symbol']:5} ${r['notional']:,.2f}  ({r['client_id']}){sent}")
+        note = f" -> {r['message']}" if r.get("message") else ""
+        print(f"  {r['side']:4} {r['symbol']:8} ${r['notional']:,.2f}  ({r['client_id']}){note}")
     print("" if records else "  no orders: the account is inside the band")
+
+
+def cmd_etf_orders(root: Path, args: argparse.Namespace) -> int:
+    """The ETF sleeves' paper order sheet on Alpaca; with `--send`, small paper orders (paper host only)."""
+    paper = alpaca_connection(root, args, args.send)
+    records = etf_sleeve.rebalance(root, paper, pd_today(now()), args.send)
+    print_orders(
+        f"ETF sleeves on the Alpaca paper account ({'SENDING' if args.send else 'sheet only'}):", records
+    )
     return EXIT_OK
+
+
+def cmd_alpaca_run(root: Path, args: argparse.Namespace) -> int:
+    """The whole swarm book on the Alpaca paper account: crypto, ETFs and the SOL satellite."""
+    paper = alpaca_connection(root, args, args.send)
+    records = swarm_alpaca.rebalance(root, paper, pd_today(now()), args.send)
+    print_orders(
+        f"Swarm book on the Alpaca paper account ({'SENDING' if args.send else 'sheet only'}):", records
+    )
+    print(swarm_alpaca.tracking_text(swarm_alpaca.track(root)))
+    return EXIT_OK
+
+
+def cmd_alpaca_track(root: Path, _args: argparse.Namespace) -> int:
+    """The Alpaca paper return beside the simulated swarm account's; exit 1 when they drift apart."""
+    found = swarm_alpaca.track(root)
+    print(swarm_alpaca.tracking_text(found))
+    return EXIT_NOT_PASSED if found is not None and found.off else EXIT_OK
+
+
+def pd_today(moment) -> str:
+    """The UTC date of a moment."""
+    return f"{pd.Timestamp(moment).tz_convert('UTC'):%Y-%m-%d}"
 
 
 def cmd_sync(root: Path, _args: argparse.Namespace) -> int:
@@ -469,6 +514,25 @@ def add_alpaca_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--expect-account", help="refuse a key that belongs to any other paper account")
 
 
+def register_alpaca(cmds) -> None:
+    """The Alpaca paper commands: connection check, the ETF sheet, the whole swarm book and its tracking."""
+    ping_alpaca = cmds.add_parser("ping-alpaca", help="try the read-only Alpaca paper connection")
+    ping_alpaca.set_defaults(func=cmd_ping_alpaca)
+    add_alpaca_arguments(ping_alpaca)
+    for name, func, help_text in (
+        ("etf-orders", cmd_etf_orders, "the ETF sleeves' order sheet on the Alpaca paper account"),
+        ("alpaca-run", cmd_alpaca_run, "the whole swarm book on the Alpaca paper account"),
+    ):
+        parser = cmds.add_parser(name, help=help_text)
+        parser.set_defaults(func=func)
+        add_alpaca_arguments(parser)
+        parser.add_argument("--send", action="store_true", help="place the paper orders")
+    track = cmds.add_parser(
+        "alpaca-track", help="the Alpaca paper account against the simulated swarm account"
+    )
+    track.set_defaults(func=cmd_alpaca_track)
+
+
 def register(sub: argparse._SubParsersAction) -> None:
     """Add `lab paper ...` to the main parser."""
     paper = sub.add_parser(
@@ -538,17 +602,7 @@ def register(sub: argparse._SubParsersAction) -> None:
     ping.add_argument(
         "--secret-name", help=f"the variable holding the secret in that file (default {SECRET_ENV})"
     )
-    ping_alpaca = cmds.add_parser("ping-alpaca", help="try the read-only Alpaca paper connection")
-    ping_alpaca.set_defaults(func=cmd_ping_alpaca)
-    add_alpaca_arguments(ping_alpaca)
-    etf_orders = cmds.add_parser(
-        "etf-orders", help="the ETF sleeves' order sheet on the Alpaca paper account"
-    )
-    etf_orders.set_defaults(func=cmd_etf_orders)
-    add_alpaca_arguments(etf_orders)
-    etf_orders.add_argument(
-        "--send", action="store_true", help="place the paper orders (market must be open)"
-    )
+    register_alpaca(cmds)
     sync = cmds.add_parser("sync", help="phase 1, read-only: record the exchange's fills and check balances")
     sync.set_defaults(func=cmd_sync)
     execute = cmds.add_parser(

@@ -160,9 +160,11 @@ def test_the_command_prints_the_sheet_without_sending_and_sends_only_when_asked(
     assert lab(tmp_path, "paper", "etf-orders") == 0
     out = capsys.readouterr().out
     assert "sheet only" in out
-    assert "buy  BIL   $125.25  (" in out
+    assert "BIL" in out
+    assert "$125.25" in out
     assert seen == [False]
     assert not any(r["method"] == "POST" for r in exchange.requests)
+    monkeypatch.setenv("ALPACA_ACCOUNT_NUMBER", "PA0TEST1234")  # sending needs the account named
     assert lab(tmp_path, "paper", "etf-orders", "--send") == 0
     sent = capsys.readouterr().out
     assert "SENDING" in sent

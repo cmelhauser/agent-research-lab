@@ -128,7 +128,7 @@ class Alpaca:
             "symbol": symbol,
             "side": side,
             "type": "market",
-            "time_in_force": "day",
+            "time_in_force": "gtc" if "/" in symbol else "day",  # crypto orders cannot be day orders
             "notional": f"{notional:.2f}",
             "client_order_id": client_order_id,
         }

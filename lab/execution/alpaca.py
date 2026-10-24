@@ -29,6 +29,8 @@ TRADING_BASE = "https://paper-api.alpaca.markets"  # the only trading host this 
 DATA_BASE = "https://data.alpaca.markets"
 TIMEOUT_S = 15.0
 KEY_ENV, SECRET_ENV = "ALPACA_API_KEY", "ALPACA_API_SECRET"
+CRYPTO_KEY_ENV, CRYPTO_SECRET_ENV = "ALPACA_CRYPTO_API_KEY", "ALPACA_CRYPTO_API_SECRET"
+ACCOUNT_ENV, CRYPTO_ACCOUNT_ENV = "ALPACA_ACCOUNT_NUMBER", "ALPACA_CRYPTO_ACCOUNT_NUMBER"
 SLEEVE_TICKERS = ("BIL", "DBMF", "PDBC", "SPY")
 
 
@@ -137,3 +139,32 @@ class Alpaca:
         except AlpacaError as e:
             return Placement("", False, f"alpaca refused the order: {e.message}")
         return Placement(str(body["id"]), True, str(body.get("status", "accepted")))
+
+    def submit(self, order: dict) -> Placement:
+        """Send any order body to the paper account as it is; refused unless trading."""
+        if not self.trading:
+            raise LabError("alpaca adapter is read-only: build it with trading=True for paper orders")
+        try:
+            body = self.call("POST", "/v2/orders", body=order)
+        except AlpacaError as e:
+            return Placement("", False, f"alpaca refused the order: {e.message}")
+        return Placement(str(body["id"]), True, str(body.get("status", "accepted")))
+
+    def orders(self, params: dict[str, Any]) -> list[dict]:
+        """Orders matching the query (status, after, limit, direction...)."""
+        return list(self.call("GET", "/v2/orders", params))
+
+    def cancel_open(self) -> int:
+        """Cancel every open order on the paper account; returns how many (nothing unless trading)."""
+        if not self.trading:
+            return 0
+        return len(self.call("DELETE", "/v2/orders"))
+
+    def crypto_quotes(self, symbols: tuple[str, ...]) -> dict[str, tuple[float, float]]:
+        """The latest (bid, ask) of each crypto pair; (0, 0) when there is no quote."""
+        body = self.call(
+            "GET", "/v1beta3/crypto/us/latest/quotes", {"symbols": ",".join(symbols)}, market_data=True
+        )["quotes"]
+        return {
+            s: (float(body.get(s, {}).get("bp", 0.0)), float(body.get(s, {}).get("ap", 0.0))) for s in symbols
+        }

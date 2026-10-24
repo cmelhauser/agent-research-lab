@@ -15,7 +15,7 @@ from typing import NamedTuple
 
 from lab.errors import LabError
 from lab.execution.alpaca import Alpaca
-from lab.paper.runner import append, folder, read_log
+from lab.paper.runner import append, append_dated, folder, read_log
 
 RULE = "etf-alpaca"
 SOURCE = "diversifier-etf"
@@ -64,6 +64,7 @@ def rebalance(root: Path, paper: Alpaca, today: str, send: bool) -> list[dict]:
     account = paper.account_summary()
     if account["blocked"]:
         raise LabError("the paper account is blocked from trading")
+    append_dated(folder(root, RULE), "equity.jsonl", {"date": today, "equity": account["equity"]})
     orders = order_sheet(account["equity"], paper.positions(), weights, today)
     if send and orders and not paper.clock()["is_open"]:
         raise LabError("the market is closed; fractional paper orders are sent only while it is open")
@@ -76,3 +77,51 @@ def rebalance(root: Path, paper: Alpaca, today: str, send: bool) -> list[dict]:
             append(folder(root, RULE), "orders.jsonl", record)
         records.append(record)
     return records
+
+
+class Tracking(NamedTuple):
+    """The Alpaca stock account against the simulated `diversifier-etf` account, from its first snapshot."""
+
+    start: str
+    end: str
+    alpaca: float
+    model: float | None
+
+    @property
+    def gap(self) -> float | None:
+        """Alpaca return minus the simulated account's, as a fraction."""
+        return None if self.model is None else self.alpaca - self.model
+
+    @property
+    def off(self) -> bool:
+        """Whether the gap is beyond the tracking limit."""
+        return self.gap is not None and abs(self.gap) > TRACKING_LIMIT
+
+
+TRACKING_LIMIT = 0.02  # percentage points of return before the account is flagged as off its model
+
+
+def track(root: Path) -> Tracking | None:
+    """Alpaca equity growth since its first snapshot beside the simulated ETF account's, same dates."""
+    mine = read_log(folder(root, RULE), "equity.jsonl")
+    if len(mine) < 2:
+        return None
+    theirs = {r["date"]: r["equity"] for r in read_log(folder(root, SOURCE), "equity.jsonl")}
+    start, end = mine[0], mine[-1]
+    model = None
+    if start["date"] in theirs and end["date"] in theirs:
+        model = theirs[end["date"]] / theirs[start["date"]] - 1.0
+    return Tracking(start["date"], end["date"], end["equity"] / start["equity"] - 1.0, model)
+
+
+def tracking_text(found: Tracking | None) -> str:
+    """The tracking report as text."""
+    if found is None:
+        return "Alpaca stock account tracking: fewer than two daily snapshots yet."
+    model = "n/a" if found.model is None else f"{found.model:+.2%}"
+    gap = "n/a" if found.gap is None else f"{found.gap * 100:+.2f} points"
+    flag = "  OFF: more than 2 points from the simulated account" if found.off else ""
+    return (
+        f"Alpaca stock account {found.start} to {found.end}: account {found.alpaca:+.2%}, "
+        f"simulated diversifier-etf account {model}, gap {gap}{flag}"
+    )

@@ -13,8 +13,9 @@ import pandas as pd
 from lab.backtest.engine import Costs
 from lab.data.cli import make_client, now, store_for
 from lab.errors import DataError, LabError
-from lab.execution import alpaca, etf_sleeve, executor, swarm_alpaca
+from lab.execution import alpaca, alpaca_crypto, etf_sleeve, executor
 from lab.execution.alpaca import Alpaca
+from lab.execution.alpaca_crypto import AlpacaCrypto
 from lab.execution.binance_us import BinanceUS, Credentials
 from lab.execution.broker import Broker, DryRunBroker
 from lab.exit_codes import EXIT_NOT_PASSED, EXIT_OK
@@ -269,7 +270,7 @@ def cmd_alerts(root: Path, args: argparse.Namespace) -> int:
 
 
 KEY_ENV, SECRET_ENV, LIVE_ENV = "BINANCE_US_API_KEY", "BINANCE_US_API_SECRET", "LAB_LIVE_TRADING"
-ACCOUNT_ENV = "ALPACA_ACCOUNT_NUMBER"
+ACCOUNT_ENV = alpaca.ACCOUNT_ENV
 
 
 def read_env_file(path: Path) -> dict[str, str]:
@@ -300,7 +301,9 @@ def build_broker(trading: bool, env: dict[str, str] | None = None) -> Broker:
     return BinanceUS(Credentials(key, secret), trading=trading)
 
 
-def resolve_env(root: Path, args: argparse.Namespace, key_env: str, secret_env: str) -> dict[str, str] | None:
+def resolve_env(
+    root: Path, args: argparse.Namespace, key_env: str, secret_env: str, account_env: str = ACCOUNT_ENV
+) -> dict[str, str] | None:
     """The key and secret from `--env-file` (under the names asked for), or None to use the environment."""
     if not args.env_file:
         return None
@@ -313,7 +316,7 @@ def resolve_env(root: Path, args: argparse.Namespace, key_env: str, secret_env: 
             "--key-name and --secret-name."
         )
     found = {key_env: values[key_name], secret_env: values[secret_name]}
-    return found | ({ACCOUNT_ENV: values[ACCOUNT_ENV]} if values.get(ACCOUNT_ENV) else {})
+    return found | ({account_env: values[account_env]} if values.get(account_env) else {})
 
 
 def cmd_ping(root: Path, args: argparse.Namespace) -> int:
@@ -347,18 +350,46 @@ def require_account(account: dict, expected: str | None) -> None:
         )
 
 
-def cmd_ping_alpaca(root: Path, args: argparse.Namespace) -> int:
-    """Try the read-only Alpaca paper connection: account, market clock, positions and the sleeves' quotes."""
-    source = resolve_env(root, args, alpaca.KEY_ENV, alpaca.SECRET_ENV) or os.environ
-    key, secret = source.get(alpaca.KEY_ENV), source.get(alpaca.SECRET_ENV)
+def alpaca_names(args: argparse.Namespace) -> tuple[str, str, str]:
+    """The environment variable names of the key, the secret and the account number for `--account`."""
+    if getattr(args, "account", "stock") == "crypto":
+        return alpaca.CRYPTO_KEY_ENV, alpaca.CRYPTO_SECRET_ENV, alpaca.CRYPTO_ACCOUNT_ENV
+    return alpaca.KEY_ENV, alpaca.SECRET_ENV, alpaca.ACCOUNT_ENV
+
+
+def alpaca_connection(root: Path, args: argparse.Namespace, trading: bool) -> Alpaca:
+    """An Alpaca paper adapter from the environment or `--env-file`, checked against the expected account.
+
+    The expected account number is `--expect-account` or the account's `..._ACCOUNT_NUMBER` variable (kept out
+    of the repo); sending orders needs one.
+    """
+    key_env, secret_env, account_env = alpaca_names(args)
+    source = resolve_env(root, args, key_env, secret_env, account_env) or os.environ
+    key, secret = source.get(key_env), source.get(secret_env)
     if not key or not secret:
+        raise LabError(f"set {key_env} and {secret_env}, or pass --env-file on your own machine")
+    paper = Alpaca(Credentials(key, secret), trading=trading)
+    expected = args.expect_account or source.get(account_env)
+    if trading and not expected:
         raise LabError(
-            f"set {alpaca.KEY_ENV} and {alpaca.SECRET_ENV} from your secret store; the lab never reads keys "
-            "from files except through --env-file on your own machine"
+            f"sending paper orders needs --expect-account or {account_env}: name the account to trade"
         )
-    paper = Alpaca(Credentials(key, secret))
+    require_account(paper.account_summary(), expected)
+    return paper
+
+
+def build_venue(root: Path, args: argparse.Namespace, trading: bool) -> Broker:
+    """The executor's exchange: Binance.US, or the Alpaca crypto paper account standing in for it."""
+    if getattr(args, "venue", "binance") == "alpaca-crypto":
+        args.account = "crypto"
+        return AlpacaCrypto(alpaca_connection(root, args, trading))
+    return build_broker(trading)
+
+
+def cmd_ping_alpaca(root: Path, args: argparse.Namespace) -> int:
+    """Try the read-only Alpaca paper connection: account, clock, positions and quotes (stocks or crypto)."""
+    paper = alpaca_connection(root, args, False)
     account = paper.account_summary()
-    require_account(account, args.expect_account)
     print(
         f"paper account {account['status']}: equity {account['equity']:,.2f}, cash {account['cash']:,.2f}, "
         f"buying power {account['buying_power']:,.2f}; trading blocked: {account['blocked']}"
@@ -368,32 +399,15 @@ def cmd_ping_alpaca(root: Path, args: argparse.Namespace) -> int:
     print(f"market open: {market['is_open']}; next open {opens}, next close {closes}")
     held = paper.positions()
     print("positions: " + (", ".join(f"{s} {p['qty']:,.6g}" for s, p in sorted(held.items())) or "none"))
-    for symbol, (bid, ask) in paper.quotes(alpaca.SLEEVE_TICKERS).items():
+    if args.account == "crypto":
+        quotes = paper.crypto_quotes(tuple(alpaca_crypto.SYMBOLS.values()))
+    else:
+        quotes = paper.quotes(alpaca.SLEEVE_TICKERS)
+    for symbol, (bid, ask) in quotes.items():
         spread = f"{1e4 * (ask - bid) / ((ask + bid) / 2):.1f} bps" if bid > 0 and ask > 0 else "no quote"
         print(f"  {symbol}: bid {bid:,.2f}, ask {ask:,.2f}, spread {spread}")
     print("read connection OK: no order was placed and none can be (the adapter is read-only)")
     return EXIT_OK
-
-
-def alpaca_connection(root: Path, args: argparse.Namespace, trading: bool) -> Alpaca:
-    """An Alpaca paper adapter from the environment or `--env-file`, checked against the expected account.
-
-    The expected account number is `--expect-account` or `ALPACA_ACCOUNT_NUMBER` (kept out of the repo).
-    """
-    source = resolve_env(root, args, alpaca.KEY_ENV, alpaca.SECRET_ENV) or os.environ
-    key, secret = source.get(alpaca.KEY_ENV), source.get(alpaca.SECRET_ENV)
-    if not key or not secret:
-        raise LabError(
-            f"set {alpaca.KEY_ENV} and {alpaca.SECRET_ENV}, or pass --env-file on your own machine"
-        )
-    paper = Alpaca(Credentials(key, secret), trading=trading)
-    expected = args.expect_account or source.get(ACCOUNT_ENV)
-    if trading and not expected:
-        raise LabError(
-            f"sending paper orders needs --expect-account or {ACCOUNT_ENV}: name the account to trade"
-        )
-    require_account(paper.account_summary(), expected)
-    return paper
 
 
 def print_orders(title: str, records: list[dict]) -> None:
@@ -407,6 +421,8 @@ def print_orders(title: str, records: list[dict]) -> None:
 
 def cmd_etf_orders(root: Path, args: argparse.Namespace) -> int:
     """The ETF sleeves' paper order sheet on Alpaca; with `--send`, small paper orders (paper host only)."""
+    if args.account == "crypto":
+        raise LabError("etf-orders trades stocks and ETFs: use the stock account (the default)")
     paper = alpaca_connection(root, args, args.send)
     records = etf_sleeve.rebalance(root, paper, pd_today(now()), args.send)
     print_orders(
@@ -415,21 +431,10 @@ def cmd_etf_orders(root: Path, args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
-def cmd_alpaca_run(root: Path, args: argparse.Namespace) -> int:
-    """The whole swarm book on the Alpaca paper account: crypto, ETFs and the SOL satellite."""
-    paper = alpaca_connection(root, args, args.send)
-    records = swarm_alpaca.rebalance(root, paper, pd_today(now()), args.send)
-    print_orders(
-        f"Swarm book on the Alpaca paper account ({'SENDING' if args.send else 'sheet only'}):", records
-    )
-    print(swarm_alpaca.tracking_text(swarm_alpaca.track(root)))
-    return EXIT_OK
-
-
 def cmd_alpaca_track(root: Path, _args: argparse.Namespace) -> int:
-    """The Alpaca paper return beside the simulated swarm account's; exit 1 when they drift apart."""
-    found = swarm_alpaca.track(root)
-    print(swarm_alpaca.tracking_text(found))
+    """The Alpaca stock account's return beside the simulated ETF account's; exit 1 when they drift apart."""
+    found = etf_sleeve.track(root)
+    print(etf_sleeve.tracking_text(found))
     return EXIT_NOT_PASSED if found is not None and found.off else EXIT_OK
 
 
@@ -438,9 +443,9 @@ def pd_today(moment) -> str:
     return f"{pd.Timestamp(moment).tz_convert('UTC'):%Y-%m-%d}"
 
 
-def cmd_sync(root: Path, _args: argparse.Namespace) -> int:
+def cmd_sync(root: Path, args: argparse.Namespace) -> int:
     """Phase 1 (read-only): record the exchange's new fills in the pilot log and check the balances."""
-    broker = build_broker(trading=False)
+    broker = build_venue(root, args, False)
     print(f"synced {executor.sync_fills(root, broker)} new fill(s)")  # raises when there is no deposit yet
     events = pilot.events_of(root)
     prices, held = broker.prices(), broker.balances()
@@ -455,7 +460,7 @@ def cmd_execute(root: Path, args: argparse.Namespace) -> int:
     live = args.live
     if live and os.environ.get(LIVE_ENV) != "1":
         raise LabError(f"--live also needs {LIVE_ENV}=1 in the environment (a second, deliberate switch)")
-    exchange = build_broker(trading=live)
+    exchange = build_venue(root, args, live)
     store = store_for(root, args)
     decisions = pilot.with_sleeves(root, runner.read_log(runner.folder(root, swarm.RULE), "decisions.jsonl"))
     if not decisions:
@@ -506,31 +511,43 @@ def cmd_watch(root: Path, args: argparse.Namespace) -> int:
 
 def add_alpaca_arguments(parser: argparse.ArgumentParser) -> None:
     """The options every Alpaca command takes: where the key is, and which paper account it must belong to."""
-    parser.add_argument("--env-file", help="a dotenv file holding the Alpaca key and secret")
-    parser.add_argument("--key-name", help=f"the variable holding the key (default {alpaca.KEY_ENV})")
     parser.add_argument(
-        "--secret-name", help=f"the variable holding the secret (default {alpaca.SECRET_ENV})"
+        "--account",
+        choices=("stock", "crypto"),
+        default="stock",
+        help="which Alpaca paper account: stock (ALPACA_API_KEY...) or crypto (ALPACA_CRYPTO_API_KEY...)",
     )
+    parser.add_argument("--env-file", help="a dotenv file holding the Alpaca key and secret")
+    parser.add_argument("--key-name", help="the variable holding the key (default by account)")
+    parser.add_argument("--secret-name", help="the variable holding the secret (default by account)")
     parser.add_argument("--expect-account", help="refuse a key that belongs to any other paper account")
 
 
 def register_alpaca(cmds) -> None:
-    """The Alpaca paper commands: connection check, the ETF sheet, the whole swarm book and its tracking."""
+    """The Alpaca paper commands: connection check, the ETF sheet and its tracking."""
     ping_alpaca = cmds.add_parser("ping-alpaca", help="try the read-only Alpaca paper connection")
     ping_alpaca.set_defaults(func=cmd_ping_alpaca)
     add_alpaca_arguments(ping_alpaca)
-    for name, func, help_text in (
-        ("etf-orders", cmd_etf_orders, "the ETF sleeves' order sheet on the Alpaca paper account"),
-        ("alpaca-run", cmd_alpaca_run, "the whole swarm book on the Alpaca paper account"),
-    ):
-        parser = cmds.add_parser(name, help=help_text)
-        parser.set_defaults(func=func)
-        add_alpaca_arguments(parser)
-        parser.add_argument("--send", action="store_true", help="place the paper orders")
-    track = cmds.add_parser(
-        "alpaca-track", help="the Alpaca paper account against the simulated swarm account"
-    )
+    orders = cmds.add_parser("etf-orders", help="the ETF sleeves' order sheet on the Alpaca stock account")
+    orders.set_defaults(func=cmd_etf_orders)
+    add_alpaca_arguments(orders)
+    orders.add_argument("--send", action="store_true", help="place the paper orders (market must be open)")
+    track = cmds.add_parser("alpaca-track", help="the Alpaca stock account against the simulated ETF account")
     track.set_defaults(func=cmd_alpaca_track)
+
+
+def add_venue_arguments(parser: argparse.ArgumentParser) -> None:
+    """Which exchange the executor and sync talk to, and where an Alpaca key is read from."""
+    parser.add_argument(
+        "--venue",
+        choices=("binance", "alpaca-crypto"),
+        default="binance",
+        help="binance (the pilot) or alpaca-crypto (the Alpaca paper crypto account standing in for it)",
+    )
+    parser.add_argument("--env-file", help="a dotenv file with the Alpaca crypto key (alpaca-crypto only)")
+    parser.add_argument("--key-name", help="the variable holding the key (default by venue)")
+    parser.add_argument("--secret-name", help="the variable holding the secret (default by venue)")
+    parser.add_argument("--expect-account", help="alpaca-crypto: refuse a key from any other paper account")
 
 
 def register(sub: argparse._SubParsersAction) -> None:
@@ -605,10 +622,12 @@ def register(sub: argparse._SubParsersAction) -> None:
     register_alpaca(cmds)
     sync = cmds.add_parser("sync", help="phase 1, read-only: record the exchange's fills and check balances")
     sync.set_defaults(func=cmd_sync)
+    add_venue_arguments(sync)
     execute = cmds.add_parser(
         "execute", help="the executor: a dry run unless --live (and LAB_LIVE_TRADING=1)"
     )
     execute.set_defaults(func=cmd_execute)
+    add_venue_arguments(execute)
     execute.add_argument(
         "--live", action="store_true", help="place real orders (also needs LAB_LIVE_TRADING=1)"
     )

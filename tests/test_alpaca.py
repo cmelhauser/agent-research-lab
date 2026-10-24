@@ -198,10 +198,10 @@ def fake_alpaca(monkeypatch, seen_keys=None):
         ("GET", "/v2/stocks/quotes/latest"): QUOTES,
     }
 
-    def factory(creds):
+    def factory(creds, trading=False):
         if seen_keys is not None:
             seen_keys.update(key=creds.key, secret=creds.secret)
-        return Alpaca(creds, opener=Paper(routes))
+        return Alpaca(creds, trading=trading, opener=Paper(routes))
 
     monkeypatch.setattr(cli, "Alpaca", factory)
 
@@ -269,3 +269,16 @@ def test_ping_alpaca_refuses_a_key_from_another_paper_account(tmp_path, monkeypa
     assert "PA0TEST1234" not in err
     assert lab(tmp_path, "paper", "ping-alpaca", "--expect-account", "PA0TEST1234") == 0
     assert "paper account ACTIVE" in capsys.readouterr().out
+
+
+def test_a_raw_order_is_refused_while_read_only_and_a_refusal_comes_back_as_a_rejection():
+    quiet, exchange = adapter({})
+    with pytest.raises(LabError, match="read-only"):
+        quiet.submit({"symbol": "BTC/USD"})
+    assert not exchange.requests
+    refused, _ = adapter(
+        {("POST", "/v2/orders"): http_error(403, {"message": "insufficient balance"})}, trading=True
+    )
+    placed = refused.submit({"symbol": "BTC/USD"})
+    assert (placed.order_id, placed.accepted) == ("", False)
+    assert placed.message == "alpaca refused the order: insufficient balance"

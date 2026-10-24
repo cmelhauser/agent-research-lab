@@ -195,3 +195,62 @@ def test_an_account_inside_the_band_prints_that_the_command_found_nothing_to_do(
     fake(monkeypatch, {**ROUTES, ("GET", "/v2/positions"): held})
     assert lab(tmp_path, "paper", "etf-orders") == 0
     assert "no orders: the account is inside the band" in capsys.readouterr().out
+
+
+def snapshot(root, rule, rows):
+    for date, equity in rows:
+        runner.append(runner.folder(root, rule), "equity.jsonl", {"date": date, "equity": equity})
+
+
+def test_each_rebalance_records_the_accounts_equity_once_a_day(tmp_path):
+    seed_target(tmp_path)
+    paper, _ = paper_with(ROUTES, trading=False)
+    etf_sleeve.rebalance(tmp_path, paper, "2026-10-23", send=False)
+    etf_sleeve.rebalance(tmp_path, paper, "2026-10-23", send=False)
+    etf_sleeve.rebalance(tmp_path, paper, "2026-10-24", send=False)
+    rows = runner.read_log(runner.folder(tmp_path, etf_sleeve.RULE), "equity.jsonl")
+    assert [r["date"] for r in rows] == ["2026-10-23", "2026-10-24"]
+
+
+def test_tracking_compares_growth_with_the_simulated_etf_account_over_the_same_dates(tmp_path):
+    assert etf_sleeve.track(tmp_path) is None
+    snapshot(tmp_path, etf_sleeve.RULE, [("2026-10-23", 250.0), ("2026-10-26", 255.0)])
+    snapshot(tmp_path, etf_sleeve.SOURCE, [("2026-10-23", 10000.0), ("2026-10-26", 10200.0)])
+    found = etf_sleeve.track(tmp_path)
+    assert found.alpaca == pytest.approx(0.02)
+    assert found.model == pytest.approx(0.02)
+    assert found.gap == pytest.approx(0.0)
+    assert not found.off
+    assert etf_sleeve.Tracking("a", "b", 0.05, 0.02).off
+    assert not etf_sleeve.Tracking("a", "b", 0.04, 0.02).off
+
+
+def test_tracking_without_the_models_dates_has_no_gap_and_the_text_says_so(tmp_path):
+    snapshot(tmp_path, etf_sleeve.RULE, [("2026-10-23", 250.0), ("2026-10-26", 255.0)])
+    found = etf_sleeve.track(tmp_path)
+    assert found.model is None
+    assert found.gap is None
+    assert not found.off
+    assert "simulated diversifier-etf account n/a" in etf_sleeve.tracking_text(found)
+    assert "fewer than two" in etf_sleeve.tracking_text(None)
+    flagged = etf_sleeve.tracking_text(etf_sleeve.Tracking("a", "b", 0.05, 0.0))
+    assert "gap +5.00 points" in flagged
+    assert "OFF" in flagged
+
+
+def test_the_track_command_exits_one_only_when_the_accounts_have_drifted(tmp_path, capsys):
+    assert lab(tmp_path, "paper", "alpaca-track") == 0
+    snapshot(tmp_path, etf_sleeve.RULE, [("2026-10-23", 250.0), ("2026-10-26", 262.5)])
+    snapshot(tmp_path, etf_sleeve.SOURCE, [("2026-10-23", 10000.0), ("2026-10-26", 10000.0)])
+    assert lab(tmp_path, "paper", "alpaca-track") == 1
+    assert "OFF" in capsys.readouterr().out
+
+
+def test_sending_needs_the_account_to_be_named(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv(alpaca.KEY_ENV, "k")
+    monkeypatch.setenv(alpaca.SECRET_ENV, "s")
+    monkeypatch.delenv(alpaca.ACCOUNT_ENV, raising=False)
+    seed_target(tmp_path)
+    fake(monkeypatch)
+    assert lab(tmp_path, "paper", "etf-orders", "--send") == 2
+    assert alpaca.ACCOUNT_ENV in capsys.readouterr().err

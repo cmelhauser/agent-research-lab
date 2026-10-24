@@ -3,9 +3,9 @@
 # btc+eth-ensemble, dollar-weak, diversifier-etf). The three crypto accounts make the day's decision once,
 # after the previous UTC day's Coinbase candle has closed; the ETF account acts when a new trading day's
 # Yahoo bars are available; otherwise nothing happens. Scheduled by launchd (scripts/install-paper.sh).
-# The accounts are simulated. After them the swarm's whole book is traded on the owner's Alpaca PAPER account
-# (a simulated brokerage account; the adapter knows no live host) if .env holds ALPACA_API_KEY, ALPACA_API_SECRET and
-# ALPACA_ACCOUNT_NUMBER; without all three nothing is sent. Appends to data/logs/paper.log; the accounts live in
+# The accounts are simulated. After them the ETF sleeves are traded on the owner's Alpaca PAPER account (a
+# simulated brokerage account; the adapter knows no live host) if .env holds ALPACA_API_KEY, ALPACA_API_SECRET and
+# ALPACA_ACCOUNT_NUMBER; without all three nothing is sent. Crypto will get its own Alpaca account. Appends to data/logs/paper.log; the accounts live in
 # paper/.
 set -uo pipefail
 unset LAB_DATA_DIR  # a stray export would send these snapshots to another checkout's data
@@ -19,8 +19,7 @@ mkdir -p data/logs
     .venv/bin/lab paper run --account all
   echo "paper exit=$?"
   if [ -f .env ] && grep -q '^ALPACA_ACCOUNT_NUMBER=.' .env; then
-    .venv/bin/lab paper alpaca-run --env-file .env --send
-    echo "alpaca exit=$?"
-    .venv/bin/lab paper alpaca-track
+    .venv/bin/lab paper etf-orders --env-file .env --send
+    echo "alpaca etf exit=$?"
   fi
 } >> data/logs/paper.log 2>&1

@@ -18,10 +18,11 @@ Kept current by hand; last reviewed 2026-10-26. The reasons and the numbers are 
 
 Rejected ideas get a second, independent look for coding errors and missed variants, because a wrong lag kills a real edge as surely as it invents a fake one.
 
-1. **Audit of the rejections** (three independent read-only reviews started 2026-10-26): derivatives, on-chain, altcoin and short-trend studies; the ICT bots, timeframe scan and backtest engine; the volatility, time-series, gate, ensemble and CFD studies. Findings go in `docs/research/rejected-revisit.md`.
+1. **Audit of the rejections: done 2026-10-26** (three independent reviews; results and priorities in `docs/research/rejected-revisit.md`). No rejection was overturned; four findings change how a result is read.
 2. **For each suspicious finding:** fix the code with a test (a truncation-invariance or lag test, then mutation-test it), re-run under a **new** pre-registration with its trials counted, never on the spent 2025+ data for the crypto trend family.
 3. **Missed variants** the reviewers list are added to the research list below, in priority order.
-4. **Known item to quantify:** `ensemble_rule` annualises volatility with 365 days, so on 252-day assets (the CFD sleeve, the ETF sleeves) positions are about 20% too small; test whether the CFD verdict changes with a 252-day target.
+4. **Fix first, with tests:** clip the high-low range in `moments.parkinson` (bad ticks); truncation tests for the gate, memory and thread-parity lags; the 5% material-trade rule in `acceptance.py`. The 365-vs-252 question is answered (immaterial: CFD Sharpe 0.328 against 0.318).
+5. **Then re-test, pre-registered:** the six variants listed in the audit, starting with the four-coin basket and `xrp-sol-trend` under their own trial count, and derivatives and on-chain features as filters on the trend rules.
 
 ## Engineering, in priority order
 

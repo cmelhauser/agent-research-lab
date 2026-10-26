@@ -137,9 +137,11 @@ def build_legs(
     """The candidate and the four agents as legs on their common dates from 2018-01-01."""
 
     def macro(dates: pd.DatetimeIndex) -> pd.Series:
+        """The macro filter's flag known on each date."""
         return known_indicator(dates, nasdaq.sort_values(EVENT_TIME), macro_flag(nasdaq))
 
     def stable(dates: pd.DatetimeIndex) -> pd.Series:
+        """The stablecoin-liquidity filter's flag known on each date."""
         return known_indicator(dates, supply.sort_values(EVENT_TIME), liquidity_flag(supply))
 
     legs = {

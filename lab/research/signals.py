@@ -11,6 +11,7 @@ import pandas as pd
 
 
 def _inside(close: pd.Series, bottom: pd.Series, top: pd.Series) -> pd.Series:
+    """1 where the close lies between the bottom and the top, else 0."""
     return ((close >= bottom) & (close <= top)).astype(int)
 
 

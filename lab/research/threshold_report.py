@@ -38,6 +38,7 @@ def mean_correlation(returns: np.ndarray) -> float:
 
 
 def _benchmark(store: Store) -> tuple[np.ndarray, float]:
+    """The benchmark's daily returns and its Sharpe on the development bars."""
     bars = dev.training_bars("4h", store)
     held = backtest(bars, pd.Series(1.0, index=bars.index), Costs(0.0, 0.0)).returns
     per_year = float(pd.Timedelta(days=365) / bars["event_time"].diff().median())
@@ -45,6 +46,7 @@ def _benchmark(store: Store) -> tuple[np.ndarray, float]:
 
 
 def _required_table(per_year: float, reps: int, seed: int) -> str:
+    """The table of the Sharpe needed to clear the bar at each track-record length."""
     rows = []
     for years in YEARS:
         study = thresholds.Study(int(per_year * years), per_year, reps, seed)
@@ -53,6 +55,7 @@ def _required_table(per_year: float, reps: int, seed: int) -> str:
 
 
 def _calibration(study: thresholds.Study) -> tuple[str, float]:
+    """The calibration table and the cut it implies, from the study's simulations."""
     rows, cuts = [], []
     for rho in CORRELATIONS:
         trials = {"raw": float(POOL), "effective": thresholds.effective_trials(POOL, rho)}
@@ -66,6 +69,7 @@ def _calibration(study: thresholds.Study) -> tuple[str, float]:
 
 
 def _power_table(study: thresholds.Study, cut: float, n_trials: float) -> str:
+    """The table of detection power at each true Sharpe."""
     rows = [
         [s, thresholds.power_at(study, s, n_trials, 0.95), thresholds.power_at(study, s, n_trials, cut)]
         for s in TRUE_SHARPES
@@ -74,6 +78,7 @@ def _power_table(study: thresholds.Study, cut: float, n_trials: float) -> str:
 
 
 def _years_table(study: thresholds.Study, cut: float) -> str:
+    """The table of years needed to detect each true Sharpe."""
     rows = []
     for sharpe in (1.0, 1.5, 2.0):
         for n in (10, 170):
@@ -91,6 +96,7 @@ def _years_table(study: thresholds.Study, cut: float) -> str:
 
 
 def _fold_table(study: thresholds.Study, benchmark: np.ndarray) -> str:
+    """The table of fold-win shares for each skill level against the benchmark."""
     rows = []
     for skill in SKILLS:
         rows.append(

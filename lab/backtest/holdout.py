@@ -43,6 +43,7 @@ class Check(NamedTuple):
 
 
 def _gate(name: str, run: Callable[[], tuple[bool, str]]) -> Check:
+    """Run one acceptance gate and report it as a named check; a crash counts as a failed gate."""
     try:
         passed, detail = run()
     except (DataError, LabError) as e:
@@ -59,24 +60,29 @@ def acceptance_checks(root: Path, spec: AgentSpec, store: Store | None = None) -
     family: dict = {}
 
     def reviewed() -> tuple[bool, str]:
+        """Gate: the latest eval passed on committed code and was red-team reviewed."""
         latest = reviewed_candidate(spec.name, state, spec.path)
         return True, f"trial {latest['trial']} passed and was reviewed at {latest['git_sha']}"
 
     def unused() -> tuple[bool, str]:
+        """Gate: the one-shot holdout has not been run yet."""
         return not state.holdouts, "the holdout has not been run" if not state.holdouts else "already run"
 
     def deflated() -> tuple[bool, str]:
+        """Gate: the Deflated Sharpe over the whole family reaches the screening level."""
         family["result"] = overfit.family_check(root, candidate, bars, costs, VALIDATION_START)
         r = family["result"]
         return r.dsr >= SCREEN_DSR, f"DSR {r.dsr:.3f} counting {r.n_trials} trials (need {SCREEN_DSR})"
 
     def not_overfit() -> tuple[bool, str]:
+        """Gate: the Probability of Backtest Overfitting across the family is below the limit."""
         pbo = family["result"].pbo.pbo if "result" in family else None
         if pbo is None:
             raise DataError("needs the family check")
         return pbo < PBO_MAX, f"PBO {pbo:.2f} across the family (need below {PBO_MAX})"
 
     def ablated() -> tuple[bool, str]:
+        """Gate: removing any of the strategy's layers makes it worse."""
         with_layers = _ablations(root, candidate, bars, costs)
         if not with_layers:
             raise DataError("strategy defines no ablations()")
@@ -93,6 +99,7 @@ def acceptance_checks(root: Path, spec: AgentSpec, store: Store | None = None) -
 
 
 def _ablations(root: Path, trial: lineage.Trial, bars, costs: Costs) -> list[ablation.Ablation]:
+    """The ablation results of the candidate's strategy, rebuilt from its recorded commit."""
     with tempfile.TemporaryDirectory() as tmp:
         agent_dir = overfit.export_tools(root, trial, Path(tmp))
         strategy = acceptance.load_strategy(agent_dir)

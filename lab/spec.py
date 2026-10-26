@@ -35,6 +35,7 @@ class Criterion:
         return value is not None and OPS[self.op](value, self.threshold)
 
     def __str__(self) -> str:
+        """The criterion as text, for example `dsr >= 0.5`."""
         return f"{self.metric} {self.op} {self.threshold}"
 
 
@@ -52,6 +53,7 @@ class AgentSpec:
 
 
 def _criterion(agent: str, raw: dict) -> Criterion:
+    """A validated acceptance criterion from its raw spec entry."""
     try:
         metric, op, threshold = raw["metric"], raw["op"], float(raw["threshold"])
     except (KeyError, TypeError, ValueError) as e:

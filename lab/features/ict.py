@@ -58,14 +58,17 @@ def validate_bars(bars: pd.DataFrame) -> None:
 
 
 def _chart(bars: pd.DataFrame) -> Chart:
+    """The bars' price columns as the arrays the detectors read."""
     return Chart(*(bars[c].to_numpy(dtype="float64") for c in PRICE_COLUMNS))
 
 
 def _frame(bars: pd.DataFrame, columns: dict) -> pd.DataFrame:
+    """A frame of detector columns on the bars' index."""
     return pd.DataFrame(columns, index=bars.index)
 
 
 def _nan(n: int) -> np.ndarray:
+    """An array of `n` NaNs."""
     return np.full(n, np.nan)
 
 

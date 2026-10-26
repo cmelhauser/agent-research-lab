@@ -1,5 +1,7 @@
 # The pilot as an experiment (a proposal for the owner; the pilot stays paused)
 
+> **Superseded by `docs/PLAN-swarm-profit.md` (lane B). Kept for the record.**
+
 Written 2026-10-20. `docs/PLAN-pilot.md` is **still paused** and nothing here lifts the pause. This is the case for treating one small paid attempt as *the purchase of information*, and the conditions under which it would be worth buying.
 
 ## Why information, not profit

@@ -48,6 +48,7 @@ WORKER_ENV = frozenset(
 
 
 def _git(cwd: Path, *args: str) -> str:
+    """Run a git command in `cwd` and return its trimmed output."""
     return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, check=True).stdout.strip()
 
 

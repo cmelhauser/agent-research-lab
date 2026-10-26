@@ -154,6 +154,7 @@ def build_policies(strategies: dict[str, Strategy]) -> tuple[list[Policy], list[
     swarm, gate = strategies[SWARM], strategies[GATE]
 
     def scaled(s: Strategy, size: float) -> Paths:
+        """The strategy's paths at `size`, never above its unlevered limit."""
         return s.paths.scaled(min(size, s.unlevered_limit))
 
     baselines = [

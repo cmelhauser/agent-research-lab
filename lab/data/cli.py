@@ -36,6 +36,7 @@ def store_for(root: Path, args: argparse.Namespace) -> Store:
 
 
 def _timestamp(text: str) -> datetime:
+    """A command-line time as a UTC timestamp."""
     try:
         ts = pd.Timestamp(text)
     except ValueError as e:
@@ -44,6 +45,7 @@ def _timestamp(text: str) -> datetime:
 
 
 def _save(store: Store, dataset: str, frame: pd.DataFrame, key: list[str]) -> int:
+    """Write a frame into the store and return how many new rows it added."""
     added = store.write(dataset, frame, key) if len(frame) else 0
     print(f"{dataset}: fetched {len(frame)} rows, {added} new")
     return EXIT_OK
@@ -81,6 +83,7 @@ def cmd_coinbase_intx_funding(root: Path, args: argparse.Namespace) -> int:
 
 
 def _binance_fetch(root: Path, args: argparse.Namespace, kind: str) -> int:
+    """Fetch Binance archive klines, funding or metrics for the requested months and store them."""
     client, store = make_client(), store_for(root, args)
     if kind == "metrics":
         periods, dataset = binance.days(args.first, args.last), f"binance/um/metrics/{args.symbol}"
@@ -246,6 +249,7 @@ def cmd_record(root: Path, args: argparse.Namespace) -> int:
 
 
 def _add(cmds, name: str, func, help_text: str) -> argparse.ArgumentParser:
+    """Add one `lab data` sub-command and return its parser."""
     p = cmds.add_parser(name, help=help_text)
     p.set_defaults(func=func)
     return p

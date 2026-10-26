@@ -1,0 +1,35 @@
+# Next steps
+
+Kept current by hand; last reviewed 2026-10-26. The reasons and the numbers are in [docs/PLAN-swarm-profit.md](docs/PLAN-swarm-profit.md); this file is the short list of what to do, in order. Nothing here is started unless it says so.
+
+## Running now (nothing to do except look)
+
+* **Alpaca paper trial** (since 2026-10-24, hourly from the Mac): the stock account holds the ETF sleeves and the crypto account trades the swarm's crypto book through the pilot executor. Check with `lab paper ping-alpaca --account stock|crypto --env-file .env`, `lab paper alpaca-track`, `lab paper shortfall` and `lab paper pilot`. Log: `data/logs/paper.log`.
+* **Forward evidence** (no decision before 120 forward days): `lab research gate-forward` and `complement-forward` after the next Binance archive month is fetched (early November); `etf-activity` is evaluated once on 2027-04-19.
+
+## Owner actions
+
+1. Check the first live paper crypto orders (accepted, filled, balances match) and the tracking lines after a week.
+2. Delete merged remote branches (the assistant was not permitted to): `git branch -r --merged origin/main | grep -v -E 'origin/(main|HEAD)' | sed 's#origin/##' | xargs -n 20 git push origin --delete`.
+3. Send HyroTrader the questions still open after reading its site (refund conditions, daily-loss reset hour, payout cap, whether an hourly flatten counts as high-frequency): `docs/research/firm-questions.md`.
+4. Decide whether the pilot ever goes live on Binance.US (fund $250 USDC, key into Secrets Manager, gates G0 to G3 in `docs/PLAN-pilot-own-capital.md`) or the Alpaca paper trial stays the pilot for now.
+
+## Engineering, in priority order
+
+1. **Mutation testing of the rest of `lab/research/prop.py`** (the path builders, summaries and report text: about 250 survivors listed in `docs/research/mutation.md`): kill or review each, then `scripts/mutation.sh` can run whole.
+2. **Holdout rule v2 in code** (`docs/research/preregistration-holdout-rule-v2.md`): write-ahead holdout records, family-level refusal, the bootstrap condition in the holdout reports.
+3. **More property tests**: executor idempotence across runs, truncation invariance of the studies' signals.
+4. **Deploy** (only if always-on is wanted): extend `deploy/aws/` with the Alpaca steps and secrets; today it knows only Binance.US and has never been deployed.
+5. **Alpaca crypto details to confirm on real fills**: price tick sizes, the 25 bps taker fee assumption, partial fills of one order (a fill id is the order id).
+6. **Binance.US `ping` extensions**: key-permission check (order-test endpoint) and bid/ask spread.
+
+## Research, in priority order (each pre-registered before it runs, 2025+ unread)
+
+1. Calendar and flow regularities on BTC and ETH hourly bars, at most 12 fixed rules (`docs/research/new-return-sources.md`).
+2. Short-horizon sources, only after the shortfall report has real fills to price costs.
+3. Funding-rate regime as a filter on the existing book, with the longer history.
+4. Anything touching the swarm's weights waits for the forward windows.
+
+## Closed (do not redo without a new reason)
+
+CFD-proxy trend sleeve (failed on swaps), more altcoins, derivatives and on-chain signals, short trend, ICT bots, volatility overlays, idle-cash yield at $250 (`docs/research/idle-cash-yield.md`).

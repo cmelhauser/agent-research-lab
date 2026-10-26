@@ -60,6 +60,7 @@ class Store:
     """
 
     def __init__(self, root: Path):
+        """A store rooted at `root` (created on first write)."""
         self.root = root
 
     def path(self, dataset: str) -> Path:
@@ -70,6 +71,7 @@ class Store:
 
     @contextmanager
     def _locked(self) -> Iterator[None]:
+        """A cross-process lock on the store while a write is made."""
         self.root.mkdir(parents=True, exist_ok=True)
         with (self.root / ".lock").open("w", encoding="utf-8") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
@@ -113,6 +115,7 @@ class Store:
         return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
 
     def _record(self, dataset: str, frame: pd.DataFrame, path: Path) -> None:
+        """Record a dataset's size, range and SHA-256 hash in the manifest."""
         manifest = self.manifest()
         manifest[dataset] = {
             "rows": len(frame),

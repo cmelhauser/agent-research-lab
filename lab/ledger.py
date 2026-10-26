@@ -36,6 +36,7 @@ TRANSITIONS = {
 
 
 def _now() -> str:
+    """The current UTC time as an ISO string with microseconds."""
     return datetime.now(UTC).isoformat(timespec="microseconds")
 
 
@@ -79,6 +80,7 @@ class Ledger:
     """Reads and appends one agent's ledger.jsonl."""
 
     def __init__(self, agent_dir: Path):
+        """The ledger of the agent in `agent_dir`."""
         self.agent_dir = agent_dir
         self.path = agent_dir / LEDGER
 

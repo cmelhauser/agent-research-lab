@@ -82,6 +82,7 @@ def filter_leg(btc: pd.DataFrame, eth: pd.DataFrame, series: pd.DataFrame, windo
     flag = below_average(series, window)
 
     def known(dates: pd.DatetimeIndex) -> pd.Series:
+        """The filter's flag known on each date."""
         return known_indicator(dates, ordered, flag)
 
     return average(flag_leg(btc, known, costs), flag_leg(eth, known, costs))

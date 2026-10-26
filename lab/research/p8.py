@@ -65,6 +65,7 @@ def p8_report(store: Store, _args: argparse.Namespace) -> str:
     sub = decision_family()
 
     def run(name: str, layers: Layers) -> Summary:
+        """The summary of the crypto strategy under `layers` across the decision sub-family."""
         return summarise(name, PICKED[CRYPTO], [s for s in (score_rules(paths, r, layers) for r in sub) if s])
 
     baseline = run("baseline: trio 0.75x, both P2 layers", BOTH)

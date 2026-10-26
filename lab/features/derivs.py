@@ -39,6 +39,7 @@ DAY = 6  # 4-hour bars per day
 def _latest(
     bars: pd.DataFrame, features: pd.DataFrame, columns: tuple[str, ...], prefix: str
 ) -> pd.DataFrame:
+    """The latest feature row known strictly before each bar's close, columns prefixed."""
     decisions = bars[[AVAILABLE_AT]].rename(columns={AVAILABLE_AT: "decision"})
     joined = asof_join(decisions, "decision", features[[EVENT_TIME, AVAILABLE_AT, *columns]], prefix)
     out = joined[[f"{prefix}_{c}" for c in columns]]

@@ -1,5 +1,7 @@
 # Money plan: one firm, lowest fee, smallest account, then step up
 
+> **Superseded 2026-10-23 by `docs/PLAN-swarm-profit.md` (prop economics were corrected to negative at the eligible firms; see `docs/research/errata.md`). Kept for the record.**
+
 Written 2026-10-19 at the owner's instruction. This is the owner's operating plan for making money with prop firms. It is deliberately separate from the research (`docs/PLAN.md`, `docs/PLAN-prop.md`) and the bots (`lab/`): the research and the bots produce a *configuration* (which rules, what size, which layers, with measured pass and survival bounds) and this plan decides *where and how much*. The two sides talk through one interface: the configuration the lab certifies for a given rule shape, and the live evidence from the paper and pilot accounts.
 
 ## 1. Fixed rules

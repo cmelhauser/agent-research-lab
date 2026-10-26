@@ -33,6 +33,7 @@ from lab.training import diff_violations, train_status
 
 
 def _agent_dir(root: Path, name: str) -> Path:
+    """The folder of agent `name` under `root`."""
     return root / "agents" / name
 
 
@@ -219,6 +220,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
 
     def command(name, func, help_text, *args):
+        """Register one sub-command with its handler, help text and extra arguments."""
         p = sub.add_parser(name, help=help_text)
         p.set_defaults(func=func)
         for arg in args:

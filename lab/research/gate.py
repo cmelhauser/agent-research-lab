@@ -94,6 +94,7 @@ def fit_stumps(x: np.ndarray, y: np.ndarray):
         stumps.append((j, cut, a, b))
 
     def predict(q: np.ndarray) -> np.ndarray:
+        """The boosted stumps' prediction for each row of `q`."""
         out = np.full(len(q), base)
         for j, cut, a, b in stumps:
             out += SHRINK * np.where(q[:, j] <= cut, a, b)

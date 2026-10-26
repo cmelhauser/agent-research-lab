@@ -96,6 +96,7 @@ def signal_table(
     """The observations (with availability) and flag of each requested filter agent."""
 
     def frame(dataset: str) -> pd.DataFrame:
+        """The stored frame of one input dataset."""
         return inputs[dataset]
 
     builders: dict[str, Callable[[], tuple[pd.DataFrame, pd.Series]]] = {
@@ -132,6 +133,7 @@ def filtered_leg(
     """A volatility-targeted long on both coins while a flag (known at each bar's start) is on."""
 
     def known(dates: pd.DatetimeIndex) -> pd.Series:
+        """The filter's flag known on each date."""
         return known_indicator(dates, series, flag)
 
     return average(flag_leg(btc, known, costs), flag_leg(eth, known, costs))

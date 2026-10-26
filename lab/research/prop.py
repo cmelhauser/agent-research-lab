@@ -474,6 +474,7 @@ def coin_held(btc: pd.DataFrame, eth: pd.DataFrame, series: dict, costs: Costs) 
     ordered, flag = series[dataset].sort_values(EVENT_TIME), below_average(series[dataset], window)
 
     def known(dates: pd.DatetimeIndex) -> pd.Series:
+        """The filter's flag known on each date."""
         return known_indicator(dates, ordered, flag)
 
     held = {

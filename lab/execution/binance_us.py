@@ -43,6 +43,7 @@ class Credentials(NamedTuple):
     secret: str
 
     def __repr__(self) -> str:
+        """A representation that hides the key and the secret."""
         return "Credentials(key=<hidden>, secret=<hidden>)"
 
 
@@ -73,10 +74,12 @@ class BinanceUS:
         opener: Callable = urlopen,
         clock: Callable[[], float] = time.time,
     ) -> None:
+        """An adapter with the given credentials; read-only unless `trading`."""
         self.credentials, self.trading, self.opener, self.clock = credentials, trading, opener, clock
         self.rules: dict[str, dict] = {}
 
     def __repr__(self) -> str:
+        """A description that shows the mode and hides the credentials."""
         return f"BinanceUS(trading={self.trading})"
 
     def call(
@@ -218,6 +221,7 @@ class ApiError(LabError):
     """An error response from the exchange: its code and message, with no request detail."""
 
     def __init__(self, path: str, code: int, body: dict) -> None:
+        """An error response, keeping the exchange's code and message (never the request)."""
         self.code, self.message = int(body.get("code", code)), str(body.get("msg", "no message"))[:200]
         super().__init__(f"binance.us {path}: HTTP {code}, code {self.code}: {self.message}")
 

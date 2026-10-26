@@ -29,6 +29,7 @@ DEFAULT_SERIES = ("DTWEXBGS", "DGS2", "DGS10", "EFFR", "M2SL", "CPIAUCSL", "NFCI
 
 
 def _get(client: HttpClient, url: str, series: str, params: dict, field: str) -> dict:
+    """One FRED request, checked to be a JSON object that holds the expected field."""
     data = client.get_json(url, params)
     if not isinstance(data, dict) or field not in data:
         message = data.get("error_message", "") if isinstance(data, dict) else ""

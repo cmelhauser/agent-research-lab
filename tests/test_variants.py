@@ -162,3 +162,20 @@ def test_the_report_runs_end_to_end(tmp_path, capsys, monkeypatch):
     for heading in ("# Swarm variants", "## Earns a forward test", "## The bagged shadow", "idle-cash yield"):
         assert heading in text
     assert variants.variants_report(store, argparse.Namespace()).startswith("# Swarm variants")
+
+
+def test_thread_parity_weights_on_a_day_never_depend_on_that_day_or_later_returns():
+    """Rewriting every return from day 560 on leaves the weights up to and including day 560 unchanged.
+
+    The weights for day t come from volatility known before t (a shift of one day); a weight that moved here
+    would mean a look-ahead, and one that did not move afterwards would mean the test cannot see lags at all.
+    """
+    returns = agents(700)
+    cut = returns.index[560]
+    rewritten = returns.copy()
+    rng = np.random.default_rng(11)
+    rewritten.loc[rewritten.index >= cut] = rng.normal(0, 0.05, rewritten.loc[rewritten.index >= cut].shape)
+    first, second = variants.thread_parity(returns), variants.thread_parity(rewritten)
+    before = first.index <= cut
+    pd.testing.assert_frame_equal(first[before], second[before])
+    assert not np.allclose(first[~before].to_numpy(), second[~before].to_numpy())

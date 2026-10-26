@@ -69,9 +69,16 @@ def ewma_sigma(close: pd.Series) -> pd.Series:
     return np.sqrt(variance * PER_YEAR)
 
 
+MAX_LOG_RANGE = 0.4  # a day's high/low ratio above e^0.4 (about 49%) is a bad tick, not volatility
+
+
 def parkinson(bars: pd.DataFrame) -> pd.Series:
-    """Parkinson's range-based daily variance estimate."""
-    return np.log(bars["high"] / bars["low"]) ** 2 / (4 * math.log(2))
+    """Parkinson's range-based daily variance estimate, with the log range clipped at `MAX_LOG_RANGE`.
+
+    Coinbase has bad-tick daily bars (BTC 2017-04-15, ETH 2017-06-21, a low near zero) that inflated the
+    estimate eight-fold and made the HAR overlay look like a risk reducer when it was only holding less.
+    """
+    return np.log(bars["high"] / bars["low"]).clip(upper=MAX_LOG_RANGE) ** 2 / (4 * math.log(2))
 
 
 def expanding_ols(x: np.ndarray, y: np.ndarray, min_obs: int, every: int) -> np.ndarray:

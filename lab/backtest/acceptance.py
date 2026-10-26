@@ -24,7 +24,7 @@ from typing import NamedTuple
 import numpy as np
 import pandas as pd
 
-from lab.backtest.engine import Costs, Strategy, assert_causal, backtest, fold_win_share
+from lab.backtest.engine import MATERIAL_TRADE, Costs, Strategy, assert_causal, backtest, fold_win_share
 from lab.backtest.lineage import collect_family
 from lab.backtest.metrics import (
     annualized_sharpe,
@@ -147,7 +147,7 @@ def period_of(strategy: Strategy, bars: pd.DataFrame, costs: Costs, start: pd.Ti
     held = backtest(bars, pd.Series(1.0, index=bars.index), Costs(0.0, 0.0))
     inside = bars[EVENT_TIME] >= start
     mask = inside.to_numpy()
-    changes = position.shift(1).fillna(0.0).diff().abs() > 0
+    changes = position.shift(1).fillna(0.0).diff().abs() > MATERIAL_TRADE  # resizing is not a trade
     return Period(
         result.returns[mask],
         held.returns[mask],

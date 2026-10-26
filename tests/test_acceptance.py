@@ -12,6 +12,7 @@ import pytest
 from fakes import random_bars
 
 from lab.backtest import acceptance
+from lab.backtest.engine import Costs
 from lab.data.store import EVENT_TIME, Store
 from lab.errors import DataError, LabError, LookAheadError
 from lab.ledger import Ledger
@@ -251,3 +252,11 @@ def test_audit_source_refuses_a_data_file_shipped_in_tools(tmp_path):
     (agent / "tools" / "future.npy").unlink()
     (agent / "tools" / "notes.md").write_text("plain text is fine", encoding="utf-8")
     acceptance.audit_source(agent)
+
+
+def test_a_resizing_below_five_percent_of_capital_is_not_counted_as_a_trade():
+    """The trades gate counts material changes only, as the engine does (errata section 4)."""
+    bars = random_bars(400)
+    positions = pd.Series([0.0] * 100 + [1.0] * 100 + [0.98] * 100 + [1.0] * 100, index=bars.index)
+    period = acceptance.period_of(lambda _bars: positions, bars, Costs(0.0, 0.0), bars[EVENT_TIME].iloc[0])
+    assert period.trades == 1  # the entry; the 2% wobbles are resizing

@@ -119,3 +119,126 @@ Research digest, pull requests merged into main in the last seven days (2026-10-
 - #33 Sleeves holdout: all three diversifier sleeves confirmed (one-shot, pre-registered)
 
 Nothing above is evidence of an edge. Five days or fewer per account; the plan calls for four to eight weeks before real money is even discussed.
+
+## Week ending 2026-10-26
+
+Equity figures are from the account logs (2026-10-19 close to 2026-10-26 close). Two accounts not in the header table are also reported below as observation accounts (sol-trend, swarm); the Alpaca paper accounts are not covered here.
+
+### Incumbent: sma100+voltarget
+
+Report: status **tracking the backtest**.
+
+| measure | value |
+|---|---|
+| days logged | 12 |
+| equity (USD) | 9,892.16 |
+| return since start | -1.08% |
+| buy and hold since start | -0.98% |
+| current exposure | 1 |
+| trades | 1 |
+| latest gap to backtest | +0.79 pp |
+| largest gap to backtest | 1.03 pp |
+
+Trades this week: none (the only trade is the 2026-10-15 buy of 0.12364 BTC at 80,840.85).
+
+Equity change over the week: -2.38% (10,133.79 to 9,892.16 USD); BTC buy and hold over the same days -2.38% (81,963.39 to 80,009.07). The report says it is tracking the backtest.
+
+Mock evaluation: cells passed / failed / open 0 / 16 / 16; worst day -3.67%; drawdown from the peak 4.95%; 3 qualifying days.
+
+### Shadow: btc+eth-ensemble
+
+Report: status **tracking the backtest**.
+
+| measure | value |
+|---|---|
+| days logged | 11 |
+| equity (USD) | 9,652.58 |
+| return since start | -3.47% |
+| trades | 12 |
+| latest gap to backtest | -0.71 pp |
+| largest gap to backtest | 1.06 pp |
+
+Trades this week (date, side, asset, quantity, price):
+- 2026-10-19 buy ETH-USD 0.12198 at 2,403.10
+- 2026-10-21 sell ETH-USD 0.00763 at 2,449.78
+- 2026-10-22 sell ETH-USD 0.00390 at 2,475.12
+- 2026-10-23 sell BTC-USD 0.01517 at 81,059.89 (BTC target 1.0 to 0.75); buy ETH-USD 0.01459 at 2,385.76
+- 2026-10-25 buy ETH-USD 0.00518 at 2,353.91
+- 2026-10-26 buy BTC-USD 0.00015 at 80,049.07; buy ETH-USD 0.00416 at 2,328.69
+
+Equity change over the week: -2.19% (9,869.06 to 9,652.58 USD). Half BTC and half ETH held from 2026-10-19 prices would have been -2.74% (BTC -2.38%, ETH -3.10%), computed from the equity log. The report says it is tracking the backtest.
+
+Mock evaluation: cells passed / failed / open 0 / 16 / 16 (failed cells: caps 3%; floors 6%, 10%); worst day -3.24%; drawdown from the peak 4.59%; 2 qualifying days.
+
+### dollar-weak
+
+Report: status **tracking the backtest**.
+
+| measure | value |
+|---|---|
+| days logged | 11 |
+| equity (USD) | 10,000.00 |
+| return since start | 0.00% |
+| trades | 0 |
+| dollar flag today (1 = long) | 0 |
+| latest dollar value used | 2026-10-16 |
+| latest gap to backtest | 0 |
+| largest gap to backtest | 0 |
+
+Trades this week: none; the flag has been 0 (cash) throughout.
+
+Equity change over the week: 0.00%, against -2.74% for half BTC and half ETH held over the same days. The report says it is tracking the backtest.
+
+Mock evaluation: cells passed / failed / open 0 / 0 / 32; worst day 0.00%; drawdown 0.
+
+### Diversifier ETF
+
+Report: status **tracking the backtest**.
+
+| measure | value |
+|---|---|
+| days logged | 6 |
+| equity (USD) | 10,001.57 |
+| return since start | +0.02% |
+| trades | 11 |
+| holdings | BIL 50%, DBMF 33%, PDBC 8%, SPY 8% |
+| latest gap to backtest | -0.001 pp |
+| largest gap to backtest | 0.001 pp |
+
+Trades this week (weight changes): 2026-10-21 BIL +0.0014, DBMF -0.0017; 2026-10-24 BIL -0.0027, DBMF +0.0028; 2026-10-25 BIL +0.0017, DBMF -0.0015, PDBC -0.0010. Small rebalances only.
+
+Equity change over the week: +0.12% (9,990.00 on 2026-10-18 to 10,001.57 on 2026-10-25; the log lags by about two days). The report says it is tracking the sleeves' backtest.
+
+Mock evaluation: cells passed / failed / open 0 / 0 / 32; worst day -0.54%; drawdown 0.17%.
+
+### Observation accounts
+
+- sol-trend (started 2026-10-20, not in the swarm vote): equity 9,761.18, -2.39% since start against SOL buy and hold -2.78%; exposure 0.75; 7 small trades; tracking the backtest; mock evaluation 0 / 0 / 32, worst day -2.47%, drawdown 4.02%.
+- swarm (equal votes from four members, 8 days logged): equity 9,920.43, -0.80% since start; latest size scale 0.92; distance to the 10% floor 9.2% of start; no cap breaches, intraday guard never fired; mock evaluation 0 / 0 / 32, worst day -1.70%, drawdown 2.39%.
+
+### Across the accounts
+
+Returns since each account's own start: incumbent -1.08%, shadow -3.47%, dollar-weak 0.00%, diversifier ETF +0.02%, sol-trend -2.39%, swarm -0.80%. The accounts started on different days, so these are not like-for-like. No report says DRIFT.
+
+STRC watch (watch-only: no position is held and this is not advice): last close 99.36 on 2026-10-23; +0.8% over five trading days; -0.7% from its highest close (100.07); lowest close 74.57; 53 closes below 95; last dividend 0.50 per share on 2026-10-15.
+
+Research digest, pull requests merged into main in the last seven days (15 shown by the listing; the list cap may hide earlier ones):
+- #103 Two Alpaca paper accounts: stock for ETF sleeves, crypto standing in for the Binance.US pilot
+- #102 Hourly job: ETF sleeves on the first Alpaca account, not the whole swarm book
+- #101 The whole swarm book on the Alpaca paper account for the trial period
+- #100 Regenerate hypothetical-ensemble (corrected ties); update plan figures
+- #99 Plan status as of 2026-10-23
+- #98 New return sources: what is closed and what to test first
+- #97 Romano-Wolf over the agent pool (0 of 25 beat the equal mix) and holdout rule v2
+- #96 Property-based tests (Hypothesis) for the lab's invariants
+- #95 Idle-cash yield: researched, not worth building at $250
+- #94 Mutation testing of the performance statistics (28 survivors cut to 8 reviewed)
+- #93 lab paper shortfall: the pilot's cost, missed orders and tracking gap against the model
+- #92 Firm terms from the firms' own pages: HyroTrader allows US residents and own-strategy bots
+- #91 lab paper etf-orders: the ETF sleeves on the Alpaca paper account
+- #90 ping-alpaca --expect-account: refuse a key from another paper account
+- #89 Plan: the big picture for a profitable swarm and a prop pass
+
+Still open: #104 Staleness pass: docstrings everywhere (enforced), docs refreshed, NEXT_STEPS.md.
+
+Nothing above is evidence of an edge. About two weeks of data at most; the plan calls for four to eight weeks before real money is even discussed.

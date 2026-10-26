@@ -14,6 +14,16 @@ Kept current by hand; last reviewed 2026-10-26. The reasons and the numbers are 
 3. Send HyroTrader the questions still open after reading its site (refund conditions, daily-loss reset hour, payout cap, whether an hourly flatten counts as high-frequency): `docs/research/firm-questions.md`.
 4. Decide whether the pilot ever goes live on Binance.US (fund $250 USDC, key into Secrets Manager, gates G0 to G3 in `docs/PLAN-pilot-own-capital.md`) or the Alpaca paper trial stays the pilot for now.
 
+## Revisit what was rejected (added 2026-10-26 at the owner's request)
+
+Rejected ideas get a second, independent look for coding errors and missed variants, because a wrong lag kills a real edge as surely as it invents a fake one.
+
+1. **Audit of the rejections: done 2026-10-26** (three independent reviews; results and priorities in `docs/research/rejected-revisit.md`). No rejection was overturned; four findings change how a result is read.
+2. **For each suspicious finding:** fix the code with a test (a truncation-invariance or lag test, then mutation-test it), re-run under a **new** pre-registration with its trials counted, never on the spent 2025+ data for the crypto trend family.
+3. **Missed variants** the reviewers list are added to the research list below, in priority order.
+4. **Fix first, with tests:** clip the high-low range in `moments.parkinson` (bad ticks); truncation tests for the gate, memory and thread-parity lags; the 5% material-trade rule in `acceptance.py`. The 365-vs-252 question is answered (immaterial: CFD Sharpe 0.328 against 0.318).
+5. **Then re-test, pre-registered:** the six variants listed in the audit, starting with the four-coin basket and `xrp-sol-trend` under their own trial count, and derivatives and on-chain features as filters on the trend rules.
+
 ## Engineering, in priority order
 
 1. **Mutation testing of the rest of `lab/research/prop.py`** (the path builders, summaries and report text: about 250 survivors listed in `docs/research/mutation.md`): kill or review each, then `scripts/mutation.sh` can run whole.

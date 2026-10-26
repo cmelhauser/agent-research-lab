@@ -167,6 +167,7 @@ def builder_may_write(rel: PurePosixPath) -> bool:
 
 
 def _target(tool: str, tool_input: dict) -> str | None:
+    """The path (or pattern) a tool call touches, if any."""
     if tool in WRITE_TOOLS:
         return tool_input.get("file_path") or tool_input.get("notebook_path")
     if tool == "Read":
@@ -181,6 +182,7 @@ WRITE_LANES = {
 
 
 def _check_write(role: str, rel: PurePosixPath | None, raw: str) -> str | None:
+    """A reason to block a write by `role` to `rel`, or None if it is allowed."""
     if role == "red-team":
         return "red-team is read-only"
     if role in WRITE_LANES:
@@ -192,6 +194,7 @@ def _check_write(role: str, rel: PurePosixPath | None, raw: str) -> str | None:
 
 
 def _check_bash(role: str, command: str) -> str | None:
+    """A reason to block a shell command run by `role`, or None if it is allowed."""
     for pattern, reason in [*BASH_DENY.get(role, []), *BASH_DENY_ALL]:
         if re.search(pattern, command):
             return reason
@@ -201,6 +204,7 @@ def _check_bash(role: str, command: str) -> str | None:
 
 
 def _check_builder_read(tool: str, tool_input: dict, root: str) -> str | None:
+    """A reason to block a builder's read or search, or None if it is allowed."""
     raw = _target(tool, tool_input)
     if tool == "Glob" and re.search(
         r"evals|holdout|\btests\b|(?<![\w.-])data/", tool_input.get("pattern", "")

@@ -1,5 +1,7 @@
 # Running the pilot's hourly job on AWS (draft runbook)
 
+> **State 2026-10-26:** not deployed. The Alpaca paper trial runs from the owner's Mac (`scripts/paper.sh`, hourly via launchd). This draft knows only the Binance.US pilot; to run the trial here it would also need the `ALPACA_*` and `ALPACA_CRYPTO_*` secrets and the extra `etf-orders` and `execute --venue alpaca-crypto` steps in `run.sh`. See `NEXT_STEPS.md`.
+
 Written 2026-10-21 for `docs/PLAN-pilot-execution.md`. **Nothing here has been deployed or tested against AWS or Binance.US by the assistant**: the template passes `cfn-lint`, the script passes `bash -n`, the Python it calls is covered by the lab's tests. You build, review and deploy it yourself. The assistant never receives a key.
 
 ## What it is

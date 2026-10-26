@@ -72,6 +72,7 @@ class DryRunBroker:
     """Reads through to a real broker but never places or cancels: orders are only described."""
 
     def __init__(self, inner: Broker) -> None:
+        """Wrap `inner` so that orders are described and never sent."""
         self.inner = inner
 
     def balances(self) -> Balances:

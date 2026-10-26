@@ -66,6 +66,7 @@ class HttpClient:
     _last_request: float | None = field(default=None, init=False, repr=False)
 
     def _throttle(self) -> None:
+        """Sleep long enough to keep the minimum interval between requests."""
         if self._last_request is not None and self.min_interval_s > 0:
             wait = self.min_interval_s - (self.clock() - self._last_request)
             if wait > 0:

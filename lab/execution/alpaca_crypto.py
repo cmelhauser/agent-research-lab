@@ -38,9 +38,11 @@ class AlpacaCrypto:
     """The executor's broker on an Alpaca paper account that trades crypto."""
 
     def __init__(self, paper: Alpaca) -> None:
+        """A broker over an Alpaca adapter built for the crypto paper account."""
         self.paper = paper
 
     def __repr__(self) -> str:
+        """A description that shows the adapter's mode and hides the credentials."""
         return f"AlpacaCrypto({self.paper!r})"
 
     def balances(self) -> Balances:

@@ -1,6 +1,6 @@
 # Idle-cash yield: what exists, what it is worth, and when to build it
 
-Researched 2026-10-23 for item 4 of `docs/PLAN-swarm-profit.md` (lane A). The variants study (`docs/research/results/variants-study.md`) found that the gate would gain about 4 points a year from interest on cash in a real account. This note asks whether the pilot can earn that on Binance.US and whether it is worth building.
+Researched 2026-10-23 for item 4 of `docs/PLAN-swarm-profit.md` (lane A). The variants study (`docs/research/results/swarm-variants.md`) found that the gate would gain about 4 points a year from interest on cash in a real account. This note asks whether the pilot can earn that on Binance.US and whether it is worth building.
 
 ## What was found
 

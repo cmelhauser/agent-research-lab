@@ -1,6 +1,6 @@
 # Pre-registration: a no-trade band to cut trading costs
 
-Written and committed on 2026-10-18, **before** any banded strategy is run. The owner asked what the strategies would cost at Coinbase's retail fees. The capital-by-fee scenarios (`docs/research/results/coinbase-costs.md` once written) show fees of 3 to 5 points of CAGR at 40 to 65 bps per side, because the volatility-targeted strategies adjust their position every day (about 5 to 14 times capital per side per year). Most of those adjustments are small. This study asks whether skipping the small ones keeps the return and cuts the cost. It is an execution change, not a new signal.
+Written and committed on 2026-10-18, **before** any banded strategy is run. The owner asked what the strategies would cost at Coinbase's retail fees. The capital-by-fee scenarios (planned as `coinbase-costs.md`, never written; the fee-sensitivity table in `docs/research/results/hypothetical-ensemble.md` is the nearest result) show fees of 3 to 5 points of CAGR at 40 to 65 bps per side, because the volatility-targeted strategies adjust their position every day (about 5 to 14 times capital per side per year). Most of those adjustments are small. This study asks whether skipping the small ones keeps the return and cuts the cost. It is an execution change, not a new signal.
 
 ## What is tested (one trial, total 53)
 

@@ -17,6 +17,7 @@ from lab.errors import DataError
 
 
 def _fold_edges(n: int, k: int) -> np.ndarray:
+    """The `k + 1` edges of `k` contiguous, near-equal folds over `n` samples."""
     if k < 2 or k > n:
         raise DataError("k must be between 2 and the number of samples")
     return np.linspace(0, n, k + 1).astype(int)

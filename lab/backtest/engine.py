@@ -49,6 +49,7 @@ class BacktestResult(NamedTuple):
 
 
 def _validated(position: pd.Series, index: pd.Index) -> pd.Series:
+    """The position series, checked to sit on exactly the bars' index."""
     if not position.index.equals(index):
         raise DataError("position must be indexed like the bars")
     values = position.to_numpy(float)

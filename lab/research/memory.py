@@ -88,6 +88,7 @@ def memory_report(store: Store, _args: argparse.Namespace) -> str:
     )
 
     def table(judged: list) -> str:
+        """The judged variants as a markdown table."""
         return markdown_table(
             [
                 "variant",

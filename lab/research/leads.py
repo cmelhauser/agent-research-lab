@@ -46,6 +46,7 @@ def transform(level: pd.Series, how: str) -> pd.Series:
 
 
 def _known_level(decisions: pd.DataFrame, features: pd.DataFrame, column: str, name: str) -> pd.Series:
+    """The latest value of `column` known strictly before each decision, named `name`."""
     joined = asof_join(decisions, "decision", features[[EVENT_TIME, AVAILABLE_AT, column]], name)
     return joined[f"{name}_{column}"]
 

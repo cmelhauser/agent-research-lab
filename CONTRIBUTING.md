@@ -7,7 +7,7 @@ Thanks for helping. This is a research lab: agents are improved by iterating on 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -e '.[dev]'
 git config core.hooksPath .githooks      # runs every quality gate before each commit
-scripts/check.sh                         # ruff, ruff format, pylint 10/10, pytest at 100% line+branch coverage
+scripts/check.sh                         # ruff, ruff format, pylint 10/10, pytest at 100% line+branch coverage, every definition in lab/ documented
 .venv/bin/pytest --no-cov tests/test_x.py  # one file: pass --no-cov, or the 100% coverage gate fails on a partial run
 ```
 

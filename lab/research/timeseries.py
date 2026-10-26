@@ -174,6 +174,7 @@ def lead_lag_rule_for(asset: str) -> Callable[[pd.DataFrame, TsInputs], pd.Serie
     """Long when the VAR forecast for `asset` is positive, volatility targeted."""
 
     def rule(bars: pd.DataFrame, inputs: TsInputs) -> pd.Series:
+        """The variant's long-or-flat position from its forecast and the volatility target."""
         close = bars["close"]
         forecast = pd.Series(
             inputs.forecasts[asset].reindex(pd.DatetimeIndex(bars[EVENT_TIME])).to_numpy(), index=close.index

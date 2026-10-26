@@ -26,6 +26,7 @@ PERP_KEY = ["product", EVENT_TIME]
 
 
 def _iso(ts: datetime) -> str:
+    """A timestamp in the ISO form Coinbase's API expects."""
     return pd.Timestamp(ts).tz_convert("UTC").strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
@@ -40,6 +41,7 @@ class CandleRequest:
 
 
 def _fetch_pages(client: HttpClient, req: CandleRequest) -> list:
+    """Candle rows for a request, fetched in windows no larger than the API allows."""
     window = timedelta(seconds=req.granularity * MAX_CANDLES)
     rows: list = []
     cursor = req.start
@@ -82,6 +84,7 @@ def spot_candles(client: HttpClient, req: CandleRequest, now: datetime) -> pd.Da
 
 
 def _number(value) -> float:
+    """A number from a JSON field, NaN when it is missing or empty."""
     return float(value) if value not in (None, "") else float("nan")
 
 
@@ -116,6 +119,7 @@ INTX_KEY = ["instrument", EVENT_TIME]
 
 
 def _intx_pages(client: HttpClient, instrument: str, since: pd.Timestamp | None) -> list:
+    """Funding rows for an INTX instrument, paged newest first until a page reaches `since`."""
     rows: list = []
     offset = 0
     while True:

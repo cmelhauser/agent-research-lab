@@ -159,6 +159,7 @@ def prop_rows(swarm: Paths, sleeve: Paths) -> list[tuple[float, float, float, fl
     both = mix(swarm, sleeve)
 
     def summary(paths: Paths, size: float):
+        """The weak-quartile summary of `paths` at `size` across the decision rule family."""
         scores = [s for s in (score_rules(paths.scaled(size), r, BOTH) for r in decision_family()) if s]
         return summarise("x", size, scores)
 

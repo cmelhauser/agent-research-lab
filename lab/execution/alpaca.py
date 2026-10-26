@@ -38,6 +38,7 @@ class AlpacaError(LabError):
     """An error response from Alpaca: its code and message, with no request detail."""
 
     def __init__(self, path: str, status: int, body: dict) -> None:
+        """An error response, keeping only the HTTP status and Alpaca's message (never the request)."""
         self.status, self.message = status, str(body.get("message", "no message"))[:200]
         super().__init__(f"alpaca {path}: HTTP {status}: {self.message}")
 
@@ -48,9 +49,11 @@ class Alpaca:
     def __init__(
         self, credentials: Credentials, *, trading: bool = False, opener: Callable = urlopen
     ) -> None:
+        """An adapter for the paper account behind `credentials`; read-only unless `trading`."""
         self.credentials, self.trading, self.opener = credentials, trading, opener
 
     def __repr__(self) -> str:
+        """A description that shows the mode and hides the credentials."""
         return f"Alpaca(paper, trading={self.trading})"
 
     def call(

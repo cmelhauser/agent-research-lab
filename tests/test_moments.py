@@ -1,6 +1,7 @@
 """The moments study: volatility estimators, OLS forecasts, flags, PCA, variants and the report."""
 
 import argparse
+import math
 
 import numpy as np
 import pandas as pd
@@ -193,3 +194,12 @@ def test_decision_text_for_a_lone_replacement_or_a_lone_risk_reducer():
     only_replacement = moments.decision_text(judged(True, False))
     assert "meet the replacement rule" in only_replacement
     assert "risk-reducer rule" not in only_replacement
+
+
+def test_a_bad_tick_bar_does_not_inflate_the_range_volatility():
+    """A day whose low is near zero (a Coinbase bad tick) counts as the clip, not as a 10x move."""
+    bars = pd.DataFrame({"high": [101.0, 100.0], "low": [99.0, 0.001]})
+    got = moments.parkinson(bars)
+    clip = moments.MAX_LOG_RANGE**2 / (4 * math.log(2))
+    assert got.iloc[1] == pytest.approx(clip)
+    assert got.iloc[0] == pytest.approx(math.log(101 / 99) ** 2 / (4 * math.log(2)))

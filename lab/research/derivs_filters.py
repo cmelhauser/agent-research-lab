@@ -129,12 +129,12 @@ def window(series: pd.Series, start: pd.Timestamp = START) -> pd.Series:
 
 
 def run_variant(
-    v: Variant, raw: pd.DataFrame, bars: pd.DataFrame, start: pd.Timestamp = START
+    v: Variant, raw: pd.DataFrame, bars: pd.DataFrame, start: pd.Timestamp = START, flagger=flag
 ) -> tuple[Outcome, pd.Series]:
     """The filtered rule at 10 and 20 bps a side, and the unfiltered base at 10 bps (daily returns)."""
     base_position = ensemble_rule(bars["close"])
     days = pd.to_datetime(bars[EVENT_TIME], utc=True).dt.floor("D")
-    off = flag(raw, v).reindex(days).fillna(False).to_numpy()
+    off = flagger(raw, v).reindex(days).fillna(False).to_numpy()
     filtered = base_position * pd.Series(~off, index=bars.index).astype(float)
     mine = window(daily_returns(backtest(bars, filtered, BASE_COSTS).returns), start)
     cheap = window(daily_returns(backtest(bars, filtered, HIGH_COSTS).returns), start)

@@ -46,6 +46,7 @@ from lab.research.longhistory import longhistory_report
 from lab.research.memory import memory_report
 from lab.research.moments import moments_report
 from lab.research.multiple_testing import romano_wolf_report
+from lab.research.onchain_filters import onchain_filters_report
 from lab.research.onchain_report import onchain_confirm_report, onchain_report
 from lab.research.p6 import p6_report
 from lab.research.p8 import p8_report
@@ -255,6 +256,7 @@ REPORTS: dict[str, Callable[[Store, argparse.Namespace], str]] = {
     "split-account": split_account_report,
     "swarm-long": swarm_long_report,
     "derivs-filters": derivs_filters_report,
+    "onchain-filters": onchain_filters_report,
     "ict-revisit": ict_revisit_report,
     "romano-wolf": romano_wolf_report,
     "cfd-sleeve": cfd_sleeve_report,
@@ -304,6 +306,7 @@ NAMES = {
     "split-account": "split-account",
     "swarm-long": "swarm-long",
     "derivs-filters": "derivs-filters",
+    "onchain-filters": "onchain-filters",
     "ict-revisit": "ict-revisit",
     "romano-wolf": "romano-wolf",
     "cfd-sleeve": "cfd-sleeve",
@@ -392,6 +395,7 @@ def register(sub: argparse._SubParsersAction) -> None:
         ),
         ("swarm-long", "pre-registered check: the swarm through the simulator on a longer history"),
         ("derivs-filters", "pre-registered: perpetual-market data as filters on the trend rule"),
+        ("onchain-filters", "pre-registered: on-chain data as filters on the trend rule"),
         ("ict-revisit", "pre-registered: 30 held-position ICT variants after the audit"),
         ("romano-wolf", "descriptive: which pool agents survive a family-wise correction"),
         ("cfd-sleeve", "pre-registered: a trend sleeve on index and commodity CFD proxies for the prop lane"),

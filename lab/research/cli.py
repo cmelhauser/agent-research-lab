@@ -49,6 +49,7 @@ from lab.research.multiple_testing import romano_wolf_report
 from lab.research.onchain_filters import onchain_filters_report
 from lab.research.onchain_report import onchain_confirm_report, onchain_report
 from lab.research.p6 import p6_report
+from lab.research.p6_split import p6_split_report
 from lab.research.p8 import p8_report
 from lab.research.portfolio import cmd_holdout as cmd_portfolio_holdout
 from lab.research.portfolio import portfolio_report
@@ -267,6 +268,7 @@ REPORTS: dict[str, Callable[[Store, argparse.Namespace], str]] = {
     "allocator": allocator_report,
     "band": band_report,
     "p6": p6_report,
+    "p6-split": p6_split_report,
     "p8": p8_report,
     "complement-forward": complement_forward_report,
     "longhistory": longhistory_report,
@@ -317,6 +319,7 @@ NAMES = {
     "allocator": "prop-allocator",
     "band": "no-trade-band-study",
     "p6": "p6-sizing",
+    "p6-split": "p6-split-cap",
     "p8": "p8-press",
     "complement-forward": "complement-forward",
     "longhistory": "longhistory",
@@ -407,6 +410,7 @@ def register(sub: argparse._SubParsersAction) -> None:
         ("allocator", "descriptive: the surveyed prop firms through the family at the pilot sizes"),
         ("band", "pre-registered: a 10%% no-trade band on the shadow candidate at 10 and 60 bps"),
         ("p6", "pre-registered: cap-aware sizing, per-coin caps, shadow alone, weekly decisions"),
+        ("p6-split", "pre-registered: P6 per-coin caps at the account cap divided by the number of coins"),
         ("gate", "pre-registered: cluster the agents and learn when to trust each cluster"),
         ("threads", "descriptive: common threads and differences among the agents"),
         ("memory", "pre-registered: agents weighted by what the swarm remembers about their contribution"),

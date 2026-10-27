@@ -26,6 +26,7 @@ from lab.research.cfd_sleeve import cfd_sleeve_report
 from lab.research.classical import classical_report, cmd_holdout
 from lab.research.complement_forward import complement_forward_report
 from lab.research.derivs_filters import derivs_filters_report
+from lab.research.derivs_holdout import cmd_holdout as cmd_derivs_holdout
 from lab.research.derivs_report import derivs_confirm_report, derivs_report
 from lab.research.diversifiers import diversifiers_report
 from lab.research.diversifiers_holdout import cmd_holdout as cmd_diversifiers_holdout
@@ -489,6 +490,11 @@ def register(sub: argparse._SubParsersAction) -> None:
             "run the short-side trend rule once on the 2025+ holdout",
         ),
         ("band-holdout", cmd_band_holdout, "run the no-trade band once on the 2025+ holdout"),
+        (
+            "derivs-holdout",
+            cmd_derivs_holdout,
+            "run the BTC longs-crowded filter once on the 2025+ holdout",
+        ),
     )
     for name, func, help_text in one_shots:
         one_shot = cmds.add_parser(name, help=help_text)

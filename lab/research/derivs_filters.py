@@ -74,12 +74,12 @@ def day_of(frame: pd.DataFrame) -> pd.Series:
     return pd.to_datetime(frame[EVENT_TIME], utc=True).dt.floor("D")
 
 
-def raw_daily(store: Store, coin: str) -> pd.DataFrame:
+def raw_daily(store: Store, coin: str, cut=training) -> pd.DataFrame:
     """Per UTC day: funding, basis and (BTC only) open interest, long/short ratio and taker ratio."""
     symbol = SYMBOLS[coin]
-    funding = training(store.read(FUNDING.format(symbol)))
-    perp = training(store.read(PERP.format(symbol))).sort_values(EVENT_TIME)
-    spot = coin_bars(store, coin, "1d")
+    funding = cut(store.read(FUNDING.format(symbol)))
+    perp = cut(store.read(PERP.format(symbol))).sort_values(EVENT_TIME)
+    spot = coin_bars(store, coin, "1d", cut)
     spot_close = spot.set_index(day_of(spot))["close"]
     perp_close = perp.groupby(day_of(perp))["close"].last()
     out = pd.DataFrame(
@@ -89,7 +89,7 @@ def raw_daily(store: Store, coin: str) -> pd.DataFrame:
         }
     )
     if coin == "BTC":
-        raw = training(store.read(METRICS))
+        raw = cut(store.read(METRICS))
         valid = raw[(raw["open_interest"] > 0) & (raw["taker_buy_sell_ratio"] > 0)].sort_values(EVENT_TIME)
         last = valid.groupby(day_of(valid)).last()
         out["oi"] = last["open_interest"]
@@ -123,20 +123,22 @@ class Outcome(NamedTuple):
     flagged: pd.Series  # the base rule's daily returns on the flagged days
 
 
-def window(series: pd.Series) -> pd.Series:
-    """The evaluation window of a daily series."""
-    return series[series.index >= START]
+def window(series: pd.Series, start: pd.Timestamp = START) -> pd.Series:
+    """The days of a daily series from `start` on."""
+    return series[series.index >= start]
 
 
-def run_variant(v: Variant, raw: pd.DataFrame, bars: pd.DataFrame) -> tuple[Outcome, pd.Series]:
+def run_variant(
+    v: Variant, raw: pd.DataFrame, bars: pd.DataFrame, start: pd.Timestamp = START
+) -> tuple[Outcome, pd.Series]:
     """The filtered rule at 10 and 20 bps a side, and the unfiltered base at 10 bps (daily returns)."""
     base_position = ensemble_rule(bars["close"])
     days = pd.to_datetime(bars[EVENT_TIME], utc=True).dt.floor("D")
     off = flag(raw, v).reindex(days).fillna(False).to_numpy()
     filtered = base_position * pd.Series(~off, index=bars.index).astype(float)
-    mine = window(daily_returns(backtest(bars, filtered, BASE_COSTS).returns))
-    cheap = window(daily_returns(backtest(bars, filtered, HIGH_COSTS).returns))
-    base = window(daily_returns(backtest(bars, base_position, BASE_COSTS).returns))
+    mine = window(daily_returns(backtest(bars, filtered, BASE_COSTS).returns), start)
+    cheap = window(daily_returns(backtest(bars, filtered, HIGH_COSTS).returns), start)
+    base = window(daily_returns(backtest(bars, base_position, BASE_COSTS).returns), start)
     on_day = pd.Series(off, index=days.to_numpy()).groupby(level=0).any()
     removed = base[on_day.reindex(base.index, fill_value=False).to_numpy()]
     return Outcome(v, mine, cheap, removed), base

@@ -76,9 +76,9 @@ def variants() -> list[Variant]:
     return out
 
 
-def coin_bars(store: Store, coin: str, timeframe: str) -> pd.DataFrame:
-    """Binance spot bars of a coin at 1h, 4h or 1d, known before the holdout, sorted with a fresh index."""
-    hourly = training(store.read(SOURCE.format(SYMBOLS[coin]))).sort_values(EVENT_TIME).reset_index(drop=True)
+def coin_bars(store: Store, coin: str, timeframe: str, cut=training) -> pd.DataFrame:
+    """Binance spot bars of a coin at 1h, 4h or 1d, sorted; `cut` defaults to pre-2025."""
+    hourly = cut(store.read(SOURCE.format(SYMBOLS[coin]))).sort_values(EVENT_TIME).reset_index(drop=True)
     rule = RESAMPLE[timeframe]
     bars = hourly if rule is None else resample_bars(hourly, rule, pd.Timedelta("1h"))
     return bars.sort_values(EVENT_TIME).reset_index(drop=True)

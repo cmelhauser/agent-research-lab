@@ -28,7 +28,7 @@ Rejected ideas get a second, independent look for coding errors and missed varia
 
 1. **Mutation testing of the rest of `lab/research/prop.py`** (the path builders, summaries and report text: about 250 survivors listed in `docs/research/mutation.md`): kill or review each, then `scripts/mutation.sh` can run whole.
 2. ~~**Holdout rule v2 in code**~~ **done 2026-10-27** (`lab/research/holdout_rule.py`: write-ahead claim, refusal by study, family or candidate, bootstrap share and label; agent holdouts are spent per lineage family in `lab/backtest/holdout.py`). New one-shot commands must call `claim` first; the spent commands keep their own checks.
-3. **More property tests**: executor idempotence across runs, truncation invariance of the studies' signals.
+3. **More property tests**: ~~truncation invariance of the derivatives, on-chain and memory-scale signals~~ done 2026-10-27 (`tests/test_properties_signals.py`); executor idempotence is example-tested (`tests/test_execution.py::test_a_second_run_the_same_day_places_nothing_twice_and_logs_nothing`); a Hypothesis form over random decisions and prices is still open.
 4. **Deploy** (only if always-on is wanted): extend `deploy/aws/` with the Alpaca steps and secrets; today it knows only Binance.US and has never been deployed.
 5. **Alpaca crypto details to confirm on real fills**: price tick sizes, the 25 bps taker fee assumption, partial fills of one order (a fill id is the order id).
 6. **Binance.US `ping` extensions**: key-permission check (order-test endpoint) and bid/ask spread.

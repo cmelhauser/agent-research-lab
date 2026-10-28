@@ -35,22 +35,36 @@ def memory_weights(memory: np.ndarray) -> np.ndarray:
     return BLEND / len(memory) + (1.0 - BLEND) * tilt / tilt.sum()
 
 
-def run_memory(returns: pd.DataFrame, context: pd.Series, by_context: bool) -> pd.DataFrame:
-    """Daily agent weights: equal for the first WARMUP days, then from the memory known before each day."""
+def daily_gains(returns: pd.DataFrame, scale: pd.DataFrame | None) -> np.ndarray:
+    """Each agent's daily return over the equal mix, divided by `scale` (its prior volatility) when given."""
+    values = returns.to_numpy()
+    gains = values - values.mean(axis=1, keepdims=True)
+    if scale is None:
+        return gains
+    with np.errstate(divide="ignore", invalid="ignore"):
+        return np.nan_to_num(gains / scale.reindex(returns.index).to_numpy(), nan=0.0, posinf=0.0, neginf=0.0)
+
+
+def run_memory(
+    returns: pd.DataFrame, context: pd.Series, by_context: bool, scale: pd.DataFrame | None = None
+) -> pd.DataFrame:
+    """Daily agent weights: equal for the first WARMUP days, then from the memory known before each day.
+
+    With `scale` (each agent's volatility known before the day) the daily gains are divided by it first.
+    """
     n = returns.shape[1]
     overall, own = np.zeros(n), {c: np.zeros(n) for c in CONTEXTS}
     seen = dict.fromkeys(CONTEXTS, 0)
-    values, weights = returns.to_numpy(), np.full(returns.shape, 1.0 / n)
-    labels = context.reindex(returns.index)
+    weights = np.full(returns.shape, 1.0 / n)
+    labels, gains = context.reindex(returns.index), daily_gains(returns, scale)
     for i in range(len(returns)):
         label = labels.iloc[i]
         if i >= WARMUP and isinstance(label, str):
             use = own[label] if by_context and seen[label] >= MIN_CONTEXT else overall
             weights[i] = memory_weights(use)
-        gain = values[i] - values[i].mean()
-        overall = DECAY * overall + gain
+        overall = DECAY * overall + gains[i]
         if isinstance(label, str):
-            own[label] = DECAY * own[label] + gain
+            own[label] = DECAY * own[label] + gains[i]
             seen[label] += 1
     return pd.DataFrame(weights, index=returns.index, columns=returns.columns)
 

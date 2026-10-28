@@ -27,7 +27,7 @@ Rejected ideas get a second, independent look for coding errors and missed varia
 ## Engineering, in priority order
 
 1. **Mutation testing of the rest of `lab/research/prop.py`** (the path builders, summaries and report text: about 250 survivors listed in `docs/research/mutation.md`): kill or review each, then `scripts/mutation.sh` can run whole.
-2. **Holdout rule v2 in code** (`docs/research/preregistration-holdout-rule-v2.md`): write-ahead holdout records, family-level refusal, the bootstrap condition in the holdout reports.
+2. ~~**Holdout rule v2 in code**~~ **done 2026-10-27** (`lab/research/holdout_rule.py`: write-ahead claim, refusal by study, family or candidate, bootstrap share and label; agent holdouts are spent per lineage family in `lab/backtest/holdout.py`). New one-shot commands must call `claim` first; the spent commands keep their own checks.
 3. **More property tests**: executor idempotence across runs, truncation invariance of the studies' signals.
 4. **Deploy** (only if always-on is wanted): extend `deploy/aws/` with the Alpaca steps and secrets; today it knows only Binance.US and has never been deployed.
 5. **Alpaca crypto details to confirm on real fills**: price tick sizes, the 25 bps taker fee assumption, partial fills of one order (a fill id is the order id).

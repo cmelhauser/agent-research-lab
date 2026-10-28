@@ -65,8 +65,9 @@ def acceptance_checks(root: Path, spec: AgentSpec, store: Store | None = None) -
         return True, f"trial {latest['trial']} passed and was reviewed at {latest['git_sha']}"
 
     def unused() -> tuple[bool, str]:
-        """Gate: the one-shot holdout has not been run yet."""
-        return not state.holdouts, "the holdout has not been run" if not state.holdouts else "already run"
+        """Gate: no agent of the family has run the one-shot holdout (it is spent per family)."""
+        spent = spent_by(root, spec.name)
+        return not spent, "the holdout has not been run" if not spent else f"already run by {spent[0]}"
 
     def deflated() -> tuple[bool, str]:
         """Gate: the Deflated Sharpe over the whole family reaches the screening level."""
@@ -142,12 +143,18 @@ def _score_out_of_sample(
     )
 
 
+def spent_by(root: Path, name: str) -> list[str]:
+    """The agents of `name`'s family that have already run the holdout (rule v2: spent per family)."""
+    return [m for m in lineage.members(root, name) if Ledger(root / "agents" / m).state().holdouts]
+
+
 def run_holdout(root: Path, spec: AgentSpec, store: Store | None = None) -> dict:
     """Run the candidate once on the holdout, record it in the ledger, and return the outcome."""
     ledger = Ledger(spec.path)
     state = ledger.state()
-    if state.holdouts:
-        raise LabError(f"{spec.name}: the holdout was already run")
+    spent = spent_by(root, spec.name)
+    if spent:
+        raise LabError(f"{spec.name}: the holdout was already run (by {spent[0]}, same family)")
     candidate = lineage.Trial(spec.name, reviewed_candidate(spec.name, state, spec.path)["git_sha"])
     family = overfit.family_check(root, candidate, dev.training_bars("4h", store), Costs(), VALIDATION_START)
     metrics, pooled = _score_out_of_sample(root, candidate, family, store)

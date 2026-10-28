@@ -34,6 +34,16 @@ def root_of(root: Path, name: str) -> str:
     return name
 
 
+def members(root: Path, name: str) -> list[str]:
+    """Every agent that shares `name`'s lineage root, itself included, in name order."""
+    top = root_of(root, name)
+    return [
+        spec.parent.name
+        for spec in sorted((root / "agents").glob("*/spec.yaml"))
+        if root_of(root, spec.parent.name) == top
+    ]
+
+
 def collect_family(root: Path, name: str) -> Family:
     """All trials of every agent that shares `name`'s lineage root."""
     top = root_of(root, name)

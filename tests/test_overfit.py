@@ -266,7 +266,7 @@ def test_a_gate_that_cannot_run_fails_with_its_reason(family, store):
     spec = load_spec(root / "agents" / "bot-clone")
     Ledger(spec.path).append("holdout", git_sha="x", metrics={}, criteria={}, passed=False, n_trials=1)
     checks = {c.name: c for c in holdout.acceptance_checks(root, spec, store)}
-    assert checks["holdout unused"] == holdout.Check("holdout unused", False, "already run")
+    assert checks["holdout unused"] == holdout.Check("holdout unused", False, "already run by bot-clone")
     assert checks["passed in-loop criteria and red-team review"].passed
 
 
@@ -385,3 +385,15 @@ def test_promotion_refuses_code_that_changed_after_the_evaluated_commit(family):
     state.evals[-1]["git_sha"] = "0000000"  # a commit that does not exist
     with pytest.raises(LabError, match="cannot compare"):
         reviewed_candidate("bot-clone", state, agent)
+
+
+def test_a_holdout_run_by_a_relative_spends_the_family(family, store):
+    root, _ = family
+    parent, clone = load_spec(root / "agents" / "bot"), load_spec(root / "agents" / "bot-clone")
+    Ledger(clone.path).append("holdout", git_sha="x", metrics={}, criteria={}, passed=False, n_trials=1)
+    assert holdout.spent_by(root, "bot") == ["bot-clone"]
+    assert lineage.members(root, "bot-clone") == ["bot", "bot-clone"]
+    checks = {c.name: c for c in holdout.acceptance_checks(root, parent, store)}
+    assert checks["holdout unused"] == holdout.Check("holdout unused", False, "already run by bot-clone")
+    with pytest.raises(LabError, match="same family"):
+        holdout.run_holdout(root, parent, store)

@@ -31,3 +31,5 @@ A holdout of 21 months can only detect a large effect, so most honest candidates
 ## Status
 
 The rule is adopted as written. The code changes (write-ahead record, family-level refusal, the bootstrap condition in the holdout reports) are separate work and each needs a test that the old behaviour cannot return.
+
+**Implemented 2026-10-27:** `lab/research/holdout_rule.py` (write-ahead `claim`, `finish`, `positive_share`, `label`) with `lab research derivs-holdout` as its first user, and `lab/backtest/holdout.py` refuses a holdout when any agent of the lineage family has run one. The seven earlier research holdout commands keep their own once-only checks and are not re-labelled.

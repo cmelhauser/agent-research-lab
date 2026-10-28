@@ -9,22 +9,18 @@ refused, and the command needs `--confirm-one-shot`.
 from __future__ import annotations
 
 import argparse
-import json
-import math
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import NamedTuple
 
-import numpy as np
 import pandas as pd
 
 from lab.backtest.metrics import annualized_sharpe, max_drawdown
 from lab.data.cli import store_for
 from lab.data.store import Store
-from lab.errors import LabError
 from lab.exit_codes import EXIT_NOT_PASSED, EXIT_OK
 from lab.research.classical import PER_YEAR, cagr
 from lab.research.derivs_filters import MAX_FLAGGED, Variant, raw_daily, run_variant
+from lab.research.holdout_rule import claim, finish, positive_share
 from lab.research.ict_revisit import coin_bars
 from lab.research.report import markdown_table, write_report
 from lab.research.split import HOLDOUT_START
@@ -34,7 +30,8 @@ STUDY = "derivs-holdout"
 CANDIDATE = Variant("BTC longs crowded (daily)", "longs", 1, "daily", "BTC")
 RECORDS = Path("docs/research/holdout-records.jsonl")
 RESULTS = Path("docs/research/results/derivs-holdout.md")
-BLOCK, RESAMPLES, SEED = 20, 2000, 20261027
+SEED = 20261027
+FAMILY = "derivs-filters"
 MIN_POSITIVE_SHARE, MIN_P_BETTER = 0.80, 0.50
 
 
@@ -76,15 +73,6 @@ class Result(NamedTuple):
         return "not rejected (v1)" if held[1] and held[2] and held[4] else "rejected"
 
 
-def positive_share(daily: np.ndarray) -> float:
-    """The share of 20-day block resamples whose Sharpe is above zero (seed fixed in the pre-registration)."""
-    n = len(daily)
-    rng = np.random.default_rng(SEED)
-    starts = rng.integers(0, n - BLOCK + 1, size=(RESAMPLES, math.ceil(n / BLOCK)))
-    sample = daily[(starts[:, :, None] + np.arange(BLOCK)).reshape(RESAMPLES, -1)[:, :n]]
-    return float((sample.mean(axis=1) > 0).mean())
-
-
 def _everything(frame: pd.DataFrame) -> pd.DataFrame:
     """No cut: the holdout days are read."""
     return frame
@@ -104,7 +92,7 @@ def holdout_test(store: Store, start: pd.Timestamp = HOLDOUT_START) -> Result:
         cagr(mine),
         max_drawdown(mine),
         max_drawdown(held),
-        positive_share(mine.to_numpy()),
+        positive_share(mine.to_numpy(), SEED),
         bootstrap(mine.to_numpy(), held.to_numpy()).p_better_sharpe,
         float(len(out.flagged) / len(common)),
         common.max(),
@@ -139,28 +127,11 @@ def holdout_text(result: Result) -> str:
 
 
 def cmd_holdout(root: Path, args: argparse.Namespace) -> int:
-    """Run the filter once on the holdout; refuses a second run and records the start before computing."""
-    if not args.confirm_one_shot:
-        raise LabError("the holdout can be run once; pass --confirm-one-shot to run it")
-    records = root / RECORDS
-    if records.exists() and any(STUDY in line for line in records.read_text(encoding="utf-8").splitlines()):
-        raise LabError(f"the holdout was already run for {STUDY}; see {RESULTS}")
-    records.parent.mkdir(parents=True, exist_ok=True)
-    stamp = datetime.now(UTC).isoformat()
-    with records.open("a", encoding="utf-8") as f:
-        f.write(
-            json.dumps({"candidate": CANDIDATE.name, "study": STUDY, "ran_at": stamp, "state": "started"})
-            + "\n"
-        )
+    """Run the filter once on the holdout; claims the family first (holdout rule v2) and refuses a rerun."""
+    stamp = claim(root, STUDY, FAMILY, CANDIDATE.name, args.confirm_one_shot)
     result = holdout_test(store_for(root, args), HOLDOUT_START)
     write_report(root / RESULTS, holdout_text(result) + "\n")
-    with records.open("a", encoding="utf-8") as f:
-        row = {"candidate": CANDIDATE.name, "study": STUDY, "ran_at": stamp, "state": "finished"}
-        row |= {
-            "label": result.label,
-            "days": result.days,
-            "sharpe": result.sharpe,
-            "base_sharpe": result.base_sharpe,
-        }
-        f.write(json.dumps(row, sort_keys=True) + "\n")
+    started = {"study": STUDY, "family": FAMILY, "candidate": CANDIDATE.name, "ran_at": stamp}
+    outcome = {"label": result.label, "days": result.days, "sharpe": result.sharpe}
+    finish(root, started, outcome | {"base_sharpe": result.base_sharpe})
     return EXIT_OK if result.label == "confirmed (v2)" else EXIT_NOT_PASSED

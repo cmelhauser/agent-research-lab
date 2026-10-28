@@ -3,7 +3,6 @@
 import argparse
 import json
 
-import numpy as np
 import pandas as pd
 import pytest
 from test_derivs_filters import store  # noqa: F401  # pylint: disable=unused-import
@@ -35,13 +34,6 @@ def test_the_labels_follow_the_pre_registered_conditions():
     assert not dict(result(flagged_share=0.5).conditions)[f"flagged on at most {dh.MAX_FLAGGED:.0%} of days"]
 
 
-def test_the_bootstrap_share_is_a_fraction_and_reproducible():
-    rng = np.random.default_rng(0)
-    up = rng.normal(0.01, 0.01, 300)
-    assert dh.positive_share(up) == dh.positive_share(up) > 0.99
-    assert dh.positive_share(-up) < 0.01
-
-
 def test_the_test_runs_on_the_days_from_the_start(store):  # noqa: F811
     found = dh.holdout_test(store, START)
     assert found.days > 100
@@ -64,6 +56,7 @@ def test_the_command_needs_confirmation_writes_ahead_and_refuses_a_rerun(tmp_pat
     assert (tmp_path / dh.RESULTS).exists()
     rows = [json.loads(x) for x in (tmp_path / dh.RECORDS).read_text(encoding="utf-8").splitlines()]
     assert [r["state"] for r in rows] == ["started", "finished"]
+    assert {r["family"] for r in rows} == {dh.FAMILY}
     assert rows[1]["label"] in {"confirmed (v2)", "not rejected (v1)", "rejected"}
     with pytest.raises(LabError, match="already run"):
         dh.cmd_holdout(tmp_path, args(True))

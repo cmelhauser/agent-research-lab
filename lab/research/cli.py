@@ -16,6 +16,7 @@ from lab.research import forecast, leads, regime, timeframe
 from lab.research.allocator import allocator_report
 from lab.research.altcoins import altcoins_report
 from lab.research.altcoins_breadth import breadth_aligned_report
+from lab.research.altcoins_forward import altcoins_forward_report
 from lab.research.altcoins_holdout import cmd_holdout as cmd_altcoins_holdout
 from lab.research.analog import analog_report
 from lab.research.attempt import attempt_report
@@ -276,6 +277,7 @@ REPORTS: dict[str, Callable[[Store, argparse.Namespace], str]] = {
     "longhistory": longhistory_report,
     "attempt": attempt_report,
     "gate-forward": gate_forward_report,
+    "altcoins-forward": altcoins_forward_report,
     "gate-prop": gate_prop_report,
     "variants": variants_report,
     "memory": memory_report,
@@ -328,6 +330,7 @@ NAMES = {
     "longhistory": "longhistory",
     "attempt": "attempt",
     "gate-forward": "gate-forward",
+    "altcoins-forward": "altcoins-forward",
     "gate-prop": "gate-prop",
     "variants": "swarm-variants",
     "memory": "memory-swarm",
@@ -424,6 +427,7 @@ def register(sub: argparse._SubParsersAction) -> None:
         ("variants", "pre-registered: dedup, vol-target, thread parity, consensus scaling, bagged shadow"),
         ("gate-prop", "descriptive: the gate and the swarm through the prop-firm challenge simulator"),
         ("gate-forward", "descriptive: the gate and its candidates on the days after the holdout"),
+        ("altcoins-forward", "descriptive: four-coin and xrp-sol-trend on the days after the holdout"),
         ("longhistory", "pre-registered: the gate and thread parity on 17 years of multi-asset ETF trend"),
         (
             "complement-forward",

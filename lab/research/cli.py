@@ -46,6 +46,7 @@ from lab.research.ict_revisit import ict_revisit_report
 from lab.research.improve import improvements_report
 from lab.research.longhistory import longhistory_report
 from lab.research.memory import memory_report
+from lab.research.memory_vn import memory_vn_report
 from lab.research.moments import moments_report
 from lab.research.multiple_testing import romano_wolf_report
 from lab.research.onchain_filters import onchain_filters_report
@@ -270,6 +271,7 @@ REPORTS: dict[str, Callable[[Store, argparse.Namespace], str]] = {
     "allocator": allocator_report,
     "band": band_report,
     "p6": p6_report,
+    "memory-vn": memory_vn_report,
     "breadth-aligned": breadth_aligned_report,
     "p6-split": p6_split_report,
     "p8": p8_report,
@@ -323,6 +325,7 @@ NAMES = {
     "allocator": "prop-allocator",
     "band": "no-trade-band-study",
     "p6": "p6-sizing",
+    "memory-vn": "memory-vn",
     "breadth-aligned": "breadth-aligned",
     "p6-split": "p6-split-cap",
     "p8": "p8-press",
@@ -415,6 +418,7 @@ def register(sub: argparse._SubParsersAction) -> None:
         ("short-trend", "pre-registered: the trend signal allowed to go short on perpetuals, with funding"),
         ("allocator", "descriptive: the surveyed prop firms through the family at the pilot sizes"),
         ("band", "pre-registered: a 10%% no-trade band on the shadow candidate at 10 and 60 bps"),
+        ("memory-vn", "pre-registered: the memory swarm with volatility-normalised gains"),
         (
             "breadth-aligned",
             "pre-registered: the altcoin breadth agent with its flag aligned to the trend signal",

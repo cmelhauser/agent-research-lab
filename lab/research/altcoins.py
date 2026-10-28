@@ -58,11 +58,12 @@ def dated_close(frame: pd.DataFrame) -> pd.Series:
     )
 
 
-def breadth_series(frames: dict[str, pd.DataFrame]) -> tuple[pd.DataFrame, pd.Series]:
+def breadth_series(frames: dict[str, pd.DataFrame], lag_days: int = 1) -> tuple[pd.DataFrame, pd.Series]:
     """How many of the coins closed above their own 100-day average, and the flag 'at least two did'.
 
     Computed on the dates all coins share; a bar's close is known one day after its start (daily convention),
-    so the returned frame carries that availability for `known_indicator`.
+    so the returned frame carries that availability for `known_indicator`. With `lag_days=0` the flag from a
+    bar's close is available to that bar's own position, the alignment of the trend signal (trial 161).
     """
     above = {}
     for product, frame in frames.items():
@@ -72,16 +73,16 @@ def breadth_series(frames: dict[str, pd.DataFrame]) -> tuple[pd.DataFrame, pd.Se
     series = pd.DataFrame(
         {
             EVENT_TIME: count.index,
-            AVAILABLE_AT: count.index + pd.Timedelta(days=1),
+            AVAILABLE_AT: count.index + pd.Timedelta(days=lag_days),
             "value": count.to_numpy(),
         }
     )
     return series, count.ge(BREADTH_MIN).reset_index(drop=True)
 
 
-def breadth_leg(frames: dict[str, pd.DataFrame], costs: Costs) -> Leg:
+def breadth_leg(frames: dict[str, pd.DataFrame], costs: Costs, lag_days: int = 1) -> Leg:
     """The candidate (BTC and ETH, half each) held only while the breadth flag is on."""
-    series, flag = breadth_series(frames)
+    series, flag = breadth_series(frames, lag_days)
     legs = []
     for product in ("BTC-USD", "ETH-USD"):
         bars = frames[product].sort_values(EVENT_TIME).reset_index(drop=True)

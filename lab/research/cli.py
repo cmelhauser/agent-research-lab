@@ -15,6 +15,7 @@ from lab.exit_codes import EXIT_OK
 from lab.research import forecast, leads, regime, timeframe
 from lab.research.allocator import allocator_report
 from lab.research.altcoins import altcoins_report
+from lab.research.altcoins_breadth import breadth_aligned_report
 from lab.research.altcoins_forward import altcoins_forward_report
 from lab.research.altcoins_holdout import cmd_holdout as cmd_altcoins_holdout
 from lab.research.analog import analog_report
@@ -269,6 +270,7 @@ REPORTS: dict[str, Callable[[Store, argparse.Namespace], str]] = {
     "allocator": allocator_report,
     "band": band_report,
     "p6": p6_report,
+    "breadth-aligned": breadth_aligned_report,
     "p6-split": p6_split_report,
     "p8": p8_report,
     "complement-forward": complement_forward_report,
@@ -321,6 +323,7 @@ NAMES = {
     "allocator": "prop-allocator",
     "band": "no-trade-band-study",
     "p6": "p6-sizing",
+    "breadth-aligned": "breadth-aligned",
     "p6-split": "p6-split-cap",
     "p8": "p8-press",
     "complement-forward": "complement-forward",
@@ -412,6 +415,10 @@ def register(sub: argparse._SubParsersAction) -> None:
         ("short-trend", "pre-registered: the trend signal allowed to go short on perpetuals, with funding"),
         ("allocator", "descriptive: the surveyed prop firms through the family at the pilot sizes"),
         ("band", "pre-registered: a 10%% no-trade band on the shadow candidate at 10 and 60 bps"),
+        (
+            "breadth-aligned",
+            "pre-registered: the altcoin breadth agent with its flag aligned to the trend signal",
+        ),
         ("p6", "pre-registered: cap-aware sizing, per-coin caps, shadow alone, weekly decisions"),
         ("p6-split", "pre-registered: P6 per-coin caps at the account cap divided by the number of coins"),
         ("gate", "pre-registered: cluster the agents and learn when to trust each cluster"),

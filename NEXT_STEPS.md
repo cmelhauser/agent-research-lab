@@ -37,7 +37,7 @@ Rejected ideas get a second, independent look for coding errors and missed varia
 
 1. ~~Calendar and flow regularities on BTC and ETH hourly bars~~ **done 2026-10-29, none of 12 join** (`docs/research/results/calendar-flow.md`, trials 164-175); candidate 1 of `new-return-sources.md` is closed.
 2. Short-horizon sources, only after the shortfall report has real fills to price costs.
-3. Funding-rate regime as a filter on the existing book, with the longer history.
+3. ~~Funding-rate regime as a filter on the existing book~~ **done 2026-10-29, none of 8 join** (`docs/research/results/funding-regime.md`, trials 176-183); candidate 3 of `new-return-sources.md` is closed.
 4. Anything touching the swarm's weights waits for the forward windows.
 
 ## Closed (do not redo without a new reason)

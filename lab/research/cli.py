@@ -38,6 +38,7 @@ from lab.research.ensemble_holdout import cmd_holdout as cmd_ensemble_holdout
 from lab.research.ensemble_three import ensemble_three_report
 from lab.research.ensemble_three_holdout import cmd_holdout as cmd_ensemble_three_holdout
 from lab.research.ensemble_two import ensemble_two_report
+from lab.research.funding_regime import funding_regime_report
 from lab.research.gate import gate_report
 from lab.research.gate_forward import gate_forward_report
 from lab.research.gate_holdout import cmd_holdout as cmd_gate_holdout
@@ -261,6 +262,7 @@ REPORTS: dict[str, Callable[[Store, argparse.Namespace], str]] = {
     "split-account": split_account_report,
     "swarm-long": swarm_long_report,
     "derivs-filters": derivs_filters_report,
+    "funding-regime": funding_regime_report,
     "calendar-flow": calendar_flow_report,
     "onchain-filters": onchain_filters_report,
     "ict-revisit": ict_revisit_report,
@@ -316,6 +318,7 @@ NAMES = {
     "split-account": "split-account",
     "swarm-long": "swarm-long",
     "derivs-filters": "derivs-filters",
+    "funding-regime": "funding-regime",
     "calendar-flow": "calendar-flow",
     "onchain-filters": "onchain-filters",
     "ict-revisit": "ict-revisit",
@@ -410,6 +413,7 @@ def register(sub: argparse._SubParsersAction) -> None:
         ),
         ("swarm-long", "pre-registered check: the swarm through the simulator on a longer history"),
         ("derivs-filters", "pre-registered: perpetual-market data as filters on the trend rule"),
+        ("funding-regime", "pre-registered: funding-rate regimes as filters on the trend rule"),
         ("calendar-flow", "pre-registered: clock-defined long/flat schedules on BTC and ETH hourly bars"),
         ("onchain-filters", "pre-registered: on-chain data as filters on the trend rule"),
         ("ict-revisit", "pre-registered: 30 held-position ICT variants after the audit"),

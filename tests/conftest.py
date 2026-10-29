@@ -32,7 +32,8 @@ def _no_network(monkeypatch):
 @pytest.fixture(autouse=True)
 def _clean_env(monkeypatch):
     # LAB_DATA_DIR points at the real store when a swarm worktree shares one; no test may reach it.
-    for var in ("LAB_PLAN", "LAB_ENV", "LAB_ACTOR", "CLAUDE_CODE_REMOTE", "LAB_DATA_DIR"):
+    # FRED_API_KEY, when exported in the shell, makes the dollar account refresh its index from FRED.
+    for var in ("LAB_PLAN", "LAB_ENV", "LAB_ACTOR", "CLAUDE_CODE_REMOTE", "LAB_DATA_DIR", "FRED_API_KEY"):
         monkeypatch.delenv(var, raising=False)
     # Git hooks export GIT_INDEX_FILE, GIT_DIR, etc. (`git commit -a` points
     # GIT_INDEX_FILE at a temporary index). If the scratch repos in these tests

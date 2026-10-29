@@ -164,6 +164,17 @@ def test_review_needs_an_eval(lab_root, capsys):
     assert "nothing to review" in capsys.readouterr().err
 
 
+def test_retire_is_final_and_recorded(lab_root, capsys):
+    assert lab(lab_root, "retire", "hello-agent", "--note", "superseded") == EXIT_OK
+    assert "retired" in capsys.readouterr().out
+    state = Ledger(lab_root / "agents" / "hello-agent").state()
+    assert state.status == "retired"
+    assert lab(lab_root, "retire", "hello-agent", "--note", "again") == EXIT_ERROR
+    assert "cannot go from retired" in capsys.readouterr().err
+    assert lab(lab_root, "eval", "hello-agent") == EXIT_ERROR
+    assert "is retired" in capsys.readouterr().err
+
+
 def test_check_diff(agent_dir, git_lab, capsys):
     assert lab(git_lab, "check-diff", "hello-agent") == EXIT_OK
     fix_agent(agent_dir)

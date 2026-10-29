@@ -24,7 +24,7 @@ scripts/check.sh [lint|test]                                 # every gate (or ha
 .venv/bin/pytest tests/test_cli.py::test_promote_guards      # single test (coverage gate applies to full runs)
 .venv/bin/pytest --no-cov -k ledger                          # subset without the coverage gate
 .venv/bin/ruff format .                                      # auto-format
-.venv/bin/lab list | lock-evals <a> | eval <a> | status <a> | clone <src> <new>
+.venv/bin/lab list | lock-evals <a> | eval <a> | status <a> | clone <src> <new> | retire <a> --note "..."   # retire is final and the user's decision
 .venv/bin/lab train start|status|stop <a>  |  check-diff <a>  |  review <a> --verdict pass|fail --note ...
 .venv/bin/lab promote <a> --note "..."                     # user's decision; needs a passing review of the latest trial
 .venv/bin/lab data status                                  # datasets in data/ with rows, ranges, hashes

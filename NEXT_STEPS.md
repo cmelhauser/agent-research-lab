@@ -10,7 +10,7 @@ Kept current by hand; last reviewed 2026-10-26. The reasons and the numbers are 
 ## Owner actions
 
 1. Check the first live paper crypto orders (accepted, filled, balances match) and the tracking lines after a week.
-2. Delete merged remote branches (the assistant was not permitted to): `git branch -r --merged origin/main | grep -v -E 'origin/(main|HEAD)' | sed 's#origin/##' | xargs -n 20 git push origin --delete`.
+2. Delete merged remote branches (the assistant was not permitted to; 106 of 111 on 2026-10-29, local branches and the four `train/*` worktrees already removed): `git branch -r --merged origin/main | grep -v -E 'origin/(main|HEAD)' | sed 's#origin/##' | xargs -n 20 git push origin --delete`. Two unmerged branches hold only superseded pre-registrations and are yours to drop or keep: `carry` (P7, 9e510b2) and `p6-sizing` (85b1e77; its file is restored in `main`).
 3. Send HyroTrader the questions still open after reading its site (refund conditions, daily-loss reset hour, payout cap, whether an hourly flatten counts as high-frequency): `docs/research/firm-questions.md`.
 4. Decide whether the pilot ever goes live on Binance.US (fund $250 USDC, key into Secrets Manager, gates G0 to G3 in `docs/PLAN-pilot-own-capital.md`) or the Alpaca paper trial stays the pilot for now.
 

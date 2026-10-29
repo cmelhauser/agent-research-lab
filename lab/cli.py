@@ -162,6 +162,14 @@ def cmd_review(root: Path, args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def cmd_retire(root: Path, args: argparse.Namespace) -> int:
+    """Retire an agent (the user's decision): a final status, recorded in the ledger with the reason."""
+    spec = load_spec(_agent_dir(root, args.agent))
+    Ledger(spec.path).set_status("retired", args.note)
+    print(f"{spec.name}: retired")
+    return EXIT_OK
+
+
 def cmd_check_diff(root: Path, args: argparse.Namespace) -> int:
     """Fail if uncommitted changes go beyond what a builder may touch."""
     spec = load_spec(_agent_dir(root, args.agent))
@@ -239,6 +247,9 @@ def build_parser() -> argparse.ArgumentParser:
         "--note", required=True, help="reviewer's note (required)"
     )
     command("status", cmd_status, "show status, budget, latest eval and review", "agent")
+    command("retire", cmd_retire, "retire an agent (final; the user's decision)", "agent").add_argument(
+        "--note", required=True, help="why it is retired"
+    )
     p = command("review", cmd_review, "record a red-team verdict on the latest eval", "agent")
     p.add_argument("--verdict", required=True, choices=["pass", "fail"])
     p.add_argument("--note", required=True, help="the red-team's findings")

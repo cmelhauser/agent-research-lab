@@ -282,3 +282,31 @@ def test_a_raw_order_is_refused_while_read_only_and_a_refusal_comes_back_as_a_re
     placed = refused.submit({"symbol": "BTC/USD"})
     assert (placed.order_id, placed.accepted) == ("", False)
     assert placed.message == "alpaca refused the order: insufficient balance"
+
+
+def test_a_crypto_order_is_good_till_cancelled_because_alpaca_refuses_day_orders_for_pairs():
+    broker, exchange = adapter({("POST", "/v2/orders"): {"id": "ord-3", "status": "accepted"}}, trading=True)
+    broker.place_order("BTC/USD", "buy", 5.0, "c4")
+    assert exchange.requests[0]["body"]["time_in_force"] == "gtc"
+    assert exchange.requests[0]["body"]["symbol"] == "BTC/USD"
+
+
+def test_a_raw_order_is_posted_as_it_is_and_the_placement_carries_alpacas_id_and_status():
+    order = {"symbol": "BTC/USD", "side": "buy", "type": "market", "notional": "5.00", "time_in_force": "gtc"}
+    broker, exchange = adapter({("POST", "/v2/orders"): {"id": "o-9", "status": "new"}}, trading=True)
+    placed = broker.submit(order)
+    assert (placed.order_id, placed.accepted, placed.message) == ("o-9", True, "new")
+    sent = exchange.requests[0]
+    assert (sent["method"], sent["path"], sent["body"]) == ("POST", "/v2/orders", order)
+    quiet, _ = adapter({("POST", "/v2/orders"): {"id": "o-10"}}, trading=True)
+    assert quiet.submit(order).message == "accepted"  # no status in the reply: accepted
+    read_only, _ = adapter({})
+    with pytest.raises(LabError) as caught:
+        read_only.submit(order)
+    assert str(caught.value) == "alpaca adapter is read-only: build it with trading=True for paper orders"
+
+
+def test_the_account_summary_has_an_empty_number_when_alpaca_omits_it():
+    body = {"status": "ACTIVE", "equity": "1", "cash": "1", "buying_power": "2"}
+    broker, _ = adapter({("GET", "/v2/account"): body})
+    assert broker.account_summary()["number"] == ""

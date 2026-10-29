@@ -106,5 +106,6 @@ pytest_add_cli_args_test_selection = [
     "tests/test_metrics_boundaries.py",
     "tests/test_prop.py",
     "tests/test_prop_boundaries.py",
+    "tests/test_prop_summaries.py",
 ]
 also_copy = ["lab/", "agents/", "docs/", "tests/", "README.md", "LICENSE", "NOTICE", "CLAUDE.md"]

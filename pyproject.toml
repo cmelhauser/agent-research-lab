@@ -100,6 +100,7 @@ pytest_add_cli_args_test_selection = [
     "tests/test_money_path_executor.py",
     "tests/test_money_path_pilot.py",
     "tests/test_money_path_binance.py",
+    "tests/test_properties_executor.py",
     "tests/test_alpaca.py",
     "tests/test_sol_sleeve.py",
     "tests/test_backtest_metrics.py",

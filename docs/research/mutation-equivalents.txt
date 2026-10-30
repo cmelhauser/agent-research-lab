@@ -106,3 +106,128 @@ lab.research.prop.x_day_result__mutmut_55
 lab.research.prop.x_step__mutmut_33
 lab.research.prop.x_step__mutmut_72
 
+# prop.py summaries and path builders, reviewed 2026-10-29 (tests/test_prop_summaries.py kills the rest):
+# score_rules: max(.., 1) only matters when there is at most one start, which MIN_STARTS already refuses;
+# `failed |` leaves stuck = ~passed & ~failed unchanged; the `or True` guards hand numpy an empty mean,
+# an empty median or 0/0, each of which is NaN (with a warning) exactly as the guarded branch returns.
+lab.research.prop.x_score_rules__mutmut_14
+lab.research.prop.x_score_rules__mutmut_31
+lab.research.prop.x_score_rules__mutmut_70
+lab.research.prop.x_score_rules__mutmut_76
+lab.research.prop.x_score_rules__mutmut_80
+lab.research.prop.x_score_rules__mutmut_83
+# reset_index(drop=False) adds an unused column; astype(None) leaves float columns float.
+lab.research.prop.x_hourly_matrix__mutmut_2
+lab.research.prop.x_hourly_matrix__mutmut_5
+lab.research.prop.x_hourly_matrix__mutmut_10
+lab.research.prop.x_hourly_matrix__mutmut_34
+lab.research.prop.x_daily_funding__mutmut_7
+lab.research.prop.x_coin_held__mutmut_2
+lab.research.prop.x_coin_held__mutmut_4
+# coin_held: the `zero` series only stands in for a coin a strategy never holds and is reindexed and
+# fillna(0.0)-ed afterwards, so a NaN or misindexed stand-in still ends as zeros; every held series shares
+# the bars' index, so reindex and fillna on them are guards that never fire.
+lab.research.prop.x_coin_held__mutmut_61
+lab.research.prop.x_coin_held__mutmut_62
+lab.research.prop.x_coin_held__mutmut_63
+lab.research.prop.x_coin_held__mutmut_64
+lab.research.prop.x_coin_held__mutmut_69
+lab.research.prop.x_coin_held__mutmut_70
+lab.research.prop.x_coin_held__mutmut_75
+# best_by_size: sorting Summary tuples orders by strategy then size, the same order within a strategy.
+lab.research.prop.x_best_by_size__mutmut_3
+lab.research.prop.x_best_by_size__mutmut_5
+# the strategy name passed to check_paths appears only in its error message.
+lab.research.prop.x_cost_sections__mutmut_10
+lab.research.prop.x_prop_layers_report__mutmut_35
+# factor_rows: the mean of an empty list is NaN, which the guard returns anyway.
+lab.research.prop.x_factor_rows__mutmut_48
+# layer_rows: `"" or sub_summary` is sub_summary; whole and sub are empty together (the same data-length
+# test decides both), so `and`/`or` and `break`/`continue` cannot differ; the Summary's own strategy and
+# size fields are not read by layer_rows, which uses `name` and PICKED directly.
+lab.research.prop.x_layer_rows__mutmut_2
+lab.research.prop.x_layer_rows__mutmut_17
+lab.research.prop.x_layer_rows__mutmut_20
+lab.research.prop.x_layer_rows__mutmut_22
+lab.research.prop.x_layer_rows__mutmut_23
+lab.research.prop.x_layer_rows__mutmut_29
+lab.research.prop.x_layer_rows__mutmut_30
+# prop.py report wording (prop_report, prop_layers_report, layer_table, factor_section), reviewed 2026-10-29:
+# each diff changes only a string literal (a heading, a column name or a sentence), classified by stripping
+# string literals from both sides of the diff and comparing what is left; the headings and markers that
+# carry meaning (cost level, decision marker, strategy names, column count) are asserted by
+# tests/test_prop_summaries.py and their mutants were killed.
+lab.research.prop.x_factor_section__mutmut_12
+lab.research.prop.x_factor_section__mutmut_13
+lab.research.prop.x_factor_section__mutmut_14
+lab.research.prop.x_factor_section__mutmut_15
+lab.research.prop.x_factor_section__mutmut_16
+lab.research.prop.x_factor_section__mutmut_17
+lab.research.prop.x_factor_section__mutmut_18
+lab.research.prop.x_factor_section__mutmut_19
+lab.research.prop.x_factor_section__mutmut_20
+lab.research.prop.x_factor_section__mutmut_21
+lab.research.prop.x_factor_section__mutmut_22
+lab.research.prop.x_factor_section__mutmut_23
+lab.research.prop.x_factor_section__mutmut_24
+lab.research.prop.x_factor_section__mutmut_25
+lab.research.prop.x_layer_table__mutmut_10
+lab.research.prop.x_layer_table__mutmut_11
+lab.research.prop.x_layer_table__mutmut_13
+lab.research.prop.x_layer_table__mutmut_14
+lab.research.prop.x_layer_table__mutmut_16
+lab.research.prop.x_layer_table__mutmut_17
+lab.research.prop.x_layer_table__mutmut_21
+lab.research.prop.x_layer_table__mutmut_22
+lab.research.prop.x_layer_table__mutmut_24
+lab.research.prop.x_prop_layers_report__mutmut_11
+lab.research.prop.x_prop_layers_report__mutmut_13
+lab.research.prop.x_prop_layers_report__mutmut_14
+lab.research.prop.x_prop_layers_report__mutmut_16
+lab.research.prop.x_prop_layers_report__mutmut_18
+lab.research.prop.x_prop_layers_report__mutmut_20
+lab.research.prop.x_prop_layers_report__mutmut_21
+lab.research.prop.x_prop_layers_report__mutmut_23
+lab.research.prop.x_prop_layers_report__mutmut_25
+lab.research.prop.x_prop_layers_report__mutmut_5
+lab.research.prop.x_prop_layers_report__mutmut_6
+lab.research.prop.x_prop_layers_report__mutmut_8
+lab.research.prop.x_prop_layers_report__mutmut_9
+lab.research.prop.x_prop_report__mutmut_10
+lab.research.prop.x_prop_report__mutmut_11
+lab.research.prop.x_prop_report__mutmut_12
+lab.research.prop.x_prop_report__mutmut_13
+lab.research.prop.x_prop_report__mutmut_14
+lab.research.prop.x_prop_report__mutmut_15
+lab.research.prop.x_prop_report__mutmut_16
+lab.research.prop.x_prop_report__mutmut_17
+lab.research.prop.x_prop_report__mutmut_18
+lab.research.prop.x_prop_report__mutmut_19
+lab.research.prop.x_prop_report__mutmut_20
+lab.research.prop.x_prop_report__mutmut_21
+lab.research.prop.x_prop_report__mutmut_22
+lab.research.prop.x_prop_report__mutmut_23
+lab.research.prop.x_prop_report__mutmut_24
+lab.research.prop.x_prop_report__mutmut_25
+lab.research.prop.x_prop_report__mutmut_26
+lab.research.prop.x_prop_report__mutmut_27
+lab.research.prop.x_prop_report__mutmut_28
+lab.research.prop.x_prop_report__mutmut_29
+lab.research.prop.x_prop_report__mutmut_30
+lab.research.prop.x_prop_report__mutmut_31
+lab.research.prop.x_prop_report__mutmut_32
+lab.research.prop.x_prop_report__mutmut_46
+lab.research.prop.x_prop_report__mutmut_47
+lab.research.prop.x_prop_report__mutmut_48
+lab.research.prop.x_prop_report__mutmut_49
+lab.research.prop.x_prop_report__mutmut_50
+lab.research.prop.x_prop_report__mutmut_51
+lab.research.prop.x_prop_report__mutmut_52
+lab.research.prop.x_prop_report__mutmut_54
+lab.research.prop.x_prop_report__mutmut_7
+lab.research.prop.x_prop_report__mutmut_8
+lab.research.prop.x_prop_report__mutmut_9
+# alpaca.py: urllib's Request sends POST whenever a body is attached, so a method of None is the same request
+# (tests/test_alpaca.py asserts the method seen by the fake exchange and these two still survive).
+lab.execution.alpaca.xǁAlpacaǁplace_order__mutmut_30
+lab.execution.alpaca.xǁAlpacaǁsubmit__mutmut_7

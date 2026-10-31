@@ -27,7 +27,7 @@ History goes back to 2015-07-20 (verified).
 
 ### Coinbase International (INTX)
 
-- The `BTC-PERP` funding history is public: `api.international.coinbase.com/api/v1/instruments/BTC-PERP/funding`. It goes back to about 2023-04.
+- The `BTC-PERP` funding history is public: `api-n5e1.coinbase.com/api/v1/instruments/BTC-PERP/funding` (the old host `api.international.coinbase.com` began returning 404 for every path in mid-October 2026). It goes back to about 2023-04.
 - Useful as a signal only. US retail can't trade there.
 - The latest row was 10 days old when checked.
 

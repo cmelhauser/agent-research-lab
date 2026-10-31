@@ -113,7 +113,7 @@ def perp_snapshot(client: HttpClient, now: datetime, product: str = BTC_PERP) ->
     )
 
 
-INTX_API = "https://api.international.coinbase.com/api/v1"
+INTX_API = "https://api-n5e1.coinbase.com/api/v1"
 INTX_PAGE = 500
 INTX_KEY = ["instrument", EVENT_TIME]
 

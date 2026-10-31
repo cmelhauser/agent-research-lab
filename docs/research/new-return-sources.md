@@ -25,6 +25,10 @@ Designed 2026-10-23 (lane C, step C6 of `docs/PLAN-swarm-profit.md`). Nothing he
 | 5 | **ETF flow activity** (IBIT, ETHA dollar volume) | flows rather than prices | yes (as a filter) | being recorded; evaluated once on 2026-10-19 to 2027-04-18 (`preregistration-etf-forward.md`) | already one trial | needs the forward window to finish |
 | 6 | **Cross-sectional rotation within the prop-listed majors** | relative, not absolute | yes | have it | the `rotation` agent exists and survives the zero test; it did not beat the equal mix | no edge over the pool |
 
+## Status, 2026-10-31
+
+Candidates 1 and 3 are closed: none of 12 and none of 8 joined (`results/calendar-flow.md`, `results/funding-regime.md`). Candidate 2 waits for real fills. Candidate 5 waits for its window to end. The order below is the original one. Coinbase INTX funding history actually reaches back to 2023-03.
+
 ## Recommended order
 
 1. **Do nothing new until the forward windows speak** (5 and the monthly `gate-forward` and `complement-forward` runs): they are the only fair tests and cost no trials.

@@ -242,3 +242,127 @@ Research digest, pull requests merged into main in the last seven days (15 shown
 Still open: #104 Staleness pass: docstrings everywhere (enforced), docs refreshed, NEXT_STEPS.md.
 
 Nothing above is evidence of an edge. About two weeks of data at most; the plan calls for four to eight weeks before real money is even discussed.
+
+## Week ending 2026-11-01 (snapshot taken 2026-11-03)
+
+Equity figures are from the account logs (2026-10-26 close to 2026-11-01 close, the latest day the hourly job had logged when the snapshot ran). The two observation accounts (sol-trend, swarm) are reported below as last week; the Alpaca paper accounts are not covered here. One day dominates the week: on 2026-10-30 BTC fell 5.33% (81,164.09 to 76,841.07), ETH 4.95% and SOL 7.22%, and every crypto account's week is that day.
+
+### Incumbent: sma100+voltarget
+
+Report: status **tracking the backtest**.
+
+| measure | value |
+|---|---|
+| days logged | 18 |
+| equity (USD) | 9,571.15 |
+| return since start | -4.29% |
+| buy and hold since start | -4.19% |
+| current exposure | 1 |
+| trades | 1 |
+| latest gap to backtest | +0.83 pp |
+| largest gap to backtest | 1.03 pp |
+
+Trades this week: none (the only trade is the 2026-10-15 buy of 0.12364 BTC at 80,840.85). Fully invested throughout.
+
+Equity change over the week: -3.25% (9,892.16 to 9,571.15 USD); BTC buy and hold over the same days -3.25% (80,009.07 to 77,412.71). Daily moves: +0.12%, +0.65%, +0.67%, -5.33%, +0.51%, +0.24%. The report says it is tracking the backtest.
+
+Mock evaluation: cells passed / failed / open 0 / 32 / 0 (failed cells: caps 3%, 5%; floors 6%, 10%); worst day -5.33%; drawdown from the peak 8.04%; 3 qualifying days. The 2026-10-30 day at full size breached both daily caps, so the 16 cells that were still open last week are now failed.
+
+### Shadow: btc+eth-ensemble
+
+Report: status **tracking the backtest**.
+
+| measure | value |
+|---|---|
+| days logged | 17 |
+| equity (USD) | 9,399.63 |
+| return since start | -6.00% |
+| trades | 20 |
+| latest gap to backtest | -0.72 pp |
+| largest gap to backtest | 1.29 pp |
+
+Trades this week (date, side, asset, quantity, price):
+- 2026-10-27 sell ETH-USD 0.51370 at 2,323.32 (ETH target 0.75 to 0.5)
+- 2026-10-28 sell BTC-USD 0.00009 at 80,585.95; buy ETH-USD 0.50746 at 2,343.42 (ETH target back to 0.75)
+- 2026-10-29 sell BTC-USD 0.00008 at 81,123.51
+- 2026-10-30 buy BTC-USD 0.00064 at 76,879.49; sell ETH-USD 0.49990 at 2,236.51 (ETH target 0.75 to 0.5)
+- 2026-11-01 sell BTC-USD 0.00009 at 77,374.00; sell ETH-USD 0.00339 at 2,251.23
+
+Equity change over the week: -2.62% (9,652.58 to 9,399.63 USD). Half BTC and half ETH held from 2026-10-26 prices would have been -3.24% (BTC -3.25%, ETH -3.23%), computed from the equity log. The ETH target flipped between 0.75 and 0.5 three times this week (the two averaged SMA windows disagree), which is why 8 of the 20 trades are from this week. The report says it is tracking the backtest.
+
+Mock evaluation: cells passed / failed / open 0 / 24 / 8 (failed cells: caps 3%, 5%; floors 6%, 10%); worst day -3.87%; drawdown from the peak 7.09%; 2 qualifying days.
+
+### dollar-weak
+
+Report: status **tracking the backtest**.
+
+| measure | value |
+|---|---|
+| days logged | 17 |
+| equity (USD) | 10,000.00 |
+| return since start | 0.00% |
+| trades | 0 |
+| dollar flag today (1 = long) | 0 |
+| latest dollar value used | 2026-10-23 |
+| latest gap to backtest | 0 |
+| largest gap to backtest | 0 |
+
+Trades this week: none; the flag has been 0 (cash) since the start. The dollar index value used moved from 2026-10-16 to 2026-10-23 on 2026-10-27 (the FRED series lags by about a week).
+
+Equity change over the week: 0.00%, against -3.24% for half BTC and half ETH held over the same days. The report says it is tracking the backtest.
+
+Mock evaluation: cells passed / failed / open 0 / 0 / 32; worst day 0.00%; drawdown 0.
+
+### Diversifier ETF
+
+Report: status **tracking the backtest**.
+
+| measure | value |
+|---|---|
+| days logged | 11 |
+| equity (USD) | 9,959.18 |
+| return since start | -0.41% |
+| trades | 16 |
+| holdings | BIL 50%, DBMF 33%, PDBC 8%, SPY 8% |
+| latest gap to backtest | -0.002 pp |
+| largest gap to backtest | 0.002 pp |
+
+Trades this week (weight changes): 2026-10-30 BIL -0.0014, DBMF +0.0014; 2026-10-31 BIL -0.0023, DBMF +0.0011, SPY +0.0011. Small rebalances only; the sleeves' holdings did not change.
+
+Equity change over the week: -0.42% (10,001.57 on the 2026-10-23 bar to 9,959.18 on the 2026-10-30 bar; the log lags the market by one to two days, so the 2026-11-02 bar is not in yet). The report says it is tracking the sleeves' backtest (gap 0.002 pp).
+
+Mock evaluation: cells passed / failed / open 0 / 0 / 32; worst day -0.54%; drawdown 0.69%.
+
+### Observation accounts
+
+- sol-trend (started 2026-10-20, not in the swarm vote): equity 9,312.28, -6.88% since start against SOL buy and hold -8.61%; -4.60% this week against SOL -5.99% (101.32 to 95.25). The volatility target cut the exposure from 0.75 to 0.47 on 2026-10-30 (sell 25.84 SOL at 94.83); 11 trades in all, 4 this week. Tracking the backtest (gap 0.21 pp). Mock evaluation 0 / 32 / 0 (worst day -5.44% on 2026-10-30 breached both daily caps, so every cell fails whatever its floor), drawdown 8.43%.
+- swarm (equal votes from four members, 14 days logged): equity 9,762.41, -2.38% since start, -1.59% this week; its 2026-10-30 day was -2.27% after the sizer (members' blended return -2.37%), under the 5% cap. The size scale has fallen from 0.92 to 0.75 and the distance to the 10% floor is 7.6% of start; no cap breaches, intraday guard never fired. Mock evaluation 0 / 0 / 32, worst day -2.27%, drawdown 3.95%. Target book now BTC 26%, ETH 5%, DBMF 6%, PDBC 2%, SPY 2%.
+
+### Across the accounts
+
+Returns since each account's own start: incumbent -4.29%, shadow -6.00%, dollar-weak 0.00%, diversifier ETF -0.41%, sol-trend -6.88%, swarm -2.38%. Over this week alone (all accounts were running): incumbent -3.25%, shadow -2.62%, dollar-weak 0.00%, diversifier ETF -0.42%, sol-trend -4.60%, swarm -1.59%. No report says DRIFT; every gap to its backtest is under 1.3 pp.
+
+STRC watch (watch-only: no position is held and this is not advice): last close 99.28 on 2026-11-02; +0.1% over five trading days; -0.8% from its highest close (100.07); lowest close 74.57; 53 closes below 95; last dividend 0.03 per share on 2026-10-30 (as the Yahoo feed reports it).
+
+Research digest, pull requests merged into main in the last seven days (2026-10-27 to 2026-11-02; 17 in all):
+- #123 fix(data): Coinbase INTX funding moved to api-n5e1.coinbase.com
+- #122 Property tests: executor idempotence and order limits
+- #121 Mutation review: the rest of prop.py and the Alpaca adapter; mutation.sh runs whole
+- #120 Funding-rate regime filters: none of 8 join
+- #119 Calendar and flow schedules: none of 12 join
+- #118 Agent housekeeping: retire command, trading re-locks, eight retirements
+- #117 Property tests: signals are truncation invariant
+- #116 Holdout rule v2 in code
+- #115 Volatility-normalised memory scores: code and report (trials 162-163)
+- #114 Volatility-normalised memory scores: no replacement
+- #113 Aligned breadth agent: does not qualify
+- #112 Forward test of four-coin and xrp-sol-trend
+- #111 P6 per-coin caps at cap/n: not adopted
+- #110 On-chain filters on the trend rule: none of 13 join
+- #109 Derivatives holdout: BTC longs-crowded filter rejected
+- #108 Perpetual-market filters on the trend rule: BTC longs-crowded filter joins (2 of 18)
+- #105 Paper trading weekly snapshot 2026-10-26
+
+Still open: #124 docs: repository review of 2026-10-31.
+
+Nothing above is evidence of an edge or of its absence. Under three weeks of data at most; the plan calls for four to eight weeks before real money is even discussed. The mock-evaluation cells are a full-size, daily-close view: a single -5% day fails every cap for an account held at full size, which is what the prop sizer in the swarm exists to prevent.

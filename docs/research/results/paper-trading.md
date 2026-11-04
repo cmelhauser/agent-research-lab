@@ -490,6 +490,6 @@ Research digest, pull requests merged into main in the last seven days (2026-10-
 - #113 Aligned breadth agent: does not qualify
 - #112 Forward test of four-coin and xrp-sol-trend
 
-Still open: #124 docs: repository review of 2026-10-31; #125 Paper trading weekly snapshot 2026-11-03 (this branch builds on it).
+Still open: #125 Paper trading weekly snapshot 2026-11-03 (this branch builds on it). #124 (docs: repository review of 2026-10-31) was merged at 15:01 UTC on 2026-11-04, while this snapshot was being written.
 
 Nothing above is evidence of an edge or of its absence. Three weeks of data at most, with two decision days missed; the plan calls for four to eight weeks before real money is even discussed.

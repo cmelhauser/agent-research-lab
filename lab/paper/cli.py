@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
+import json
 import os
+import subprocess
 from datetime import datetime
 from pathlib import Path
 from typing import NamedTuple
@@ -19,7 +22,7 @@ from lab.execution.alpaca_crypto import AlpacaCrypto
 from lab.execution.binance_us import BinanceUS, Credentials
 from lab.execution.broker import Broker, DryRunBroker
 from lab.exit_codes import EXIT_NOT_PASSED, EXIT_OK
-from lab.paper import challenge, dollar, etf, pilot, report, runner, shadow, shortfall, sol, swarm
+from lab.paper import challenge, dollar, etf, pilot, report, runner, shadow, shortfall, sol, swarm, watchdog
 from lab.research.strc import STRC_DATASET, watch_text
 
 EXIT_WAITING = EXIT_NOT_PASSED  # the run could not decide (a data error); benign waits exit 0
@@ -267,6 +270,45 @@ def cmd_alerts(root: Path, args: argparse.Namespace) -> int:
     if not found:
         print("pilot alerts: all clear")
     return EXIT_NOT_PASSED if any(a.level == "stop" for a in found) else EXIT_OK
+
+
+def run_launchctl(args: list[str]) -> tuple[int, str]:
+    """Run `launchctl` and return its exit code and combined output (a missing binary is code 127)."""
+    try:
+        done = subprocess.run(["launchctl", *args], capture_output=True, text=True, check=False, timeout=30)
+    except (OSError, subprocess.SubprocessError) as error:
+        return 127, str(error)
+    return done.returncode, done.stdout + done.stderr
+
+
+def notify(message: str) -> None:
+    """Show a macOS notification (best effort; silent where `osascript` does not exist)."""
+    script = f'display notification {json.dumps(message)} with title "agent-research-lab"'
+    with contextlib.suppress(OSError, subprocess.SubprocessError):
+        subprocess.run(["osascript", "-e", script], capture_output=True, check=False, timeout=10)
+
+
+def cmd_watchdog(root: Path, args: argparse.Namespace) -> int:
+    """Check that the hourly jobs are loaded and writing; with --heal, reload the unloaded ones.
+
+    Exit 1 while a problem remains. A notification is shown when there is one, and every run with a problem
+    is appended to data/logs/watchdog.log.
+    """
+    _, listing = run_launchctl(["list"])
+    found = watchdog.inspect(listing, watchdog.log_ages(root, watchdog.now_seconds()))
+    agents = Path(args.agents_dir).expanduser()
+    healed, fixed = (
+        watchdog.heal(found, agents, f"gui/{os.getuid()}", run_launchctl) if args.heal else ([], set())
+    )
+    text = watchdog.watchdog_text(found, healed)
+    print(text)
+    if found:
+        log = root / "data" / "logs" / "watchdog.log"
+        log.parent.mkdir(parents=True, exist_ok=True)
+        with log.open("a", encoding="utf-8") as handle:
+            handle.write(f"{watchdog.now_seconds():.0f}\n{text}\n")
+        notify(text.splitlines()[0])
+    return EXIT_NOT_PASSED if any(item.job not in fixed or not item.fixable for item in found) else EXIT_OK
 
 
 KEY_ENV, SECRET_ENV, LIVE_ENV = "BINANCE_US_API_KEY", "BINANCE_US_API_SECRET", "LAB_LIVE_TRADING"
@@ -598,6 +640,10 @@ def register(sub: argparse._SubParsersAction) -> None:
         )
         if name == "orders":
             p.add_argument("--unscaled", action="store_true", help="leave out the swarm's floor-aware scale")
+    dog = cmds.add_parser("watchdog", help="check the hourly launchd jobs are loaded and writing their logs")
+    dog.set_defaults(func=cmd_watchdog)
+    dog.add_argument("--heal", action="store_true", help="bootstrap an unloaded job again")
+    dog.add_argument("--agents-dir", default="~/Library/LaunchAgents", help="where the job plists live")
     fill = cmds.add_parser("fill", help="record a deposit, a withdrawal or a real fill in the pilot log")
     fill.set_defaults(func=cmd_fill)
     fill.add_argument("--deposit", type=float, help="USD added to the pilot account")

@@ -35,6 +35,7 @@ scripts/install-recorder.sh [--uninstall]                  # hourly launchd reco
 .venv/bin/lab paper run|report [--account incumbent|shadow|dollar|etf|sol|swarm|all]  # paper trading: simulated accounts (incumbent sma100+voltarget; shadow btc+eth-ensemble; dollar-weak; diversifier ETFs)
 .venv/bin/lab paper watch                                  # a watch-only STRC note (no account)
 scripts/install-paper.sh [--uninstall]                     # hourly launchd job that runs `lab paper run --account all`
+scripts/install-watchdog.sh [--uninstall]                  # launchd job (login and every 15 min) running `lab paper watchdog --heal`: reloads the paper and recorder jobs if launchd came back without them, notifies, logs to data/logs/watchdog.log
 scripts/mutation.sh [pattern]                              # on-demand mutation testing of lab/execution/ and lab/paper/pilot.py (needs `pip install -e '.[mutation]'`); fails on a survivor not in docs/research/mutation-equivalents.txt
 .venv/bin/lab paper orders|fill|pilot|alerts|sync|execute  # own-capital pilot: order sheet (guard-checked), fill log, account report, stop rules; sync = read-only exchange check; execute = dry run unless --live (and LAB_LIVE_TRADING=1)
 .venv/bin/lab paper ping|ping-alpaca [--env-file .env --key-name N --secret-name N]  # read-only connection checks (Binance.US; Alpaca paper for the ETF sleeves, keys ALPACA_API_KEY / ALPACA_API_SECRET); print no secret, place no order

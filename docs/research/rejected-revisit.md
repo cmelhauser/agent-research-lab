@@ -40,3 +40,7 @@ Smaller items: the altcoin `breadth` flag is one day staler than the trend signa
 * Truncation-invariance tests for the gate, memory and thread-parity lags; a test that removing the `breadth` lag changes its result.
 * Use the 5% material-trade rule in `acceptance.py` and re-lock the evals that depend on it; compute the Deflated Sharpe with effective trials and report N.
 * State, in every future pre-registration, how the trial count is chosen (effective trials from the measured correlation, or the family's own).
+
+## Status, 2026-10-31
+
+Variants 1 to 4 above have been re-tested under their own pre-registrations and none was adopted. Variants 5 and 6 have not been run. The only fix still open is a truncation test for the gate and thread-parity lags (`NEXT_STEPS.md`).

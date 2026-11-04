@@ -111,6 +111,8 @@ Prop transfers only crypto. The CFD-proxy sleeve failed, so no index or commodit
 
 ## 4. Decisions needed from the owner
 
+*As of 2026-10-23. Items 1 and 5 are done and the current list is in `NEXT_STEPS.md`.*
+
 1. Merge #84, #87 (superseded by #88), #88 and the other open PRs when CI is green.
 2. Fund Binance.US with $250 USDC, record the deposit, and place the key in Secrets Manager (A0). The lab never holds a key.
 3. Reset or leave the Alpaca paper balance (it still showed $100,000 on 2026-10-22); the paper account number stays out of the repo.

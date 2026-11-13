@@ -5,7 +5,7 @@ Kept current by hand; last reviewed 2026-10-31. The reasons and the numbers are 
 ## Running now (nothing to do except look)
 
 * **Alpaca paper trial** (since 2026-10-24, hourly from the Mac): the stock account holds the ETF sleeves and the crypto account trades the swarm's crypto book through the pilot executor. Check with `lab paper ping-alpaca --account stock|crypto --env-file .env`, `lab paper alpaca-track`, `lab paper shortfall` and `lab paper pilot`. Log: `data/logs/paper.log`.
-* **Hourly jobs:** `com.agent-research-lab.paper` and `.record` run from launchd on the Mac. They were found unloaded after the 2026-10-29 reboot, about 33 hours of recorder snapshots are lost, and `launchctl list | grep agent-research` is the check after any reboot (`launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/<label>.plist` restores one).
+* **Hourly jobs:** `com.agent-research-lab.paper` and `.record` run from launchd on the Mac. They were found unloaded after the 2026-10-29 reboot, about 33 hours of recorder snapshots are lost, and `lab paper watchdog` is the check (the watchdog job runs it every 15 minutes and reloads what is missing) (`launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/<label>.plist` restores one).
 * **Forward evidence** (no decision before 120 forward days): `lab research gate-forward` and `complement-forward` after the next Binance archive month is fetched (early November); `etf-activity` is evaluated once on 2027-04-19.
 
 ## Owner actions
@@ -27,13 +27,12 @@ Rejected ideas get a second, independent look for coding errors and missed varia
 
 1. **Truncation tests for the gate and thread-parity lags** (the last open fix from the rejection audit). `gate-trailing` is still a candidate for the swarm's weights, so its lag should be proved first.
 2. **Operational drills** (`docs/PLAN-improvements.md` item 8): rehearse the kill switch, an exchange outage and a stale decision against the paper executor.
-3. **Reboot watchdog**: say so loudly when the launchd jobs are unloaded, since the 2026-10-29 gap went unseen until someone looked.
-4. **Sequential forward tests** and **a second engine** (`docs/PLAN-improvements.md` items 6 and 7).
-5. **Deploy** (only if always-on is wanted): extend `deploy/aws/` with the Alpaca steps and secrets; today it knows only Binance.US and has never been deployed.
-6. **Alpaca crypto details to confirm on real fills**: price tick sizes, the 25 bps taker fee assumption, partial fills of one order (a fill id is the order id).
-7. **Binance.US `ping` extensions**: key-permission check (order-test endpoint) and bid/ask spread.
+3. **Sequential forward tests** and **a second engine** (`docs/PLAN-improvements.md` items 6 and 7).
+4. **Deploy** (only if always-on is wanted): extend `deploy/aws/` with the Alpaca steps and secrets; today it knows only Binance.US and has never been deployed.
+5. **Alpaca crypto details to confirm on real fills**: price tick sizes, the 25 bps taker fee assumption, partial fills of one order (a fill id is the order id).
+6. **Binance.US `ping` extensions**: key-permission check (order-test endpoint) and bid/ask spread.
 
-Done: mutation review of the money path, `metrics.py`, `prop.py` and the Alpaca adapter, holdout rule v2 in code, property tests of the signals and the executor (see `docs/research/mutation.md`).
+Done: the reboot watchdog (2026-11-04, `lab paper watchdog`, `scripts/install-watchdog.sh`), mutation review of the money path, `metrics.py`, `prop.py` and the Alpaca adapter, holdout rule v2 in code, property tests of the signals and the executor (see `docs/research/mutation.md`).
 
 ## Research, in priority order (each pre-registered before it runs, 2025+ unread)
 

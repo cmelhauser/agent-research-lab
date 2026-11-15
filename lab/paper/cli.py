@@ -7,7 +7,7 @@ import contextlib
 import json
 import os
 import subprocess
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import NamedTuple
 
@@ -306,7 +306,8 @@ def cmd_watchdog(root: Path, args: argparse.Namespace) -> int:
         log = root / "data" / "logs" / "watchdog.log"
         log.parent.mkdir(parents=True, exist_ok=True)
         with log.open("a", encoding="utf-8") as handle:
-            handle.write(f"{watchdog.now_seconds():.0f}\n{text}\n")
+            stamp = datetime.fromtimestamp(watchdog.now_seconds(), tz=UTC).isoformat(timespec="seconds")
+            handle.write(f"{stamp}\n{text}\n")
         notify(text.splitlines()[0])
     return EXIT_NOT_PASSED if any(item.job not in fixed or not item.fixable for item in found) else EXIT_OK
 

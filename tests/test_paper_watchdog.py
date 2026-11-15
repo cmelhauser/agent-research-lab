@@ -124,7 +124,9 @@ def test_the_command_reloads_notifies_logs_and_exits_clean_when_healed(tmp_path,
     assert cli.cmd_watchdog(tmp_path, args_for(tmp_path, True)) == 0
     assert seen == ["list", "bootstrap", "bootstrap"]
     assert "paper: reloaded" in capsys.readouterr().out
-    assert "not loaded" in (tmp_path / "data" / "logs" / "watchdog.log").read_text(encoding="utf-8")
+    logged = (tmp_path / "data" / "logs" / "watchdog.log").read_text(encoding="utf-8")
+    assert "not loaded" in logged
+    assert logged.startswith("20")
     assert len(messages) == 1
 
 

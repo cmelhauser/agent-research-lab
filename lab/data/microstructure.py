@@ -33,6 +33,8 @@ DERIBIT_CURRENCIES = ("BTC", "ETH")
 OKX_API = "https://www.okx.com/api/v5/public/liquidation-orders"
 LIQUIDATION_KEY = ["underlying", EVENT_TIME, "side", "price", "size"]
 OKX_UNDERLYINGS = ("BTC-USDT", "ETH-USDT")
+OKX_FUNDING_API = "https://www.okx.com/api/v5/public/funding-rate-history"
+FUNDING_KEY = ["underlying", EVENT_TIME]
 
 
 def number(value) -> float:
@@ -148,5 +150,30 @@ def liquidations(client: HttpClient, now: datetime, underlying: str) -> pd.DataF
             "price": [number(r.get("bkPx")) for r in rows],
             "size": [number(r.get("sz")) for r in rows],
             "loss": [number(r.get("bkLoss")) for r in rows],
+        }
+    )
+
+
+def okx_funding(client: HttpClient, now: datetime, underlying: str) -> pd.DataFrame:
+    """The most recent settled funding rates of a swap underlying (OKX lists about the last 100 settlements).
+
+    A rate is known when it settles, so `available_at` is the settlement time (never later than our clock).
+    """
+    body = client.get_json(OKX_FUNDING_API, {"instId": f"{underlying}-SWAP", "limit": 100})
+    if not isinstance(body, dict) or body.get("code") != "0":
+        raise DataError(f"okx funding {underlying}: unexpected response {str(body)[:200]}")
+    rows = body.get("data") or []
+    columns = [EVENT_TIME, AVAILABLE_AT, "underlying", "funding_rate", "realized_rate"]
+    if not rows:
+        return pd.DataFrame({c: [] for c in columns})
+    settled = utc([int(r["fundingTime"]) for r in rows], unit="ms")
+    seen = pd.DatetimeIndex(utc([now] * len(rows)))
+    return pd.DataFrame(
+        {
+            EVENT_TIME: settled,
+            AVAILABLE_AT: seen.where(seen >= settled, settled),
+            "underlying": underlying,
+            "funding_rate": [number(r.get("fundingRate")) for r in rows],
+            "realized_rate": [number(r.get("realizedRate")) for r in rows],
         }
     )

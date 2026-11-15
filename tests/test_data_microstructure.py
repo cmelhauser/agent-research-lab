@@ -106,6 +106,34 @@ def test_liquidations_become_one_row_per_fill_and_empty_responses_are_empty_fram
     assert m.number("2.5") == 2.5
 
 
+OKX_FUNDING = {
+    "code": "0",
+    "data": [
+        {"fundingTime": "1794758400000", "fundingRate": "0.0001", "realizedRate": "0.00012"},
+        {"fundingTime": "1794729600000", "fundingRate": "-0.00005", "realizedRate": "-0.00005"},
+    ],
+}
+
+
+def test_okx_funding_is_one_row_per_settlement_known_at_settlement():
+    frame = m.okx_funding(FakeClient(lambda u, p: OKX_FUNDING), NOW, "BTC-USDT")
+    assert frame["funding_rate"].tolist() == [0.0001, -0.00005]
+    assert frame["realized_rate"].tolist() == [0.00012, -0.00005]
+    assert (frame["available_at"] >= frame["event_time"]).all()
+    future = {
+        "code": "0",
+        "data": [{"fundingTime": "4102444800000", "fundingRate": "0", "realizedRate": "0"}],
+    }
+    late = m.okx_funding(FakeClient(lambda u, p: future), NOW, "BTC-USDT")
+    assert late["available_at"].iloc[0] == late["event_time"].iloc[0]  # a stamp after our clock is seen then
+    empty = m.okx_funding(FakeClient(lambda u, p: {"code": "0", "data": []}), NOW, "BTC-USDT")
+    assert empty.empty
+    assert list(empty.columns) == list(frame.columns)
+    for broken in ({"code": "1", "msg": "x"}, "nope"):
+        with pytest.raises(DataError, match="okx funding"):
+            m.okx_funding(FakeClient(lambda u, p, b=broken: b), NOW, "BTC-USDT")
+
+
 def routes(url, _params):
     if "/book" in url:
         return BOOK
@@ -113,6 +141,8 @@ def routes(url, _params):
         return OPTIONS
     if "liquidation" in url:
         return LIQ
+    if "funding-rate-history" in url:
+        return OKX_FUNDING
     raise DataError(f"unrouted {url}")
 
 
@@ -124,7 +154,7 @@ def wired(monkeypatch):
 
 @pytest.mark.usefixtures("wired")
 def test_each_command_records_every_product_and_the_record_runner_includes_them(tmp_path, capsys):
-    for command in ("coinbase-book", "deribit-options", "okx-liquidations"):
+    for command in ("coinbase-book", "deribit-options", "okx-liquidations", "okx-funding"):
         assert lab(tmp_path, "data", command) == EXIT_OK
     manifest = Store(tmp_path / "data").manifest()
     assert {
@@ -135,6 +165,7 @@ def test_each_command_records_every_product_and_the_record_runner_includes_them(
     } <= set(manifest)
     assert {"okx/liquidations/BTC-USDT", "okx/liquidations/ETH-USDT"} <= set(manifest)
     assert manifest["okx/liquidations/BTC-USDT"]["rows"] == 2
+    assert manifest["okx/funding/ETH-USDT"]["rows"] == 2
     capsys.readouterr()
     assert (
         lab(tmp_path, "data", "coinbase-book") == EXIT_OK

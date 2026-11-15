@@ -9,7 +9,7 @@ from conftest import lab
 from fakes import FakeClient, archive_routes, make_zip
 from test_data_binance import FUNDING, FUTURES, SPOT_MS
 from test_data_coinbase import PRODUCT, candle_route
-from test_data_microstructure import BOOK, LIQ, OPTIONS
+from test_data_microstructure import BOOK, LIQ, OKX_FUNDING, OPTIONS
 from test_data_sources import METRICS, intx_rows
 
 from lab.cli import EXIT_ERROR, EXIT_OK
@@ -173,7 +173,12 @@ def test_fred(tmp_path, offline, monkeypatch, capsys):
 
 
 def test_record_runs_every_recorder(tmp_path, offline, capsys):
-    snapshots = {"/book": BOOK, "deribit": OPTIONS, "liquidation-orders": LIQ}
+    snapshots = {
+        "/book": BOOK,
+        "deribit": OPTIONS,
+        "liquidation-orders": LIQ,
+        "funding-rate-history": OKX_FUNDING,
+    }
     offline["api"] = {"/global": GLOBAL, **snapshots}
     assert lab(tmp_path, "data", "record") == EXIT_OK
     assert set(Store(tmp_path / "data").manifest()) == {
@@ -185,6 +190,8 @@ def test_record_runs_every_recorder(tmp_path, offline, capsys):
         "deribit/options/ETH",
         "okx/liquidations/BTC-USDT",
         "okx/liquidations/ETH-USDT",
+        "okx/funding/BTC-USDT",
+        "okx/funding/ETH-USDT",
     }
 
     offline["api"] = {"/global": {"status": {"error_code": 429}}, **snapshots}

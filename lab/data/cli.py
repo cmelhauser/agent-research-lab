@@ -195,6 +195,12 @@ LIQUIDATIONS = Recording(
     "okx/liquidations/{}",
     microstructure.LIQUIDATION_KEY,
 )
+FUNDING = Recording(
+    microstructure.OKX_UNDERLYINGS,
+    microstructure.okx_funding,
+    "okx/funding/{}",
+    microstructure.FUNDING_KEY,
+)
 
 
 def _record_each(root: Path, args: argparse.Namespace, source: Recording) -> int:
@@ -227,12 +233,18 @@ def cmd_okx_liquidations(root: Path, args: argparse.Namespace) -> int:
     return _record_each(root, args, LIQUIDATIONS)
 
 
+def cmd_okx_funding(root: Path, args: argparse.Namespace) -> int:
+    """Record the recent settled funding rates of BTC and ETH swaps (run hourly; backs up Coinbase INTX)."""
+    return _record_each(root, args, FUNDING)
+
+
 RECORDERS = (
     cmd_coinbase_perp,
     cmd_coingecko_global,
     cmd_coinbase_book,
     cmd_deribit_options,
     cmd_okx_liquidations,
+    cmd_okx_funding,
 )
 
 
@@ -265,11 +277,12 @@ def register(sub: argparse._SubParsersAction) -> None:
     _add(cmds, "coinbase-book", cmd_coinbase_book, "Coinbase order-book depth snapshot (no history)")
     _add(cmds, "deribit-options", cmd_deribit_options, "Deribit option open interest, volume and IV snapshot")
     _add(cmds, "okx-liquidations", cmd_okx_liquidations, "OKX recent filled liquidation orders")
+    _add(cmds, "okx-funding", cmd_okx_funding, "OKX recent settled funding rates (BTC and ETH swaps)")
     p = _add(
         cmds,
         "record",
         cmd_record,
-        "record hourly snapshots (Coinbase perp, CoinGecko global, order books, options, liquidations)",
+        "record hourly snapshots (Coinbase perp, CoinGecko global, books, options, liquidations, funding)",
     )
     p.set_defaults(product=coinbase.BTC_PERP)
 
